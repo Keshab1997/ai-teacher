@@ -84,7 +84,8 @@ class MadamAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: AppColors.mint.withValues(alpha: 0.18),
-        border: Border.all(color: AppColors.mint.withValues(alpha: 0.5), width: 2),
+        border:
+            Border.all(color: AppColors.mint.withValues(alpha: 0.5), width: 2),
       ),
       clipBehavior: Clip.antiAlias,
       child: ClipOval(

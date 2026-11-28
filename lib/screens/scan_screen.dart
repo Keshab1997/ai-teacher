@@ -62,8 +62,8 @@ class _ScanScreenState extends State<ScanScreen> {
     final bytes = _bytes;
     if (bytes == null) return;
     final services = TeacherScope.of(context);
-    final bool allowed = await services.entitlement
-        .consume(MeteredFeature.scan);
+    final bool allowed =
+        await services.entitlement.consume(MeteredFeature.scan);
     if (!mounted) return;
     if (!allowed) {
       await showUpgradeSheet(context);

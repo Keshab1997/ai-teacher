@@ -44,7 +44,8 @@ class HistoryScreen extends StatelessWidget {
           return ListView.separated(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
             itemCount: records.length,
-            separatorBuilder: (BuildContext _, int __) => const SizedBox(height: 10),
+            separatorBuilder: (BuildContext _, int __) =>
+                const SizedBox(height: 10),
             itemBuilder: (BuildContext context, int index) {
               final record = records[index];
               return _RecordCard(

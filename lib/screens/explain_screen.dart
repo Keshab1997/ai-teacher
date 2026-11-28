@@ -148,8 +148,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
   }
 
   Future<void> _sendDoubt([String? spoken]) async {
-    final question =
-        (spoken ?? _doubtController.text).trim();
+    final question = (spoken ?? _doubtController.text).trim();
     if (question.isEmpty) return;
     _doubtController.clear();
     await _ask(ExplainMode.doubt, question: question);
@@ -211,7 +210,9 @@ class _ExplainScreenState extends State<ExplainScreen> {
             tooltip: strings.saveNotes,
             onPressed: allAnswer.isEmpty ? null : () => unawaited(_save()),
             icon: Icon(
-              _saved ? Icons.bookmark_added_rounded : Icons.bookmark_add_outlined,
+              _saved
+                  ? Icons.bookmark_added_rounded
+                  : Icons.bookmark_add_outlined,
             ),
           ),
         ],
@@ -290,8 +291,8 @@ class _ExplainScreenState extends State<ExplainScreen> {
                   IconButton(
                     tooltip: strings.askDoubt,
                     onPressed: () => unawaited(_listen()),
-                    icon: const Icon(Icons.mic_rounded,
-                        color: AppColors.indigo),
+                    icon:
+                        const Icon(Icons.mic_rounded, color: AppColors.indigo),
                   ),
                   Expanded(
                     child: TextField(
@@ -317,7 +318,8 @@ class _ExplainScreenState extends State<ExplainScreen> {
                   ListenableBuilder(
                     listenable: services.entitlement,
                     builder: (BuildContext _, Widget? __) => IconButton.filled(
-                      onPressed: _loading ? null : () => unawaited(_sendDoubt()),
+                      onPressed:
+                          _loading ? null : () => unawaited(_sendDoubt()),
                       icon: const Icon(Icons.send_rounded),
                     ),
                   ),
@@ -431,7 +433,8 @@ class _ExtractedTextCard extends StatelessWidget {
             color: AppColors.cream,
             borderRadius: BorderRadius.circular(16),
           ),
-          child: Text(text, style: const TextStyle(fontSize: 12.5, height: 1.5)),
+          child:
+              Text(text, style: const TextStyle(fontSize: 12.5, height: 1.5)),
         ),
       ],
     );

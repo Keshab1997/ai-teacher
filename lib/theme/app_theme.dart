@@ -57,13 +57,13 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: scheme,
       textTheme: Typography.material2021().black.apply(
-        bodyColor: scheme.brightness == Brightness.light
-            ? AppColors.ink
-            : scheme.onSurface,
-        displayColor: scheme.brightness == Brightness.light
-            ? AppColors.ink
-            : scheme.onSurface,
-      ),
+            bodyColor: scheme.brightness == Brightness.light
+                ? AppColors.ink
+                : scheme.onSurface,
+            displayColor: scheme.brightness == Brightness.light
+                ? AppColors.ink
+                : scheme.onSurface,
+          ),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
@@ -93,7 +93,8 @@ class AppTheme {
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
       ),
-      snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+      snackBarTheme:
+          const SnackBarThemeData(behavior: SnackBarBehavior.floating),
     );
   }
 }

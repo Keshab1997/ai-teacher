@@ -32,7 +32,8 @@ class ScanStore extends ChangeNotifier {
       _records
         ..clear()
         ..addAll(
-          decoded.map((dynamic e) => ScanRecord.fromJson(e as Map<String, dynamic>)),
+          decoded.map(
+              (dynamic e) => ScanRecord.fromJson(e as Map<String, dynamic>)),
         );
     } catch (_) {
       _records.clear();

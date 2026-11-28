@@ -29,23 +29,28 @@ const List<OnboardingSlide> kTeacherOnboardingSlides = <OnboardingSlide>[
   OnboardingSlide(
     icon: Icons.document_scanner_rounded,
     titleEn: 'Scan any textbook page',
-    bodyEn: 'Point the camera at the page. Madam reads the text on-device in a second.',
+    bodyEn:
+        'Point the camera at the page. Madam reads the text on-device in a second.',
     titleBn: 'যেকোনো বইয়ের পাতা স্ক্যান করুন',
     bodyBn: 'ক্যামেরা ধরে পাতাটা তুলুন। ম্যাডাম সেকেন্ডেই লেখাটা পড়ে নেবেন।',
   ),
   OnboardingSlide(
     icon: Icons.psychology_alt_rounded,
     titleEn: 'Madam explains step by step',
-    bodyEn: 'Simple বাংলা or English explanation, worked examples and one exam tip per page.',
+    bodyEn:
+        'Simple বাংলা or English explanation, worked examples and one exam tip per page.',
     titleBn: 'ম্যাডাম ধাপে ধাপে বুঝিয়ে দেবেন',
-    bodyBn: 'সহজ বাংলা বা ইংরেজিতে ব্যাখ্যা, উদাহরণ এবং প্রতিটি পাতার জন্য একটি পরীক্ষার টিপস।',
+    bodyBn:
+        'সহজ বাংলা বা ইংরেজিতে ব্যাখ্যা, উদাহরণ এবং প্রতিটি পাতার জন্য একটি পরীক্ষার টিপস।',
   ),
   OnboardingSlide(
     icon: Icons.menu_book_rounded,
     titleEn: 'PDF, page-wise study, doubts by voice',
-    bodyEn: 'Import a PDF and study page by page. Ask your doubt by voice — Madam answers.',
+    bodyEn:
+        'Import a PDF and study page by page. Ask your doubt by voice — Madam answers.',
     titleBn: 'PDF, পৃষ্ঠা ধরে পড়া, ভয়েসে প্রশ্ন',
-    bodyBn: 'PDF আনুন আর পৃষ্ঠা ধরে পড়ুন। ভয়েসে প্রশ্ন করুন — ম্যাডাম উত্তর দেবেন।',
+    bodyBn:
+        'PDF আনুন আর পৃষ্ঠা ধরে পড়ুন। ভয়েসে প্রশ্ন করুন — ম্যাডাম উত্তর দেবেন।',
   ),
 ];
 
@@ -64,7 +69,10 @@ Future<void> main() async {
     AppPulse.init(
       configUrl: AppConfig.pulseConfigUrl,
       fallbackConfig: const PulseConfig(
-        flags: <String, dynamic>{'show_welcome_card': true, 'welcome_video': true},
+        flags: <String, dynamic>{
+          'show_welcome_card': true,
+          'welcome_video': true
+        },
       ),
     ),
     SmartReview.init(

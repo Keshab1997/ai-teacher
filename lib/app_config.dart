@@ -7,8 +7,10 @@ class AppConfig {
   const AppConfig._();
 
   static const String appName = 'AI Teacher';
-  static const String taglineEn = 'Scan a page. Ask a question. Madam explains.';
-  static const String taglineBn = 'বইয়ের পাতা তুলুন, প্রশ্ন করুন — ম্যাডাম বুঝিয়ে দেবেন।';
+  static const String taglineEn =
+      'Scan a page. Ask a question. Madam explains.';
+  static const String taglineBn =
+      'বইয়ের পাতা তুলুন, প্রশ্ন করুন — ম্যাডাম বুঝিয়ে দেবেন।';
   static const String packageId = 'com.keshabstudios.aiteacher';
   static const Color seedColor = Color(0xFF2F3AA8);
   static const String pulseConfigUrl =

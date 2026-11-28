@@ -24,7 +24,8 @@ class RemoteAppSettings {
   final String updatedAtIso;
   final String updatedBy;
 
-  bool get hasNotice => noticeEn.trim().isNotEmpty || noticeBn.trim().isNotEmpty;
+  bool get hasNotice =>
+      noticeEn.trim().isNotEmpty || noticeBn.trim().isNotEmpty;
 
   factory RemoteAppSettings.fromJson(Map<String, dynamic> json) {
     int readInt(String key, int fallback) {

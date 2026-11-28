@@ -13,7 +13,8 @@ import '../app_config.dart';
 /// token in the `verify-purchase` Edge Function. That is why a patched client
 /// cannot keep premium: AI calls are refused server-side.
 class PlayBillingBackend extends BillingBackend {
-  PlayBillingBackend({InAppPurchase? iap}) : _iap = iap ?? InAppPurchase.instance;
+  PlayBillingBackend({InAppPurchase? iap})
+      : _iap = iap ?? InAppPurchase.instance;
 
   final InAppPurchase _iap;
   final Set<String> _owned = <String>{};

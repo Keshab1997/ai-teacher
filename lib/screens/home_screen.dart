@@ -68,9 +68,8 @@ class _HomeScreenState extends State<HomeScreen> {
               children: <Widget>[
                 PulseNoticeBanner(
                   controller: services.pulseController,
-                  strings: bn
-                      ? const PulseStrings.bn()
-                      : const PulseStrings.en(),
+                  strings:
+                      bn ? const PulseStrings.bn() : const PulseStrings.en(),
                 ),
                 Row(
                   children: <Widget>[
@@ -99,7 +98,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 16),
                 _HeroCard(
-                  tagline: bn ? 'পড়াটা সহজ করে দিই, চলো!' : 'Let me make it easy!',
+                  tagline:
+                      bn ? 'পড়াটা সহজ করে দিই, চলো!' : 'Let me make it easy!',
                   onTap: () => unawaited(_openScan(context, subject)),
                 ),
                 const SizedBox(height: 16),

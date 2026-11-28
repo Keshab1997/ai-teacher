@@ -114,15 +114,19 @@ class TeacherStrings {
     pickPdf: 'PDF বেছে নিন',
     pageOf: 'পৃষ্ঠা',
     explainThisPage: 'এই পৃষ্ঠাটা বুঝিয়ে দিন',
-    noTextOnPage: 'এই পৃষ্ঠায় লেখা পাওয়া যায়নি (ছবি বা স্ক্যান করা পাতা হতে পারে)।',
+    noTextOnPage:
+        'এই পৃষ্ঠায় লেখা পাওয়া যায়নি (ছবি বা স্ক্যান করা পাতা হতে পারে)।',
     history: 'আমার পড়া',
-    emptyHistory: 'এখনো কিছু সংরক্ষণ করা হয়নি। একটা পাতা স্ক্যান করে শুরু করুন।',
+    emptyHistory:
+        'এখনো কিছু সংরক্ষণ করা হয়নি। একটা পাতা স্ক্যান করে শুরু করুন।',
     goPremium: 'প্রিমিয়াম নিন',
     upgradeTitle: 'সব লিমিট খুলে ফেলুন',
-    upgradeBody: 'আনলিমিটেড স্ক্যান, সব ক্লাসের page-wise পড়া, ভয়েসে প্রশ্ন — সব একসাথে।',
+    upgradeBody:
+        'আনলিমিটেড স্ক্যান, সব ক্লাসের page-wise পড়া, ভয়েসে প্রশ্ন — সব একসাথে।',
     freeLeft: 'আজ বাকি',
     quotaExceeded: 'আজকের ফ্রি সীমা শেষ। প্রিমিয়াম নিলে আনলিমিটেড।',
-    aiUnavailable: 'AI এখন উত্তর দিতে পারছে না। ইন্টারনেট দেখুন বা একটু পরে চেষ্টা করুন।',
+    aiUnavailable:
+        'AI এখন উত্তর দিতে পারছে না। ইন্টারনেট দেখুন বা একটু পরে চেষ্টা করুন।',
     retry: 'আবার চেষ্টা',
     cancel: 'বন্ধ করুন',
     settings: 'সেটিংস',
@@ -164,10 +168,12 @@ class TeacherStrings {
     emptyHistory: 'Nothing saved yet. Scan a page to begin.',
     goPremium: 'Go Premium',
     upgradeTitle: 'Unlock everything',
-    upgradeBody: 'Unlimited scans, page-wise study for every subject, voice doubts.',
+    upgradeBody:
+        'Unlimited scans, page-wise study for every subject, voice doubts.',
     freeLeft: 'left today',
     quotaExceeded: 'Free limit reached for today. Premium makes it unlimited.',
-    aiUnavailable: 'The AI could not answer right now. Check the network and retry.',
+    aiUnavailable:
+        'The AI could not answer right now. Check the network and retry.',
     retry: 'Retry',
     cancel: 'Cancel',
     settings: 'Settings',

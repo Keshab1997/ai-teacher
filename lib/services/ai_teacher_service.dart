@@ -73,23 +73,31 @@ class TeacherPrompts {
         bn ? 'এই পাতাটা বুঝিয়ে দাও।' : 'Explain this page.',
       ExplainMode.simpler =>
         bn ? 'আরও সহজ করে বুঝিয়ে দাও।' : 'Explain it even more simply.',
-      ExplainMode.example =>
-        bn ? 'একটা বাস্তব উদাহরণ দিয়ে বুঝিয়ে দাও।' : 'Explain with a real-life example.',
-      ExplainMode.doubt => bn ? 'এই প্রশ্নের উত্তর দাও।' : 'Answer this question.',
-      ExplainMode.summarise =>
-        bn ? 'এই পাতার মূল পয়েন্টগুলো দাও।' : 'Give the key points of this page.',
+      ExplainMode.example => bn
+          ? 'একটা বাস্তব উদাহরণ দিয়ে বুঝিয়ে দাও।'
+          : 'Explain with a real-life example.',
+      ExplainMode.doubt =>
+        bn ? 'এই প্রশ্নের উত্তর দাও।' : 'Answer this question.',
+      ExplainMode.summarise => bn
+          ? 'এই পাতার মূল পয়েন্টগুলো দাও।'
+          : 'Give the key points of this page.',
     };
     final String taskText = switch (mode) {
-      ExplainMode.explain =>
-        bn ? 'নিচের বইয়ের পাতার লেখাটা বুঝিয়ে দাও।' : 'Explain the textbook page text below.',
-      ExplainMode.simpler =>
-        bn ? 'নিচের লেখাটা আরও সহজ করে বুঝিয়ে দাও।' : 'Explain the text below even more simply.',
-      ExplainMode.example =>
-        bn ? 'নিচের লেখাটা বাস্তব উদাহরণ দিয়ে বুঝিয়ে দাও।' : 'Explain the text below with a real-life example.',
-      ExplainMode.doubt =>
-        bn ? 'নিচের পাতা পড়ে শিক্ষার্থীর প্রশ্নের উত্তর দাও।' : 'Read the page below and answer the student question.',
-      ExplainMode.summarise =>
-        bn ? 'নিচের পাতার মূল পয়েন্টগুলো দাও।' : 'Summarise the key points of the page below.',
+      ExplainMode.explain => bn
+          ? 'নিচের বইয়ের পাতার লেখাটা বুঝিয়ে দাও।'
+          : 'Explain the textbook page text below.',
+      ExplainMode.simpler => bn
+          ? 'নিচের লেখাটা আরও সহজ করে বুঝিয়ে দাও।'
+          : 'Explain the text below even more simply.',
+      ExplainMode.example => bn
+          ? 'নিচের লেখাটা বাস্তব উদাহরণ দিয়ে বুঝিয়ে দাও।'
+          : 'Explain the text below with a real-life example.',
+      ExplainMode.doubt => bn
+          ? 'নিচের পাতা পড়ে শিক্ষার্থীর প্রশ্নের উত্তর দাও।'
+          : 'Read the page below and answer the student question.',
+      ExplainMode.summarise => bn
+          ? 'নিচের পাতার মূল পয়েন্টগুলো দাও।'
+          : 'Summarise the key points of the page below.',
     };
     final buffer = StringBuffer()
       ..writeln(subjectLine)
@@ -127,7 +135,8 @@ class EdgeTeacherBackend extends TeacherBackend {
     return _post(<String, dynamic>{
       'image_base64': base64Encode(imageBytes),
       'has_image': true,
-      ..._common(subject: subject, language: language, mode: mode, question: question),
+      ..._common(
+          subject: subject, language: language, mode: mode, question: question),
     });
   }
 
@@ -142,7 +151,8 @@ class EdgeTeacherBackend extends TeacherBackend {
     return _post(<String, dynamic>{
       'text': text,
       'has_image': false,
-      ..._common(subject: subject, language: language, mode: mode, question: question),
+      ..._common(
+          subject: subject, language: language, mode: mode, question: question),
     });
   }
 
@@ -270,7 +280,8 @@ class KitTeacherBackend extends TeacherBackend {
       );
       return TeacherAnswer(
         text: result.aiResponse.trim(),
-        extractedText: result.extractedText.isEmpty ? text : result.extractedText,
+        extractedText:
+            result.extractedText.isEmpty ? text : result.extractedText,
         modelLabel: result.modelUsed,
         tokensSavedLabel: result.tokenSavings.summaryLabel,
       );

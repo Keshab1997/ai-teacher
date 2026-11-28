@@ -29,7 +29,8 @@ class AdminKeyPool {
       await ApiKeyManager.instance.initialize();
       SmartOcrAiBridge.instance.bindApiKeyManager(ApiKeyManager.instance);
       _booted = true;
-      debugPrint('AdminKeyPool: bound ${health().length} key(s) to the OCR bridge');
+      debugPrint(
+          'AdminKeyPool: bound ${health().length} key(s) to the OCR bridge');
     } catch (error) {
       debugPrint('AdminKeyPool bootstrap failed: $error');
     }

@@ -97,10 +97,10 @@ class EntitlementService extends ChangeNotifier {
   int get scansUsedToday => _count(_scanCountKey);
   int get doubtsUsedToday => _count(_doubtCountKey);
 
-  int get scansLeftToday =>
-      (AppConfig.freeScansPerDay - scansUsedToday).clamp(0, AppConfig.freeScansPerDay);
-  int get doubtsLeftToday =>
-      (AppConfig.freeDoubtsPerDay - doubtsUsedToday).clamp(0, AppConfig.freeDoubtsPerDay);
+  int get scansLeftToday => (AppConfig.freeScansPerDay - scansUsedToday)
+      .clamp(0, AppConfig.freeScansPerDay);
+  int get doubtsLeftToday => (AppConfig.freeDoubtsPerDay - doubtsUsedToday)
+      .clamp(0, AppConfig.freeDoubtsPerDay);
 
   bool canUse(MeteredFeature feature) {
     if (hasAiAccess) return true;
@@ -138,7 +138,8 @@ class EntitlementService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> grantPass({Duration duration = const Duration(hours: 24)}) async {
+  Future<void> grantPass(
+      {Duration duration = const Duration(hours: 24)}) async {
     await paywall.grantTemporaryPass(duration: duration);
     notifyListeners();
   }

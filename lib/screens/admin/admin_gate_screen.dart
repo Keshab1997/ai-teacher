@@ -48,7 +48,8 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
       return;
     }
     await Navigator.of(context).pushReplacement<void, void>(
-      MaterialPageRoute<void>(builder: (BuildContext _) => const AdminHomeScreen()),
+      MaterialPageRoute<void>(
+          builder: (BuildContext _) => const AdminHomeScreen()),
     );
   }
 
@@ -128,7 +129,8 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
                     'ক্লায়েন্টে যা-ই patch হোক, অ্যাডমিন Edge Functions সার্ভারে আবার চেক করে।'
                 : 'In production, access is verified by Supabase is_admin() (profiles.role = admin). '
                     'Admin Edge Functions re-check the claim server-side, so a patched client gains nothing.',
-            style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft, height: 1.5),
+            style: const TextStyle(
+                fontSize: 11.5, color: AppColors.inkSoft, height: 1.5),
           ),
         ],
       ),
@@ -171,7 +173,8 @@ class _NoDevAccessCard extends StatelessWidget {
             child: const Text(
               '--dart-define=ADMIN_EMAILS=you@example.com\n'
               '--dart-define=ADMIN_PASSCODE_SHA256=<sha256 of the passcode>',
-              style: TextStyle(fontFamily: 'monospace', fontSize: 11, height: 1.6),
+              style:
+                  TextStyle(fontFamily: 'monospace', fontSize: 11, height: 1.6),
             ),
           ),
         ],

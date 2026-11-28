@@ -34,7 +34,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
       SnackBar(
         content: Text(
           ok
-              ? (services.isBangla ? 'প্রিমিয়াম চালু হয়েছে!' : 'Premium unlocked!')
+              ? (services.isBangla
+                  ? 'প্রিমিয়াম চালু হয়েছে!'
+                  : 'Premium unlocked!')
               : (services.isBangla
                   ? 'পেমেন্ট সম্পন্ন হয়নি। আবার চেষ্টা করুন।'
                   : 'Purchase did not complete. Please retry.'),
@@ -53,7 +55,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
       SnackBar(
         content: Text(
           ok
-              ? (services.isBangla ? 'কেনা প্রিমিয়াম ফিরে এসেছে' : 'Purchases restored')
+              ? (services.isBangla
+                  ? 'কেনা প্রিমিয়াম ফিরে এসেছে'
+                  : 'Purchases restored')
               : (services.isBangla
                   ? 'কোনো সক্রিয় কেনাকাটা পাওয়া যায়নি'
                   : 'No active purchase found'),
@@ -93,7 +97,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
                 child: Column(
                   children: <Widget>[
                     Text(
-                      premium ? (bn ? 'প্রিমিয়াম চালু' : 'Premium active') : strings.goPremium,
+                      premium
+                          ? (bn ? 'প্রিমিয়াম চালু' : 'Premium active')
+                          : strings.goPremium,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Colors.white,
@@ -179,7 +185,8 @@ class _PremiumScreenState extends State<PremiumScreen> {
               const SizedBox(height: 10),
               OutlinedButton(
                 onPressed: _busy ? null : () => unawaited(_restore()),
-                child: Text(bn ? 'কেনা প্রিমিয়াম ফিরিয়ে আনুন' : 'Restore purchases'),
+                child: Text(
+                    bn ? 'কেনা প্রিমিয়াম ফিরিয়ে আনুন' : 'Restore purchases'),
               ),
               const SizedBox(height: 12),
               Text(
@@ -187,7 +194,8 @@ class _PremiumScreenState extends State<PremiumScreen> {
                     ? 'Google Play Billing দিয়ে নিরাপদ পেমেন্ট। যেকোনো সময় বাতিল করা যাবে।'
                     : 'Secure payment through Google Play Billing. Cancel anytime.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
+                style:
+                    const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
               ),
             ],
           );

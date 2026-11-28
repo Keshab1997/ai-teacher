@@ -115,7 +115,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                   padding: const EdgeInsets.only(top: 10),
                   child: Text(
                     _error!,
-                    style: const TextStyle(color: AppColors.coral, fontSize: 12),
+                    style:
+                        const TextStyle(color: AppColors.coral, fontSize: 12),
                   ),
                 ),
               if (pdf != null) ...<Widget>[
@@ -140,8 +141,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                             const SizedBox(height: 8),
                         itemBuilder: (BuildContext context, int index) {
                           final page = pdf.pages[index];
-                          final bool locked =
-                              !premium && page.pageNumber > PdfReaderScreen.kFreePages;
+                          final bool locked = !premium &&
+                              page.pageNumber > PdfReaderScreen.kFreePages;
                           return _PageTile(
                             page: page,
                             locked: locked,

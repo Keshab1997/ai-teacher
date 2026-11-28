@@ -145,7 +145,8 @@ class _OverviewTab extends StatelessWidget {
                 'server-gated endpoint.',
               )
             else
-              ...keys.map((Map<String, dynamic> row) => _KeyHealthRow(health: row)),
+              ...keys.map(
+                  (Map<String, dynamic> row) => _KeyHealthRow(health: row)),
           ],
         );
       },
@@ -175,15 +176,14 @@ class _StatCard extends StatelessWidget {
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: warn
-              ? AppColors.coral
-              : Colors.black.withValues(alpha: 0.06),
+          color: warn ? AppColors.coral : Colors.black.withValues(alpha: 0.06),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(icon, size: 18, color: warn ? AppColors.coral : AppColors.indigo),
+          Icon(icon,
+              size: 18, color: warn ? AppColors.coral : AppColors.indigo),
           const SizedBox(height: 8),
           Text(
             value,
@@ -231,13 +231,15 @@ class _KeyHealthRow extends StatelessWidget {
                   (health['name'] as String?)?.isNotEmpty == true
                       ? health['name'] as String
                       : (health['id'] as String? ?? 'key'),
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 13),
                 ),
                 Text(
                   '${health['provider'] ?? ''} · ${health['usageCount'] ?? 0} uses · '
                   '${health['errorCount'] ?? 0} errors'
                   '${cooldown.isEmpty ? '' : ' · cooling until ${cooldown.substring(11, 16)}'}',
-                  style: const TextStyle(fontSize: 11, color: AppColors.inkSoft),
+                  style:
+                      const TextStyle(fontSize: 11, color: AppColors.inkSoft),
                 ),
               ],
             ),
@@ -391,7 +393,8 @@ class _ConfigTabState extends State<_ConfigTab> {
         _Field(
           controller: _video,
           label: 'Welcome video URL',
-          hint: 'https://<project>.supabase.co/storage/v1/object/public/videos/welcome.mp4',
+          hint:
+              'https://<project>.supabase.co/storage/v1/object/public/videos/welcome.mp4',
         ),
         _Field(
           controller: _noticeEn,
@@ -718,7 +721,8 @@ class _AdminTile extends StatelessWidget {
             child: Icon(icon, color: AppColors.indigo, size: 20),
           ),
           title: Text(title,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+              style:
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
           subtitle: Text(subtitle, style: const TextStyle(fontSize: 11.5)),
           trailing: const Icon(Icons.chevron_right_rounded),
         ),
@@ -761,7 +765,8 @@ class _Banner extends StatelessWidget {
                 Text(title,
                     style: const TextStyle(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 3),
-                Text(body, style: const TextStyle(fontSize: 11.5, height: 1.45)),
+                Text(body,
+                    style: const TextStyle(fontSize: 11.5, height: 1.45)),
               ],
             ),
           ),
