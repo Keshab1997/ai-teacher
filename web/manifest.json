@@ -1,11 +1,11 @@
 {
-    "name": "flutter_app_starter",
-    "short_name": "flutter_app_starter",
+    "name": "AI Teacher",
+    "short_name": "AI Teacher",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "1-click Flutter starter template with app_pulse_kit, Material 3, EN/BN UI, and flutter-builder CI.",
+    "background_color": "#3F51B5",
+    "theme_color": "#3F51B5",
+    "description": "Scan a textbook page, the AI madam explains it - page-wise study, PDF import, voice doubts.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

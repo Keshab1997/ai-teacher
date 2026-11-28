@@ -1,0 +1,100 @@
+import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:flutter/widgets.dart';
+import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
+import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
+import 'package:smart_onboarding_kit/smart_onboarding_kit.dart';
+import 'package:smart_review_feedback/smart_review_feedback.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
+import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
+
+import 'ai_teacher_service.dart';
+import 'app_preferences.dart';
+import 'entitlement_service.dart';
+import 'pdf_import_service.dart';
+import 'scan_store.dart';
+import 'teacher_strings.dart';
+
+/// Everything a screen may need, in one object, so the widget tree stays
+/// constructor-light and every screen is trivially testable with fakes.
+class TeacherServices {
+  TeacherServices({
+    required this.preferences,
+    required this.entitlement,
+    required this.ai,
+    required this.scans,
+    required this.pdf,
+    required this.voice,
+    required this.pulseController,
+    required this.reviewController,
+    this.diagnosticsController,
+    this.onboardingController,
+    this.legalController,
+  });
+
+  final AppPreferences preferences;
+  final EntitlementService entitlement;
+  final AiTeacherService ai;
+  final ScanStore scans;
+  final PdfImportService pdf;
+  final SmartVoiceController voice;
+  final AppPulseController pulseController;
+  final SmartReviewController reviewController;
+  final CrashDiagnosticsController? diagnosticsController;
+  final OnboardingController? onboardingController;
+  final LegalConsentController? legalController;
+
+  /// In-memory wiring used by the offline screenshot harness and widget tests.
+  static Future<TeacherServices> forShots({
+    required AppPreferences preferences,
+    required AppPulseController pulseController,
+    required SmartReviewController reviewController,
+    AiTeacherService? ai,
+    ScanStore? scans,
+  }) async {
+    // In-memory prefs: the screenshot harness runs outside a real plugin host.
+    SharedPreferences.setMockInitialValues(const <String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    return TeacherServices(
+      preferences: preferences,
+      entitlement: await EntitlementService.init(
+        prefs: prefs,
+        billingBackend: FakeBillingBackend(shouldPurchaseSucceed: true),
+      ),
+      ai: ai ?? AiTeacherService(),
+      scans: scans ?? ScanStore(prefs: prefs),
+      pdf: PdfImportService(),
+      voice: await SmartVoiceController.init(prefs: prefs),
+      pulseController: pulseController,
+      reviewController: reviewController,
+    );
+  }
+
+  bool get isBangla => preferences.isBangla;
+
+  String get languageCode => preferences.isBangla ? 'bn' : 'en';
+
+  TeacherStrings get strings =>
+      preferences.isBangla ? TeacherStrings.bn : TeacherStrings.en;
+}
+
+/// Inherited access to [TeacherServices].
+class TeacherScope extends InheritedWidget {
+  const TeacherScope({
+    super.key,
+    required this.services,
+    required super.child,
+  });
+
+  final TeacherServices services;
+
+  static TeacherServices of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<TeacherScope>();
+    assert(scope != null, 'TeacherScope is missing above this widget');
+    return scope!.services;
+  }
+
+  @override
+  bool updateShouldNotify(TeacherScope oldWidget) =>
+      oldWidget.services != services;
+}

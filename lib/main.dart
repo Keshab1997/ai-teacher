@@ -2,38 +2,47 @@ import 'dart:async';
 
 import 'package:app_pulse_kit/app_pulse_kit.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
 import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 import 'package:smart_onboarding_kit/smart_onboarding_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
+import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import 'app_config.dart';
-import 'screens/home_screen.dart';
+import 'screens/app_shell.dart';
+import 'services/ai_teacher_service.dart';
 import 'services/app_preferences.dart';
+import 'services/billing_service.dart';
+import 'services/entitlement_service.dart';
+import 'services/pdf_import_service.dart';
+import 'services/scan_store.dart';
+import 'services/teacher_services.dart';
+import 'services/voice_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_error_view.dart';
 
-const List<OnboardingSlide> kStarterOnboardingSlides = <OnboardingSlide>[
+const List<OnboardingSlide> kTeacherOnboardingSlides = <OnboardingSlide>[
   OnboardingSlide(
-    icon: Icons.rocket_launch_rounded,
-    titleEn: 'Fast & Offline-First',
-    bodyEn: 'Designed for smooth everyday use — even without internet.',
-    titleBn: 'দ্রুত ও অফলাইন-ফার্স্ট',
-    bodyBn: 'ইন্টারনেট ছাড়াই প্রতিদিন দ্রুত ও সহজে ব্যবহার করুন।',
+    icon: Icons.document_scanner_rounded,
+    titleEn: 'Scan any textbook page',
+    bodyEn: 'Point the camera at the page. Madam reads the text on-device in a second.',
+    titleBn: 'যেকোনো বইয়ের পাতা স্ক্যান করুন',
+    bodyBn: 'ক্যামেরা ধরে পাতাটা তুলুন। ম্যাডাম সেকেন্ডেই লেখাটা পড়ে নেবেন।',
   ),
   OnboardingSlide(
-    icon: Icons.shield_outlined,
-    titleEn: 'Encrypted Local Backups',
-    bodyEn: 'Export & restore your data anytime with password protection.',
-    titleBn: 'সুরক্ষিত লোকাল ব্যাকআপ',
-    bodyBn: 'পাসওয়ার্ড দিয়ে যেকোনো সময় আপনার ডেটা ব্যাকআপ ও রিস্টোর করুন।',
+    icon: Icons.psychology_alt_rounded,
+    titleEn: 'Madam explains step by step',
+    bodyEn: 'Simple বাংলা or English explanation, worked examples and one exam tip per page.',
+    titleBn: 'ম্যাডাম ধাপে ধাপে বুঝিয়ে দেবেন',
+    bodyBn: 'সহজ বাংলা বা ইংরেজিতে ব্যাখ্যা, উদাহরণ এবং প্রতিটি পাতার জন্য একটি পরীক্ষার টিপস।',
   ),
   OnboardingSlide(
-    icon: Icons.translate_rounded,
-    titleEn: 'English & বাংলা Ready',
-    bodyEn: 'Switch between English, বাংলা, Light, and Dark mode anytime.',
-    titleBn: 'বাংলা ও English সাপোর্ট',
-    bodyBn: 'যেকোনো সময় বাংলা, ইংরেজি, লাইট ও ডার্ক থিম বদলে নিন।',
+    icon: Icons.menu_book_rounded,
+    titleEn: 'PDF, page-wise study, doubts by voice',
+    bodyEn: 'Import a PDF and study page by page. Ask your doubt by voice — Madam answers.',
+    titleBn: 'PDF, পৃষ্ঠা ধরে পড়া, ভয়েসে প্রশ্ন',
+    bodyBn: 'PDF আনুন আর পৃষ্ঠা ধরে পড়ুন। ভয়েসে প্রশ্ন করুন — ম্যাডাম উত্তর দেবেন।',
   ),
 ];
 
@@ -42,12 +51,14 @@ Future<void> main() async {
   installGlobalErrorWidget();
 
   final onboardingController = OnboardingController();
+  final preferences = await AppPreferences.load();
+  final sharedPrefs = await SharedPreferences.getInstance();
+
   final results = await Future.wait<Object>(<Future<Object>>[
-    AppPreferences.load(),
     AppPulse.init(
       configUrl: AppConfig.pulseConfigUrl,
       fallbackConfig: const PulseConfig(
-        flags: <String, dynamic>{'show_welcome_card': true},
+        flags: <String, dynamic>{'show_welcome_card': true, 'welcome_video': true},
       ),
     ),
     SmartReview.init(
@@ -58,53 +69,50 @@ Future<void> main() async {
     CrashDiagnosticsController.init(appName: AppConfig.appName),
     onboardingController.hasCompletedOnboarding(),
     LegalConsentController.create(),
+    EntitlementService.init(
+      billingBackend: PlayBillingBackend(),
+      prefs: sharedPrefs,
+    ),
+    buildVoiceController(),
   ]);
 
-  final preferences = results[0] as AppPreferences;
-  final pulseController = results[1] as AppPulseController;
-  final reviewController = results[2] as SmartReviewController;
-  final diagnosticsController = results[3] as CrashDiagnosticsController;
-  final completedOnboarding = results[4] as bool;
-  final legalController = results[5] as LegalConsentController;
+  final services = TeacherServices(
+    preferences: preferences,
+    pulseController: results[0] as AppPulseController,
+    reviewController: results[1] as SmartReviewController,
+    diagnosticsController: results[2] as CrashDiagnosticsController,
+    onboardingController: onboardingController,
+    legalController: results[4] as LegalConsentController,
+    entitlement: results[5] as EntitlementService,
+    voice: results[6] as SmartVoiceController,
+    ai: AiTeacherService(),
+    scans: ScanStore(prefs: sharedPrefs),
+    pdf: PdfImportService(),
+  );
 
   runApp(
-    StarterApp(
-      preferences: preferences,
-      pulseController: pulseController,
-      reviewController: reviewController,
-      diagnosticsController: diagnosticsController,
-      onboardingController: onboardingController,
-      legalController: legalController,
-      initialShowOnboarding: !completedOnboarding,
+    TeacherApp(
+      services: services,
+      initialShowOnboarding: !(results[3] as bool),
     ),
   );
 }
 
-class StarterApp extends StatefulWidget {
-  const StarterApp({
+class TeacherApp extends StatefulWidget {
+  const TeacherApp({
     super.key,
-    required this.pulseController,
-    required this.preferences,
-    required this.reviewController,
-    this.diagnosticsController,
-    this.onboardingController,
-    this.legalController,
+    required this.services,
     this.initialShowOnboarding = false,
   });
 
-  final AppPulseController pulseController;
-  final AppPreferences preferences;
-  final SmartReviewController reviewController;
-  final CrashDiagnosticsController? diagnosticsController;
-  final OnboardingController? onboardingController;
-  final LegalConsentController? legalController;
+  final TeacherServices services;
   final bool initialShowOnboarding;
 
   @override
-  State<StarterApp> createState() => _StarterAppState();
+  State<TeacherApp> createState() => _TeacherAppState();
 }
 
-class _StarterAppState extends State<StarterApp> {
+class _TeacherAppState extends State<TeacherApp> {
   late bool _showOnboarding;
 
   @override
@@ -115,45 +123,42 @@ class _StarterAppState extends State<StarterApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.preferences,
-      builder: (BuildContext context, Widget? _) {
-        final strings = widget.preferences.isBangla
-            ? const PulseStrings.bn()
-            : const PulseStrings.en();
+    final services = widget.services;
+    return TeacherScope(
+      services: services,
+      child: ListenableBuilder(
+        listenable: services.preferences,
+        builder: (BuildContext context, Widget? _) {
+          final strings = services.preferences.isBangla
+              ? const PulseStrings.bn()
+              : const PulseStrings.en();
 
-        return MaterialApp(
-          title: AppConfig.appName,
-          debugShowCheckedModeBanner: false,
-          themeMode: widget.preferences.themeMode,
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
-          home: AppPulseGate(
-            controller: widget.pulseController,
-            strings: strings,
-            child: _showOnboarding
-                ? SmartOnboardingFlow(
-                    controller: widget.onboardingController,
-                    initialBangla: widget.preferences.isBangla,
-                    appVersion:
-                        widget.pulseController.currentVersion.toString(),
-                    slides: kStarterOnboardingSlides,
-                    onCompleted: (bool choseBangla) {
-                      unawaited(widget.preferences.setBangla(choseBangla));
-                      setState(() => _showOnboarding = false);
-                    },
-                  )
-                : HomeScreen(
-                    pulseController: widget.pulseController,
-                    preferences: widget.preferences,
-                    reviewController: widget.reviewController,
-                    diagnosticsController: widget.diagnosticsController,
-                    onboardingController: widget.onboardingController,
-                    legalController: widget.legalController,
-                  ),
-          ),
-        );
-      },
+          return MaterialApp(
+            title: AppConfig.appName,
+            debugShowCheckedModeBanner: false,
+            themeMode: services.preferences.themeMode,
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            home: AppPulseGate(
+              controller: services.pulseController,
+              strings: strings,
+              child: _showOnboarding
+                  ? SmartOnboardingFlow(
+                      controller: services.onboardingController!,
+                      initialBangla: services.preferences.isBangla,
+                      appVersion:
+                          services.pulseController.currentVersion.toString(),
+                      slides: kTeacherOnboardingSlides,
+                      onCompleted: (bool choseBangla) {
+                        unawaited(services.preferences.setBangla(choseBangla));
+                        setState(() => _showOnboarding = false);
+                      },
+                    )
+                  : const AppShell(),
+            ),
+          );
+        },
+      ),
     );
   }
 }

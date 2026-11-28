@@ -1,4 +1,4 @@
-package com.keshab.flutter_app_starter
+package com.keshabstudios.aiteacher
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -302,7 +302,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   SmartOnboardingFlow(
                                 controller: widget.onboardingController,
                                 initialBangla: bn,
-                                slides: kStarterOnboardingSlides,
+                                slides: kTeacherOnboardingSlides,
                                 onCompleted: (bool choseBangla) {
                                   unawaited(
                                     widget.preferences.setBangla(

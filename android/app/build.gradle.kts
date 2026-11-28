@@ -15,7 +15,7 @@ if (hasReleaseKeystore) {
 }
 
 android {
-    namespace = "com.keshab.flutter_app_starter"
+    namespace = "com.keshabstudios.aiteacher"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -25,7 +25,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.keshab.flutter_app_starter"
+        applicationId = "com.keshabstudios.aiteacher"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -40,6 +40,14 @@ android {
                 storeFile = keystoreProperties["storeFile"]?.let { file(it) }
                 storePassword = keystoreProperties["storePassword"] as String?
             }
+        }
+    }
+
+    // Bundled ML Kit OCR models (smart_ocr_ai_bridge only compiles these as
+    // `compileOnly`, so the host app must package them itself).
+    packaging {
+        resources {
+            excludes += setOf("META-INF/DEPENDENCIES")
         }
     }
 
@@ -72,4 +80,11 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
+    implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
+    implementation("com.google.mlkit:text-recognition-korean:16.0.1")
 }

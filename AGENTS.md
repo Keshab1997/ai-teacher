@@ -1,4 +1,4 @@
-# AGENTS.md — flutter_app_starter
+# AGENTS.md — AI Teacher
 
 Playbook for AI agents working in this repository. Read it once at the start of
 a session: everything here exists to keep the work moving without burning CI.
@@ -391,7 +391,7 @@ Everything above the end marker is maintained by
 `scripts/install-agent-pack.sh` (re-run the one-liner to update it; your text
 down here is never touched).
 
-- **App:** flutter_app_starter — one line about what it does.
+- **App:** AI Teacher — one line about what it does.
 - **App directory:** `.` (change this line if the Flutter app lives in a
   subdirectory).
 - **Extra project rules:** _(fill in: invariants, store metadata that must stay

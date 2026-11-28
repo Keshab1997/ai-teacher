@@ -9,3 +9,7 @@
 # Keep Google Play Core classes used by in_app_review / split installs (if added)
 -dontwarn com.google.android.play.core.**
 -keep class com.google.android.play.core.** { *; }
+
+# ML Kit on-device OCR keep rules (smart_ocr_ai_bridge)
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
