@@ -315,6 +315,38 @@ class SupabaseSessionService extends ChangeNotifier {
     }
   }
 
+  /// Sends the "reset your password" mail (`/auth/v1/recover`). Always returns
+  /// true-ish on the server side to avoid leaking which emails exist; we simply
+  /// report whether the call went through.
+  Future<bool> sendPasswordReset(String email) async {
+    if (!isConfigured) {
+      _lastError = 'SUPABASE_URL and SUPABASE_ANON_KEY are missing.';
+      return false;
+    }
+    _busy = true;
+    notifyListeners();
+    try {
+      final http.Response response = await _client
+          .post(
+            Uri.parse('$_url/auth/v1/recover'),
+            headers: _headers,
+            body: jsonEncode(<String, dynamic>{'email': email.trim()}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode >= 400) {
+        _lastError = _errorFrom(response).message;
+        return false;
+      }
+      return true;
+    } catch (error) {
+      _lastError = 'Network error: $error';
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> _refresh() async {
     final SupabaseSession? current = _session;
     if (current == null) return false;
@@ -345,6 +377,15 @@ class SupabaseSessionService extends ChangeNotifier {
     if (await _refresh()) return true;
     // Refresh failed and the session was dropped → try a fresh anonymous one.
     return _session == null ? signInAnonymously() : false;
+  }
+
+  /// Test / screenshot helper: adopt a session without a network round-trip.
+  @visibleForTesting
+  void adoptSession(SupabaseSession session, {bool persist = false}) {
+    _session = session;
+    _lastError = null;
+    if (persist) unawaited(_persist());
+    notifyListeners();
   }
 
   Future<void> signOut() async {

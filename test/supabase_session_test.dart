@@ -183,6 +183,17 @@ void main() {
     expect(service.isSignedIn, isFalse);
   });
 
+  test('password reset posts to /auth/v1/recover', () async {
+    late http.Request captured;
+    final service = build((http.Request request) async {
+      captured = request;
+      return http.Response('{}', 200);
+    });
+    expect(await service.sendPasswordReset('riya@example.com'), isTrue);
+    expect(captured.url.path, '/auth/v1/recover');
+    expect(jsonDecode(captured.body)['email'], 'riya@example.com');
+  });
+
   test('a build without Supabase simply reports not configured', () async {
     final service = build((http.Request _) async => http.Response('{}', 200),
         url: '', key: '');

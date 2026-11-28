@@ -30,6 +30,7 @@ class AppPreferences extends ChangeNotifier {
 
   static const String _themeKey = 'app_theme_mode';
   static const String _banglaKey = 'app_is_bangla';
+  static const String _accountPromptKey = 'app_account_prompt_seen';
 
   final SharedPreferences? _prefs;
   ThemeMode _themeMode;
@@ -37,6 +38,14 @@ class AppPreferences extends ChangeNotifier {
 
   ThemeMode get themeMode => _themeMode;
   bool get isBangla => _isBangla;
+
+  /// True once the student has seen the sign-in / guest screen on first launch.
+  bool get accountPromptSeen => _prefs?.getBool(_accountPromptKey) ?? false;
+
+  Future<void> markAccountPromptSeen() async {
+    await _prefs?.setBool(_accountPromptKey, true);
+    notifyListeners();
+  }
 
   /// Loads persisted preferences from [SharedPreferences].
   static Future<AppPreferences> load() async {

@@ -13,7 +13,9 @@ import 'package:smart_review_feedback/smart_review_feedback.dart';
 import 'package:smart_share_card/smart_share_card.dart';
 
 import '../app_config.dart';
+import '../services/teacher_services.dart';
 import 'admin/admin_gate_screen.dart';
+import 'auth_screen.dart';
 import '../main.dart';
 import '../services/app_preferences.dart';
 
@@ -243,6 +245,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: bn,
                   onChanged: (bool value) {
                     unawaited(widget.preferences.setBangla(value));
+                  },
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                bn ? 'আমার অ্যাকাউন্ট' : 'My account',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                elevation: 0,
+                color: colors.surfaceContainerLow,
+                child: ListenableBuilder(
+                  listenable: TeacherScope.of(context).supabase ??
+                      const AlwaysStoppedAnimation<double>(0),
+                  builder: (BuildContext context, Widget? _) {
+                    final session = TeacherScope.of(context).supabase;
+                    final String email = session?.email ?? '';
+                    final bool guest = email.isEmpty;
+                    return ListTile(
+                      leading: Icon(
+                        guest
+                            ? Icons.person_outline_rounded
+                            : Icons.verified_user_rounded,
+                        color: colors.primary,
+                      ),
+                      title: Text(guest ? (bn ? 'গেস্ট' : 'Guest') : email),
+                      subtitle: Text(
+                        guest
+                            ? (bn
+                                ? 'সাইন ইন বা অ্যাকাউন্ট খুলুন — পড়া ও প্ল্যান সেভ থাকবে'
+                                : 'Sign in or create an account to keep your pages & plan')
+                            : (bn
+                                ? 'আপনার পড়া, প্ল্যান ও ব্যবহার এই অ্যাকাউন্টে জমা হচ্ছে'
+                                : 'Pages, plan and usage are saved to this account'),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () {
+                        unawaited(
+                          Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (BuildContext _) => const AuthScreen(),
+                            ),
+                          ),
+                        );
+                      },
+                    );
                   },
                 ),
               ),

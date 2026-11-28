@@ -11,6 +11,7 @@ import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import 'app_config.dart';
 import 'screens/app_shell.dart';
+import 'screens/auth_screen.dart';
 import 'services/admin_key_pool.dart';
 import 'services/admin_service.dart';
 import 'services/ai_teacher_service.dart';
@@ -140,11 +141,22 @@ class TeacherApp extends StatefulWidget {
 
 class _TeacherAppState extends State<TeacherApp> {
   late bool _showOnboarding;
+  late bool _showAccount;
 
   @override
   void initState() {
     super.initState();
     _showOnboarding = widget.initialShowOnboarding;
+    // First real launch (after onboarding) offers the account screen once; the
+    // student can sign in, create an account or carry on as a guest.
+    _showAccount = !_showOnboarding &&
+        !widget.services.preferences.accountPromptSeen &&
+        (widget.services.supabase?.isConfigured ?? false);
+  }
+
+  void _finishAccountStep() {
+    unawaited(widget.services.preferences.markAccountPromptSeen());
+    setState(() => _showAccount = false);
   }
 
   @override
@@ -177,10 +189,17 @@ class _TeacherAppState extends State<TeacherApp> {
                       slides: kTeacherOnboardingSlides,
                       onCompleted: (bool choseBangla) {
                         unawaited(services.preferences.setBangla(choseBangla));
-                        setState(() => _showOnboarding = false);
+                        setState(() {
+                          _showOnboarding = false;
+                          _showAccount =
+                              !services.preferences.accountPromptSeen &&
+                                  (services.supabase?.isConfigured ?? false);
+                        });
                       },
                     )
-                  : const AppShell(),
+                  : _showAccount
+                      ? AuthScreen(onFinished: _finishAccountStep)
+                      : const AppShell(),
             ),
           );
         },
