@@ -110,3 +110,25 @@ curl -s "$BASE/rest/v1/app_config?select=*" -H "apikey: $KEY"
 curl -s -X POST "$BASE/functions/v1/explain" -H "apikey: $KEY" \
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{}'
 ```
+
+## Email links land on our own page (not GitHub)
+
+`site_url` used to point at the GitHub repo, so a sign-up mail dropped the
+student on a code page. It now points at a page this repo publishes:
+
+```
+site_url      = https://keshab1997.github.io/ai-teacher/verify/
+redirect URLs = https://keshab1997.github.io/ai-teacher/verify/,
+                com.keshabstudios.aiteacher://login-callback,
+                https://github.com/Keshab1997/ai-teacher
+```
+
+* Source: `site/verify/index.html` (Bangla first, English underneath).
+* Published by `.github/workflows/publish-landing.yml` into the root of the
+  `gh-pages` branch, which GitHub Pages serves. It re-runs after every
+  web-preview deploy, so the page cannot go missing.
+* The page has three states: verified, link expired/already used, and password
+  reset. On Android it also offers **"অ্যাপে ফিরে যান"**, which opens
+  `com.keshabstudios.aiteacher://login-callback`. When Supabase includes
+  `access_token` in the redirect, the app adopts that session on launch, so a
+  student who just confirmed their email is signed in without retyping it.

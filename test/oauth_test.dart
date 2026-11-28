@@ -89,6 +89,31 @@ void main() {
     expect(service.lastError, contains('Authentication → Providers'));
   });
 
+  test('the verification page can hand over a ready session', () async {
+    http.Request? captured;
+    final SupabaseSessionService service = build((http.Request request) async {
+      captured = request;
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'id': 'user-9',
+          'email': 'riya@example.com',
+          'is_anonymous': false,
+        }),
+        200,
+      );
+    });
+
+    final bool ok = await service.signInWithTokens(
+      accessToken: 'email-link-jwt',
+      refreshToken: 'email-link-refresh',
+    );
+    expect(ok, isTrue);
+    expect(service.email, 'riya@example.com');
+    expect(service.userId, 'user-9');
+    expect(captured!.url.path, '/auth/v1/user');
+    expect(captured!.headers['Authorization'], 'Bearer email-link-jwt');
+  });
+
   test('a link without a code fails without touching the network', () async {
     var called = false;
     final SupabaseSessionService service = build((http.Request _) async {

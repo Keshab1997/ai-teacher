@@ -426,6 +426,50 @@ class SupabaseSessionService extends ChangeNotifier {
     return raw;
   }
 
+  /// Signs in with tokens handed over by the email-verification page
+  /// (`…://login-callback?verified=1&access_token=…&refresh_token=…`), so a
+  /// student who just confirmed their mail is already signed in when the app
+  /// opens. The user row is fetched once to learn the id and email.
+  Future<bool> signInWithTokens({
+    required String accessToken,
+    required String refreshToken,
+  }) async {
+    if (accessToken.isEmpty || !isConfigured) return false;
+    _busy = true;
+    notifyListeners();
+    try {
+      final http.Response response = await _client.get(
+        Uri.parse('$_url/auth/v1/user'),
+        headers: <String, String>{
+          'apikey': _anonKey,
+          'Authorization': 'Bearer $accessToken',
+        },
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode >= 400) {
+        _lastError = _errorFrom(response).message;
+        return false;
+      }
+      final Map<String, dynamic> user =
+          jsonDecode(response.body) as Map<String, dynamic>;
+      _session = SupabaseSession(
+        accessToken: accessToken,
+        refreshToken: refreshToken.isEmpty ? accessToken : refreshToken,
+        expiresAt: DateTime.now().add(const Duration(minutes: 55)),
+        userId: '${user['id'] ?? ''}',
+        email: user['email'] as String?,
+        isAnonymous: user['is_anonymous'] == true,
+      );
+      await _persist();
+      return true;
+    } catch (error) {
+      _lastError = 'Network error: $error';
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
   /// Sends the "reset your password" mail (`/auth/v1/recover`). Always returns
   /// true-ish on the server side to avoid leaking which emails exist; we simply
   /// report whether the call went through.

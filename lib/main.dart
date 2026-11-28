@@ -19,6 +19,7 @@ import 'services/firebase_bootstrap.dart';
 import 'services/app_preferences.dart';
 import 'services/billing_service.dart';
 import 'services/entitlement_service.dart';
+import 'services/oauth_links.dart';
 import 'services/pdf_import_service.dart';
 import 'services/scan_store.dart';
 import 'services/supabase_session.dart';
@@ -117,12 +118,32 @@ Future<void> main() async {
     pdf: PdfImportService(),
   );
 
+  // The email-verification page hands the fresh session to the app through
+  // `…://login-callback?verified=1&access_token=…`; adopt it before the first
+  // frame so the student lands already signed in.
+  await _adoptLinkSession(supabaseSession);
+
   runApp(
     TeacherApp(
       services: services,
       initialShowOnboarding: !(results[3] as bool),
     ),
   );
+}
+
+Future<void> _adoptLinkSession(SupabaseSessionService? session) async {
+  if (session == null || !session.isConfigured || session.isSignedIn) return;
+  try {
+    final Uri? uri = await OAuthLinks().initial();
+    final String? token = uri?.queryParameters['access_token'];
+    if (token == null || token.isEmpty) return;
+    await session.signInWithTokens(
+      accessToken: token,
+      refreshToken: uri?.queryParameters['refresh_token'] ?? '',
+    );
+  } catch (error) {
+    debugPrint('AI Teacher: deep-link sign-in skipped ($error)');
+  }
 }
 
 class TeacherApp extends StatefulWidget {

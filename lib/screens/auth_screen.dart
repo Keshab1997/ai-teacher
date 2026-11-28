@@ -43,6 +43,56 @@ class _AuthScreenState extends State<AuthScreen> {
   SupabaseSessionService? get _session => TeacherScope.of(context).supabase;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _listenForLinks());
+  }
+
+  /// One listener for every deep link the app can receive:
+  /// `?code=` (Google/OAuth), `?verified=1&access_token=…` (email confirmation
+  /// opened the app cold) and the plain `?verified=1` case.
+  Future<void> _listenForLinks() async {
+    final SupabaseSessionService? session = _session;
+    if (session == null || !session.isConfigured) return;
+    final OAuthLinks links = OAuthLinks();
+    unawaited(_oauthSub?.cancel() ?? Future<void>.value());
+    _oauthSub = links.stream().listen((Uri uri) => unawaited(_handleLink(uri)));
+    final Uri? initial = await links.initial();
+    if (initial != null) await _handleLink(initial);
+  }
+
+  Future<void> _handleLink(Uri uri) async {
+    final SupabaseSessionService? session = _session;
+    if (session == null || !mounted) return;
+    final String? token = uri.queryParameters['access_token'];
+    if (token != null && token.isNotEmpty) {
+      final bool ok = await session.signInWithTokens(
+        accessToken: token,
+        refreshToken: uri.queryParameters['refresh_token'] ?? '',
+      );
+      if (!mounted) return;
+      if (ok) {
+        _finish();
+      } else {
+        setState(() => _error = session.lastError);
+      }
+      return;
+    }
+    if (uri.queryParameters['verified'] == '1' ||
+        uri.queryParameters['recovery'] == '1') {
+      setState(() {
+        _info = 'Email verified ✅ — sign in below to start.';
+        _busy = false;
+        _waitingGoogle = false;
+      });
+      return;
+    }
+    if (uri.queryParameters['code'] != null) {
+      await _finishOAuth(uri);
+    }
+  }
+
+  @override
   void dispose() {
     unawaited(_oauthSub?.cancel() ?? Future<void>.value());
     _oauthTimeout?.cancel();
@@ -83,14 +133,8 @@ class _AuthScreenState extends State<AuthScreen> {
       return;
     }
 
-    final OAuthLinks links = OAuthLinks();
-    unawaited(_oauthSub?.cancel() ?? Future<void>.value());
-    _oauthSub =
-        links.stream().listen((Uri uri) => unawaited(_finishOAuth(uri)));
-    // If Android killed us while the browser was open, the link is the reason
-    // the app started — catch that too.
-    final Uri? initial = await links.initial();
-    if (initial != null) await _finishOAuth(initial);
+    // The deep link listener set up in initState handles the redirect; here we
+    // only need a timeout so the spinner cannot run forever.
     _oauthTimeout?.cancel();
     _oauthTimeout = Timer(const Duration(minutes: 3), () {
       if (!mounted || !_waitingGoogle) return;

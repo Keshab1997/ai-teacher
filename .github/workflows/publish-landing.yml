@@ -1,0 +1,60 @@
+name: Publish landing pages (GitHub Pages)
+
+# GitHub Pages serves the `gh-pages` branch root. The web-preview workflow owns
+# `preview/<slug>` inside it; this workflow owns everything that comes from the
+# `site/` folder of the default branch (currently just /verify/, the page the
+# Supabase email-confirmation link redirects to).
+#
+# It runs on pushes that touch `site/` and again after every web-preview deploy,
+# so a preview publish can never leave the landing page missing.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/publish-landing.yml'
+  workflow_run:
+    workflows: ["Deploy Flutter Web Preview (GitHub Pages)"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-landing
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the site folder
+        uses: actions/checkout@v4
+        with:
+          path: src
+
+      - name: Check out gh-pages
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+          # The branch exists after the first preview deploy; create it if not.
+          persist-credentials: true
+
+      - name: Copy site/ into the branch root
+        run: |
+          set -euo pipefail
+          # No --delete: `preview/` belongs to the web-preview workflow.
+          rsync -a src/site/ pages/
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Landing pages already up to date."
+            exit 0
+          fi
+          git add -A
+          git commit -m "chore(pages): publish landing pages from site/"
+          git push
