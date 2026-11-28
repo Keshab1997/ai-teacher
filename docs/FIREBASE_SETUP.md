@@ -35,7 +35,10 @@ Firebase console → **Project settings** (⚙️) → **Your apps** → **Add a
    firebase deploy --only firestore:rules
    ```
 
-## 3. Give the app the four values
+## 3. Give the app the five values
+
+Project already registered: **`ai-teacher-fac7c`** (Spark plan, package
+`com.keshabstudios.aiteacher`).
 
 From `google-services.json` → `client[0]`:
 
@@ -45,18 +48,35 @@ From `google-services.json` → `client[0]`:
 | `FIREBASE_PROJECT_ID` | `project_info.project_id` |
 | `FIREBASE_APP_ID` | `client[0].client_info.mobilesdk_app_id` |
 | `FIREBASE_MESSAGING_SENDER_ID` | `project_info.project_number` |
+| `FIREBASE_STORAGE_BUCKET` | `project_info.storage_bucket` |
+
+Locally, keep them in a gitignored `firebase_defines.json` (an
+`firebase_defines.example.json` is committed as the template):
 
 ```bash
-flutter run \
-  --dart-define=FIREBASE_API_KEY=AIza... \
-  --dart-define=FIREBASE_PROJECT_ID=ai-teacher-xxxx \
-  --dart-define=FIREBASE_APP_ID=1:1234567890:android:abcdef123456 \
-  --dart-define=FIREBASE_MESSAGING_SENDER_ID=1234567890
+flutter run --dart-define-from-file=firebase_defines.json
 ```
 
-CI gets the same four as **repo secrets** → `FIREBASE_API_KEY`,
-`FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID`.
-Nothing else from the JSON is needed.
+### CI secrets (GitHub → Settings → Secrets and variables → Actions)
+
+`.github/workflows/manual-build.yml` already forwards these into `dart-defines`:
+
+| Secret name | Value |
+|---|---|
+| `FIREBASE_API_KEY` | `AIza…` |
+| `FIREBASE_PROJECT_ID` | `ai-teacher-fac7c` |
+| `FIREBASE_APP_ID` | `1:391906082627:android:…` |
+| `FIREBASE_MESSAGING_SENDER_ID` | `391906082627` |
+| `FIREBASE_STORAGE_BUCKET` | `ai-teacher-fac7c.firebasestorage.app` |
+
+These are **identifiers, not secrets** — they ship inside every APK. They are
+kept in Actions secrets only so the repo stays free of `google-services.json`.
+(`GOOGLE_SERVICES_JSON_BASE64` also exists as an input if you ever need the file
+itself for a Firebase product that requires it.)
+
+`test/firebase_config_test.dart` asserts the exact values above map to the right
+`FirebaseOptions`, so a typo in a secret shows up as a red test rather than an
+empty key pool.
 
 ## 4. Make yourself the pool admin
 

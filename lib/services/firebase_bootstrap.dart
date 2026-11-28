@@ -37,7 +37,7 @@ class FirebaseBootstrap {
       state = FirebaseState.ready;
       return state;
     }
-    final options = _optionsFromEnvironment();
+    final options = optionsFromEnvironment();
     if (options == null) {
       state = FirebaseState.notConfigured;
       return state;
@@ -71,22 +71,48 @@ class FirebaseBootstrap {
     }
   }
 
-  /// Build-time config, e.g.
-  /// `--dart-define=FIREBASE_API_KEY=... --dart-define=FIREBASE_PROJECT_ID=...`
-  static FirebaseOptions? _optionsFromEnvironment() {
-    const apiKey = String.fromEnvironment('FIREBASE_API_KEY');
-    const projectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
-    const appId = String.fromEnvironment('FIREBASE_APP_ID');
-    const messagingSenderId =
-        String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID');
+  /// The defines a build can pass, in one place so tests can exercise them.
+  static const List<String> defineKeys = <String>[
+    'FIREBASE_API_KEY',
+    'FIREBASE_PROJECT_ID',
+    'FIREBASE_APP_ID',
+    'FIREBASE_MESSAGING_SENDER_ID',
+    'FIREBASE_STORAGE_BUCKET',
+  ];
+
+  /// Build-time config, e.g. `--dart-define-from-file=firebase_defines.json`
+  /// locally, or the same keys as repository secrets in CI.
+  static FirebaseOptions? optionsFromEnvironment() {
+    return optionsFrom(<String, String>{
+      for (final String key in defineKeys) key: String.fromEnvironment(key),
+    });
+  }
+
+  /// Pure and testable: builds [FirebaseOptions] from any key/value source, so
+  /// the exact console values can be asserted without touching a network.
+  static FirebaseOptions? optionsFrom(Map<String, String> env) {
+    String read(String key) => (env[key] ?? '').trim();
+    final String apiKey = read('FIREBASE_API_KEY');
+    final String projectId = read('FIREBASE_PROJECT_ID');
+    final String appId = read('FIREBASE_APP_ID');
+    final String messagingSenderId = read('FIREBASE_MESSAGING_SENDER_ID');
+    final String storageBucket = read('FIREBASE_STORAGE_BUCKET');
     if (apiKey.isEmpty || projectId.isEmpty || appId.isEmpty) return null;
-    return const FirebaseOptions(
+    return FirebaseOptions(
       apiKey: apiKey,
       projectId: projectId,
       appId: appId,
       messagingSenderId: messagingSenderId,
-      storageBucket: '$projectId.appspot.com',
+      storageBucket:
+          storageBucket.isNotEmpty ? storageBucket : '$projectId.appspot.com',
     );
+  }
+
+  /// Which defines are still missing — shown by the admin console.
+  static List<String> missingDefines(Map<String, String> env) {
+    return defineKeys
+        .where((String key) => (env[key] ?? '').trim().isEmpty)
+        .toList(growable: false);
   }
 
   /// Human-readable next step for the admin console.
@@ -95,8 +121,8 @@ class FirebaseBootstrap {
       case FirebaseState.ready:
         return 'Connected.';
       case FirebaseState.notConfigured:
-        return 'Add FIREBASE_API_KEY / FIREBASE_PROJECT_ID / FIREBASE_APP_ID '
-            'dart-defines (or google-services.json) to enable the key pool.';
+        return 'Add the FIREBASE_* dart-defines (see docs/FIREBASE_SETUP.md) '
+            'to enable the key pool.';
       case FirebaseState.failed:
         return 'Firebase init failed: ${failureMessage ?? 'unknown error'}';
     }

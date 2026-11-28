@@ -59,3 +59,6 @@ google-services.json
 android/app/google-services.json
 .env
 secrets/
+
+# Local Firebase client config (values live in CI secrets instead)
+firebase_defines.json
