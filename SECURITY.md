@@ -16,6 +16,7 @@ the server.
 | **Play Billing only** | `in_app_purchase` + `PlayBillingBackend` | Unofficial payment bypasses; also keeps the app compliant with Play's payments policy. |
 | **Admin RPCs are server-guarded** | `is_admin()` + `admin-config` Edge Function (re-checks the JWT) | Using the admin console from a non-admin account, or writing `app_config` / subscriptions directly. |
 | **Key pool is not in the APK** | Firestore `admin_api_keys` + per-key cooldowns and auto-deactivation after 3 auth failures | Extracting model keys from the binary; a leaked key stops working by itself. |
+| **App Check (Play Integrity) on Firestore** | `FirebaseBootstrap._activateAppCheck` + console enforcement | Anyone reading the Firestore key pool from a rebuilt/foreign client — important because **this repository is public**. |
 | **R8 / minify / shrinkResources** | `android/app/build.gradle.kts` release block | Trivial string-based patching, sloppy symbol names, dead code. |
 | **Local cache is a cache** | `SmartPaywallController` prefs | Offline convenience only — the server re-checks on every AI call. |
 
@@ -45,6 +46,22 @@ the server.
 - No client-side licence key embedded in Dart. Anything in the APK is public.
 - No `dart-define` LLM key path in release builds — `AI_EXPLAIN_ENDPOINT` is a
   URL, not a secret.
+
+## Public repository
+
+`Keshab1997/ai-teacher` is public, which is a deliberate trade: free/unlimited
+Actions minutes and no hidden client behaviour. What that changes:
+
+- The **client** code is readable by everyone — assume any "secret" you put in
+  Dart is public. That is why the LLM key is server-side and the key pool is
+  App-Check-gated.
+- `google-services.json`, `firebase_defines.json`, `key.properties`, `*.jks` and
+  every token stay out of git (`.gitignore` + `tool/preflight.py` secret guard).
+- The Firebase **API key** is a client identifier by design; it is still kept in
+  Actions secrets rather than committed, and the committed example file carries a
+  placeholder.
+- Competitors can copy the UI. The moat is the content/prompt quality and the
+  server, not the widget tree.
 
 ## Reporting
 

@@ -1,11 +1,12 @@
 import 'package:ai_teacher/services/firebase_bootstrap.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The exact values from the Firebase console for ai-teacher-fac7c. Keeping them
-/// here proves the pasted config maps to the right FirebaseOptions — it is a
-/// client identifier, not a secret (it ships inside every APK anyway).
+/// The real project/app identifiers for ai-teacher-fac7c, with a placeholder API
+/// key: the key is a public client identifier, but there is no reason to publish
+/// it now that the repository is public. What matters here is that the console
+/// values map to the right FirebaseOptions.
 const Map<String, String> kAiteacherFirebase = <String, String>{
-  'FIREBASE_API_KEY': 'AIzaSyD_LNc_-mamN5PehGDCBa-rFL5rhvNHBeg',
+  'FIREBASE_API_KEY': 'AIzaPlaceholderKeyForTests123456789',
   'FIREBASE_PROJECT_ID': 'ai-teacher-fac7c',
   'FIREBASE_APP_ID': '1:391906082627:android:0883b8835079c86b66b9f6',
   'FIREBASE_MESSAGING_SENDER_ID': '391906082627',

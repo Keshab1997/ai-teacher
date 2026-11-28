@@ -1,3 +1,4 @@
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
@@ -30,6 +31,11 @@ class FirebaseBootstrap {
   /// from being world-readable.
   static bool anonymousSignedIn = false;
 
+  /// True once App Check is attesting this install. With Firestore enforcement
+  /// on, an unsigned client cannot read the key pool even though the code is
+  /// public — that is the whole point of turning it on before the repo opens up.
+  static bool appCheckActive = false;
+
   static bool get isReady => state == FirebaseState.ready;
 
   static Future<FirebaseState> init() async {
@@ -45,6 +51,7 @@ class FirebaseBootstrap {
     try {
       await Firebase.initializeApp(options: options);
       state = FirebaseState.ready;
+      await _activateAppCheck();
       await _signInAnonymously();
     } catch (error) {
       state = FirebaseState.failed;
@@ -52,6 +59,23 @@ class FirebaseBootstrap {
       debugPrint('Firebase init failed: $error');
     }
     return state;
+  }
+
+  /// App Check attestation: Play Integrity in release builds, the debug
+  /// provider while developing. Without this, a public repo hands everyone the
+  /// recipe for reading the Firestore key pool.
+  static Future<void> _activateAppCheck() async {
+    try {
+      await FirebaseAppCheck.instance.activate(
+        androidProvider:
+            kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
+      );
+      appCheckActive = true;
+    } catch (error) {
+      // Most commonly: the Play Integrity provider is not registered yet in
+      // Firebase console -> App Check.
+      debugPrint('App Check activation failed: $error');
+    }
   }
 
   /// Firestore rules require a signed-in user; the app never asks the student
