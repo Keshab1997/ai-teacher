@@ -29,23 +29,22 @@ class ImportedPdf {
 /// Picks a PDF and pulls out its text page by page with the pure-Dart
 /// Syncfusion PDF parser (no native renderer, works on Android + web).
 class PdfImportService {
-  PdfImportService({Future<FilePickerResult?> Function()? picker})
+  PdfImportService({Future<List<PlatformFile>> Function()? picker})
       : _picker = picker ??
-            (() => FilePicker.platform.pickFiles(
+            (() => FilePicker.pickFiles(
                   type: FileType.custom,
                   allowedExtensions: <String>['pdf'],
-                  withData: true,
                 ));
 
-  final Future<FilePickerResult?> Function() _picker;
+  final Future<List<PlatformFile>> Function() _picker;
 
   /// Returns `null` when the student cancels the picker.
   Future<ImportedPdf?> pickAndExtract({int maxPages = 80}) async {
-    final result = await _picker();
-    if (result == null || result.files.isEmpty) return null;
-    final file = result.files.first;
-    final Uint8List? bytes = file.bytes;
-    if (bytes == null || bytes.isEmpty) {
+    final files = await _picker();
+    if (files.isEmpty) return null;
+    final PlatformFile file = files.first;
+    final Uint8List bytes = await file.readAsBytes();
+    if (bytes.isEmpty) {
       throw const PdfImportException('The file could not be read.');
     }
     return extractFromBytes(
