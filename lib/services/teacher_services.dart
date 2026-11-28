@@ -14,6 +14,7 @@ import 'app_preferences.dart';
 import 'entitlement_service.dart';
 import 'pdf_import_service.dart';
 import 'scan_store.dart';
+import 'supabase_session.dart';
 import 'teacher_strings.dart';
 
 /// Everything a screen may need, in one object, so the widget tree stays
@@ -27,6 +28,7 @@ class TeacherServices {
     required this.pdf,
     required this.voice,
     required this.admin,
+    this.supabase,
     required this.pulseController,
     required this.reviewController,
     this.diagnosticsController,
@@ -41,6 +43,11 @@ class TeacherServices {
   final PdfImportService pdf;
   final SmartVoiceController voice;
   final AdminService admin;
+
+  /// Anonymous Supabase session (JWT for the Edge Functions). `null` in tests
+  /// and in builds without Supabase.
+  final SupabaseSessionService? supabase;
+
   final AppPulseController pulseController;
   final SmartReviewController reviewController;
   final CrashDiagnosticsController? diagnosticsController;
@@ -70,6 +77,7 @@ class TeacherServices {
       pdf: PdfImportService(),
       voice: await SmartVoiceController.init(prefs: prefs),
       admin: await AdminService.init(prefs: prefs),
+      supabase: await SupabaseSessionService.init(prefs: prefs),
       pulseController: pulseController,
       reviewController: reviewController,
     );

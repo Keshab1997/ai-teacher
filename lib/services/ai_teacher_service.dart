@@ -6,6 +6,7 @@ import 'package:smart_ocr_ai_bridge/smart_ocr_ai_bridge.dart';
 
 import '../app_config.dart';
 import '../models/teacher_answer.dart';
+import 'supabase_session.dart';
 
 /// What the student asked for on this turn.
 enum ExplainMode { explain, simpler, example, doubt, summarise }
@@ -114,12 +115,26 @@ class TeacherPrompts {
 /// Edge Function which verifies the caller's entitlement before spending a
 /// token. No LLM key ever ships inside the APK.
 class EdgeTeacherBackend extends TeacherBackend {
-  EdgeTeacherBackend({http.Client? client, String? endpoint})
-      : _client = client ?? http.Client(),
-        _endpoint = endpoint ?? AppConfig.aiExplainEndpoint;
+  EdgeTeacherBackend({
+    http.Client? client,
+    String? endpoint,
+    SupabaseSessionService? session,
+  })  : _client = client ?? http.Client(),
+        _endpoint = endpoint ?? AppConfig.aiExplainEndpoint,
+        _session = session;
 
   final http.Client _client;
   final String _endpoint;
+
+  /// Supplies the caller's Supabase JWT — the Edge Function needs to know which
+  /// student is asking before it spends a token.
+  final SupabaseSessionService? _session;
+
+  String get _bearer {
+    final String? token = _session?.accessToken;
+    if (token != null && token.trim().isNotEmpty) return token;
+    return AppConfig.supabaseAnonKey;
+  }
 
   @override
   bool get isConfigured => _endpoint.trim().isNotEmpty;
@@ -179,8 +194,7 @@ class EdgeTeacherBackend extends TeacherBackend {
               'Content-Type': 'application/json',
               if (AppConfig.supabaseAnonKey.isNotEmpty)
                 'apikey': AppConfig.supabaseAnonKey,
-              if (AppConfig.supabaseAnonKey.isNotEmpty)
-                'Authorization': 'Bearer ${AppConfig.supabaseAnonKey}',
+              if (_bearer.isNotEmpty) 'Authorization': 'Bearer $_bearer',
             },
             body: jsonEncode(body),
           )
@@ -296,13 +310,28 @@ class KitTeacherBackend extends TeacherBackend {
 /// Facade the screens talk to. Picks the safest configured backend and never
 /// leaks which key/provider was used into the UI.
 class AiTeacherService {
-  AiTeacherService({TeacherBackend? backend})
-      : backend = backend ??
+  AiTeacherService({TeacherBackend? backend, SupabaseSessionService? session})
+      : _session = session,
+        backend = backend ??
             (AppConfig.aiExplainEndpoint.trim().isNotEmpty
-                ? EdgeTeacherBackend()
+                ? EdgeTeacherBackend(session: session)
                 : KitTeacherBackend());
 
   final TeacherBackend backend;
+
+  /// Anonymous Supabase session used by [EdgeTeacherBackend]; `null` in tests.
+  final SupabaseSessionService? _session;
+
+  /// The Edge Function rejects requests without a real user JWT, so make sure
+  /// there is one before the first AI call.
+  Future<void> _ensureSession() async {
+    if (backend is! EdgeTeacherBackend) return;
+    try {
+      await _session?.ensureSession();
+    } catch (error) {
+      debugPrint('AI Teacher: Supabase session unavailable ($error)');
+    }
+  }
 
   bool get isConfigured => backend.isConfigured;
 
@@ -315,8 +344,9 @@ class AiTeacherService {
     required String language,
     ExplainMode mode = ExplainMode.explain,
     String? question,
-  }) {
+  }) async {
     debugPrint('AI Teacher: explaining page via ${backend.runtimeType}');
+    await _ensureSession();
     return backend.explainImage(
       imageBytes: imageBytes,
       subject: subject,
@@ -332,7 +362,8 @@ class AiTeacherService {
     required String language,
     ExplainMode mode = ExplainMode.explain,
     String? question,
-  }) {
+  }) async {
+    await _ensureSession();
     return backend.explainText(
       text: text,
       subject: subject,

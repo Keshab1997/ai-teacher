@@ -22,6 +22,8 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
   final TextEditingController _email = TextEditingController();
   final TextEditingController _passcode = TextEditingController();
   final TextEditingController _sessionToken = TextEditingController();
+  final TextEditingController _adminEmail = TextEditingController();
+  final TextEditingController _adminPassword = TextEditingController();
   String? _error;
   String? _sessionError;
   bool _busy = false;
@@ -32,7 +34,51 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
     _email.dispose();
     _passcode.dispose();
     _sessionToken.dispose();
+    _adminEmail.dispose();
+    _adminPassword.dispose();
     super.dispose();
+  }
+
+  /// Email + password sign-in against Supabase, then the server's `is_admin()`
+  /// check. This is the normal production way in: the app never decides who is
+  /// an admin, it only asks.
+  Future<void> _submitSignIn() async {
+    final services = TeacherScope.of(context);
+    final session = services.supabase;
+    if (session == null) {
+      setState(() => _sessionError = 'Supabase is not wired in this build.');
+      return;
+    }
+    setState(() {
+      _sessionBusy = true;
+      _sessionError = null;
+    });
+    final bool ok = await session.signInWithPassword(
+      email: _adminEmail.text,
+      password: _adminPassword.text,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      setState(() {
+        _sessionBusy = false;
+        _sessionError = session.lastError ?? 'Sign-in failed.';
+      });
+      return;
+    }
+    final result = await services.admin.verifyRemoteAccess(
+      session.accessToken ?? '',
+    );
+    if (!mounted) return;
+    setState(() => _sessionBusy = false);
+    if (!result.granted) {
+      setState(() => _sessionError = result.reason);
+      await session.signOut();
+      return;
+    }
+    await Navigator.of(context).pushReplacement<void, void>(
+      MaterialPageRoute<void>(
+          builder: (BuildContext _) => const AdminHomeScreen()),
+    );
   }
 
   /// Production path: the JWT of a signed-in admin is checked against
@@ -150,10 +196,49 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
           ],
           const SizedBox(height: 22),
           const _SessionCard(
-            title: 'Unlock with server session',
-            body: 'Paste the Supabase access token (JWT) of an admin account. '
-                'The server checks is_admin() and then serves the Students, '
-                'Plans and Usage data.',
+            title: 'Admin sign-in (production)',
+            body: 'Sign in with the Supabase account that has '
+                'profiles.role = admin. The server checks is_admin() and then '
+                'serves Students, Plans and Usage.',
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _adminEmail,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'Admin email',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _adminPassword,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Password',
+              border: OutlineInputBorder(),
+            ),
+            onSubmitted: (_) => unawaited(_submitSignIn()),
+          ),
+          if (_sessionError != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Text(
+              _sessionError!,
+              style: const TextStyle(color: AppColors.coral, fontSize: 12.5),
+            ),
+          ],
+          const SizedBox(height: 10),
+          FilledButton(
+            onPressed: _sessionBusy ? null : () => unawaited(_submitSignIn()),
+            child: Text(_sessionBusy ? 'Signing in…' : 'Sign in as admin'),
+          ),
+          const SizedBox(height: 22),
+          const _SessionCard(
+            title: 'Or paste an access token',
+            body:
+                'Already have a Supabase access token (JWT)? Paste it here and '
+                'the same is_admin() check runs.',
           ),
           const SizedBox(height: 10),
           TextField(

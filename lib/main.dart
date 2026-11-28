@@ -20,6 +20,7 @@ import 'services/billing_service.dart';
 import 'services/entitlement_service.dart';
 import 'services/pdf_import_service.dart';
 import 'services/scan_store.dart';
+import 'services/supabase_session.dart';
 import 'services/teacher_services.dart';
 import 'services/voice_service.dart';
 import 'theme/app_theme.dart';
@@ -89,7 +90,15 @@ Future<void> main() async {
     ),
     buildVoiceController(),
     AdminService.init(prefs: sharedPrefs),
+    SupabaseSessionService.init(prefs: sharedPrefs),
   ]);
+
+  final supabaseSession = results[8] as SupabaseSessionService;
+  if (supabaseSession.isConfigured) {
+    // Anonymous sign-in: the Edge Function needs a user JWT before it will
+    // spend an AI token. Failure is non-fatal — the app still runs offline.
+    unawaited(supabaseSession.ensureSession());
+  }
 
   final services = TeacherServices(
     preferences: preferences,
@@ -101,7 +110,8 @@ Future<void> main() async {
     entitlement: results[5] as EntitlementService,
     voice: results[6] as SmartVoiceController,
     admin: results[7] as AdminService,
-    ai: AiTeacherService(),
+    supabase: supabaseSession,
+    ai: AiTeacherService(session: supabaseSession),
     scans: ScanStore(prefs: sharedPrefs),
     pdf: PdfImportService(),
   );

@@ -83,6 +83,7 @@ create policy "read own usage" on public.ai_usage
 create or replace function public.is_premium(p_user uuid)
 returns boolean
 language sql
+stable
 security definer
 set search_path = public
 as $$

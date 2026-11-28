@@ -8,8 +8,8 @@
 //   PLAY_PACKAGE_NAME          (com.keshabstudios.aiteacher)
 //   SUPABASE_SERVICE_ROLE_KEY  (provided by Supabase automatically)
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { importPKCS8, SignJWT } from "https://deno.land/x/jose@v5.9.6/index.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { importPKCS8, SignJWT } from "npm:jose@5.9.6";
 
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",

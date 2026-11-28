@@ -1,0 +1,350 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../app_config.dart';
+
+/// Why a Supabase sign-in did not happen.
+class SupabaseSessionException implements Exception {
+  const SupabaseSessionException(this.code, this.message);
+
+  /// Machine-readable code: `anonymous_disabled`, `invalid_credentials`,
+  /// `not_configured`, `network`, `bad_response`…
+  final String code;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// A signed-in Supabase session (JWT + refresh token). Anonymous sessions are
+/// first-class here: the app creates one on first launch so the `explain` Edge
+/// Function knows *who* is spending the AI tokens, which is what makes the free
+/// meter and the subscription check server-side and patch-proof.
+class SupabaseSession {
+  const SupabaseSession({
+    required this.accessToken,
+    required this.refreshToken,
+    required this.expiresAt,
+    required this.userId,
+    this.email,
+    this.isAnonymous = false,
+  });
+
+  final String accessToken;
+  final String refreshToken;
+  final DateTime expiresAt;
+  final String userId;
+  final String? email;
+  final bool isAnonymous;
+
+  bool get isExpired =>
+      DateTime.now().isAfter(expiresAt.subtract(const Duration(seconds: 60)));
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'access_token': accessToken,
+        'refresh_token': refreshToken,
+        'expires_at': expiresAt.toUtc().toIso8601String(),
+        'user_id': userId,
+        'email': email,
+        'is_anonymous': isAnonymous,
+      };
+
+  static SupabaseSession? fromJson(Map<String, dynamic> json) {
+    final String token = '${json['access_token'] ?? ''}';
+    final String refresh = '${json['refresh_token'] ?? ''}';
+    if (token.isEmpty || refresh.isEmpty) return null;
+    final DateTime expires =
+        DateTime.tryParse('${json['expires_at'] ?? ''}')?.toLocal() ??
+            DateTime.now().add(const Duration(minutes: 50));
+    final String? email = json['email'] as String?;
+    return SupabaseSession(
+      accessToken: token,
+      refreshToken: refresh,
+      expiresAt: expires,
+      userId: '${json['user_id'] ?? ''}',
+      email: email,
+      isAnonymous: json['is_anonymous'] == true,
+    );
+  }
+}
+
+/// Signs in to Supabase (anonymously or with email + password), keeps the JWT
+/// fresh and hands it to whoever needs it. Nothing here is a secret: the token
+/// only proves *which* student is calling, the server decides what they may do.
+class SupabaseSessionService extends ChangeNotifier {
+  SupabaseSessionService({
+    http.Client? client,
+    String? supabaseUrl,
+    String? anonKey,
+    SharedPreferences? prefs,
+  })  : _client = client ?? http.Client(),
+        _url = (supabaseUrl ?? AppConfig.supabaseUrl).trim(),
+        _anonKey = (anonKey ?? AppConfig.supabaseAnonKey).trim(),
+        _prefs = prefs;
+
+  static const String _prefsKey = 'ai_teacher_supabase_session_v1';
+
+  final http.Client _client;
+  final String _url;
+  final String _anonKey;
+  final SharedPreferences? _prefs;
+
+  SupabaseSession? _session;
+  bool _busy = false;
+  String? _lastError;
+
+  SupabaseSession? get session => _session;
+  String? get accessToken => _session?.accessToken;
+  String? get userId => _session?.userId;
+  String? get email => _session?.email;
+  bool get isSignedIn => _session != null;
+  bool get isAnonymous => _session?.isAnonymous ?? true;
+  bool get isConfigured => _url.isNotEmpty && _anonKey.isNotEmpty;
+  bool get isBusy => _busy;
+  String? get lastError => _lastError;
+
+  static Future<SupabaseSessionService> init({
+    SharedPreferences? prefs,
+    http.Client? client,
+    String? supabaseUrl,
+    String? anonKey,
+  }) async {
+    final SharedPreferences resolved =
+        prefs ?? await SharedPreferences.getInstance();
+    final SupabaseSessionService service = SupabaseSessionService(
+      prefs: resolved,
+      client: client,
+      supabaseUrl: supabaseUrl,
+      anonKey: anonKey,
+    );
+    service._restore();
+    return service;
+  }
+
+  void _restore() {
+    final String? raw = _prefs?.getString(_prefsKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      _session = SupabaseSession.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+    } catch (error) {
+      debugPrint('SupabaseSessionService: bad cached session ($error)');
+    }
+  }
+
+  Future<void> _persist() async {
+    final SupabaseSession? current = _session;
+    if (current == null) {
+      await _prefs?.remove(_prefsKey);
+    } else {
+      await _prefs?.setString(_prefsKey, jsonEncode(current.toJson()));
+    }
+    notifyListeners();
+  }
+
+  Map<String, String> get _headers => <String, String>{
+        'apikey': _anonKey,
+        'Content-Type': 'application/json',
+      };
+
+  SupabaseSession _sessionFromJson(Map<String, dynamic> json) {
+    final int expiresIn = int.tryParse('${json['expires_in'] ?? 3600}') ?? 3600;
+    final Map<String, dynamic>? user = json['user'] as Map<String, dynamic>?;
+    return SupabaseSession(
+      accessToken: '${json['access_token'] ?? ''}',
+      refreshToken: '${json['refresh_token'] ?? ''}',
+      expiresAt: DateTime.now().add(Duration(seconds: expiresIn)),
+      userId: '${user?['id'] ?? ''}',
+      email: user?['email'] as String?,
+      isAnonymous: user?['is_anonymous'] == true ||
+          (user?['email'] == null && user?['phone'] == null),
+    );
+  }
+
+  SupabaseSessionException _errorFrom(http.Response response) {
+    String code = 'http_${response.statusCode}';
+    String message = response.body.trim();
+    try {
+      final dynamic decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        code = '${decoded['error_code'] ?? decoded['error'] ?? code}';
+        message =
+            '${decoded['msg'] ?? decoded['error_description'] ?? decoded['message'] ?? message}';
+      }
+    } catch (_) {
+      // keep the raw body as the message
+    }
+    if (code.contains('anonymous_provider_disabled')) {
+      return const SupabaseSessionException(
+        'anonymous_disabled',
+        'Anonymous sign-ins are disabled in the Supabase project. Turn on '
+            'Authentication → Sign In / Providers → Anonymous sign-ins.',
+      );
+    }
+    if (code == 'invalid_grant' ||
+        message.toLowerCase().contains('invalid login')) {
+      return const SupabaseSessionException(
+        'invalid_credentials',
+        'Wrong email or password.',
+      );
+    }
+    return SupabaseSessionException(code, message);
+  }
+
+  Future<SupabaseSession> _postToken(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    if (!isConfigured) {
+      throw const SupabaseSessionException(
+        'not_configured',
+        'SUPABASE_URL and SUPABASE_ANON_KEY are missing from this build.',
+      );
+    }
+    late final http.Response response;
+    try {
+      response = await _client
+          .post(
+            Uri.parse('$_url/auth/v1/$path'),
+            headers: _headers,
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 20));
+    } catch (error) {
+      throw SupabaseSessionException('network', 'Network error: $error');
+    }
+    if (response.statusCode >= 400) {
+      throw _errorFrom(response);
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(response.body) as Map<String, dynamic>;
+    final SupabaseSession session = _sessionFromJson(json);
+    if (session.accessToken.isEmpty) {
+      throw const SupabaseSessionException(
+        'bad_response',
+        'Supabase returned no access token.',
+      );
+    }
+    _session = session;
+    _lastError = null;
+    await _persist();
+    return session;
+  }
+
+  /// Signs in anonymously (the normal student path — no form, no friction).
+  Future<bool> signInAnonymously() async {
+    if (!isConfigured) return false;
+    _busy = true;
+    notifyListeners();
+    try {
+      await _postToken('signup', const <String, dynamic>{});
+      return true;
+    } on SupabaseSessionException catch (error) {
+      _lastError = error.message;
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Email + password: used by the admin console and by students who want their
+  /// pages on more than one device.
+  Future<bool> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    _busy = true;
+    notifyListeners();
+    try {
+      await _postToken(
+        'token?grant_type=password',
+        <String, dynamic>{'email': email.trim(), 'password': password},
+      );
+      return true;
+    } on SupabaseSessionException catch (error) {
+      _lastError = error.message;
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Creates a real account (used by the admin screen once).
+  Future<bool> signUpWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    _busy = true;
+    notifyListeners();
+    try {
+      await _postToken(
+        'signup',
+        <String, dynamic>{'email': email.trim(), 'password': password},
+      );
+      return true;
+    } on SupabaseSessionException catch (error) {
+      _lastError = error.message;
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> _refresh() async {
+    final SupabaseSession? current = _session;
+    if (current == null) return false;
+    try {
+      await _postToken(
+        'token?grant_type=refresh_token',
+        <String, dynamic>{'refresh_token': current.refreshToken},
+      );
+      return true;
+    } on SupabaseSessionException catch (error) {
+      _lastError = error.message;
+      // A dead refresh token means the session is gone; start over next time.
+      if (error.code == 'invalid_grant' || error.code == 'http_400') {
+        _session = null;
+        await _persist();
+      }
+      return false;
+    }
+  }
+
+  /// Makes sure there is a usable JWT before a server call. Returns `false` when
+  /// the app has to run without one (no Supabase build, or anonymous disabled).
+  Future<bool> ensureSession() async {
+    if (!isConfigured) return false;
+    final SupabaseSession? current = _session;
+    if (current == null) return signInAnonymously();
+    if (!current.isExpired) return true;
+    if (await _refresh()) return true;
+    // Refresh failed and the session was dropped → try a fresh anonymous one.
+    return _session == null ? signInAnonymously() : false;
+  }
+
+  Future<void> signOut() async {
+    if (isConfigured && accessToken != null) {
+      // Best effort: revoke server-side, ignore failures (offline is normal).
+      unawaited(
+        _client.post(
+          Uri.parse('$_url/auth/v1/logout'),
+          headers: <String, String>{
+            'apikey': _anonKey,
+            'Authorization': 'Bearer $accessToken',
+          },
+        ).catchError((Object _) => http.Response('', 200)),
+      );
+    }
+    _session = null;
+    _lastError = null;
+    await _persist();
+  }
+}

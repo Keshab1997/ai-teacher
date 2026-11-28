@@ -55,6 +55,21 @@ supabase secrets set GEMINI_API_KEY=... GEMINI_MODEL=gemini-2.5-flash
 supabase secrets set PLAY_SERVICE_ACCOUNT_JSON=... PLAY_PACKAGE_NAME=com.keshabstudios.aiteacher
 ```
 
+## Supabase backend (live)
+
+Project **AI Teacher** — ref `juiyiicxicjghbeoacff`, URL
+`https://juiyiicxicjghbeoacff.supabase.co`. Schema (`profiles`,
+`subscriptions`, `study_pages`, `ai_usage`, `app_config`, `promo_codes`),
+admin RPCs and three Edge Functions (`explain`, `verify-purchase`,
+`admin-config`) are deployed; the exact state and the short list of dashboard
+switches still to flip live in [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md).
+
+`SupabaseSessionService` creates an **anonymous** Supabase session on first
+launch and hands that JWT to the `explain` function, so the free meter and the
+subscription check stay server-side — a patched APK cannot mint free AI calls.
+Repo variables `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `AI_EXPLAIN_ENDPOINT` are
+compiled into the APK by `manual-build.yml`.
+
 ## Admin console
 
 Settings → **Admin** (also reachable from the Settings appbar icon in future

@@ -9,7 +9,7 @@
 // Body: { text?, image_base64?, subject, language, mode, question? }
 // Reply: { answer, extracted_text?, model }
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const FREE_SCANS_PER_DAY = 3;
 const FREE_DOUBTS_PER_DAY = 2;

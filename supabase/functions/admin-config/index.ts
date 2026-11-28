@@ -2,7 +2,7 @@
 // Writes the one app_config row. Re-checks is_admin() with the caller's JWT, so
 // the Flutter admin console cannot write config unless the account is an admin.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
