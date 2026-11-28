@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Teacher — admin console (Students · Plans · Usage)</title>
+<style>
+  :root{
+    --indigo:#2f3aa8; --indigo-deep:#222a7c; --marigold:#f6c34a; --mint:#2fc7a3;
+    --cream:#fdf6ec; --paper:#fffbf4; --ink:#1b1b3a; --ink-soft:#4a4a6a;
+    --coral:#f17c6b; --plum:#7c6bd6;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:34px 20px 54px;
+    font-family:"Segoe UI",system-ui,-apple-system,"Noto Sans Bengali",sans-serif;
+    background:radial-gradient(1100px 520px at 12% -10%, #eae6ff 0%, var(--cream) 55%);
+    color:var(--ink);
+  }
+  header{max-width:1240px;margin:0 auto 26px}
+  .kicker{font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--indigo)}
+  h1{margin:6px 0 8px;font-size:29px;line-height:1.15}
+  h1 span{color:var(--indigo)}
+  .lede{max-width:760px;font-size:13.5px;line-height:1.6;color:var(--ink-soft);margin:0}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .chip{font-size:11px;font-weight:800;padding:5px 11px;border-radius:20px;background:#fff;border:1px solid rgba(27,27,58,.09);color:var(--ink-soft)}
+  .chip.on{background:var(--indigo);border-color:var(--indigo);color:#fff}
+  .grid{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+  @media (max-width:1080px){.grid{grid-template-columns:1fr}}
+  .phone{
+    background:#0e1030;border-radius:30px;padding:9px;
+    box-shadow:0 26px 50px -22px rgba(27,27,58,.5);
+  }
+  .screen{background:var(--cream);border-radius:23px;overflow:hidden;display:flex;flex-direction:column;height:646px}
+  .appbar{background:var(--indigo);color:#fff;padding:13px 14px 0}
+  .appbar .row{display:flex;align-items:center;justify-content:space-between}
+  .appbar h2{margin:0;font-size:14.5px;font-weight:800}
+  .appbar .lock{font-size:11px;opacity:.85}
+  .tabs{display:flex;gap:14px;overflow:hidden;padding:11px 0 0;font-size:11px;white-space:nowrap}
+  .tabs b{font-weight:800;border-bottom:2.5px solid #fff;padding-bottom:8px}
+  .tabs i{font-style:normal;opacity:.62;padding-bottom:8px}
+  .body{padding:12px;overflow:hidden;flex:1}
+  .search{
+    display:flex;align-items:center;gap:8px;background:var(--paper);border:1px solid rgba(27,27,58,.12);
+    border-radius:14px;padding:9px 12px;font-size:11.5px;color:#8b8ba7;margin-bottom:10px;
+  }
+  .meta{display:flex;align-items:center;gap:6px;margin-bottom:9px}
+  .pill{font-size:9.5px;font-weight:800;padding:3.5px 8px;border-radius:20px}
+  .pill.solid{background:var(--indigo);color:#fff}
+  .pill.mint{background:rgba(47,199,163,.16);color:#1f9c80}
+  .pill.mint.solid{background:var(--mint);color:#fff}
+  .pill.plum{background:rgba(124,107,214,.16);color:var(--plum)}
+  .pill.gold{background:rgba(246,195,74,.28);color:#8a6403}
+  .pill.coral{background:rgba(241,124,107,.18);color:#c9503d}
+  .pill.grey{background:rgba(74,74,106,.12);color:var(--ink-soft)}
+  .spacer{flex:1}
+  .hint{font-size:9.5px;color:#8b8ba7}
+  .user{
+    display:flex;gap:10px;align-items:center;background:var(--paper);border-radius:16px;
+    padding:10px 12px;margin-bottom:8px;
+  }
+  .avatar{
+    width:32px;height:32px;border-radius:50%;flex:none;display:grid;place-items:center;
+    font-weight:800;font-size:12.5px;background:rgba(47,58,168,.1);color:var(--indigo);
+  }
+  .avatar.pro{background:rgba(47,199,163,.18);color:#1f9c80}
+  .u-main{flex:1;min-width:0}
+  .u-name{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px}
+  .u-sub{font-size:10px;color:#8b8ba7;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chev{color:#b9b9cd;font-size:14px}
+  .card{background:var(--paper);border-radius:18px;padding:12px;margin-bottom:11px}
+  .card h3{margin:0 0 9px;font-size:11.5px;font-weight:800;display:flex;align-items:center}
+  .stats{display:flex;gap:8px;margin-bottom:11px}
+  .stat{flex:1;border-radius:14px;padding:9px 10px}
+  .stat b{display:block;font-size:16px;line-height:1.1}
+  .stat span{font-size:9.5px;color:var(--ink-soft)}
+  .stat.i{background:rgba(47,58,168,.1)} .stat.i b{color:var(--indigo)}
+  .stat.m{background:rgba(47,199,163,.14)} .stat.m b{color:#1f9c80}
+  .stat.g{background:rgba(246,195,74,.26)} .stat.g b{color:#8a6403}
+  .sub{
+    display:flex;gap:8px;align-items:flex-start;background:var(--paper);border-radius:16px;
+    padding:10px 12px;margin-bottom:8px;border:1px solid rgba(47,199,163,.32);
+  }
+  .sub.dead{border-color:rgba(27,27,58,.06)}
+  .s-main{flex:1;min-width:0}
+  .s-name{font-size:12px;font-weight:700;display:flex;gap:6px;align-items:center}
+  .s-pills{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+  .s-when{font-size:9.5px;color:#8b8ba7;margin-top:5px}
+  .block{color:var(--coral);font-size:14px;flex:none;padding-top:2px}
+  .chart{display:flex;align-items:flex-end;gap:3px;height:96px;margin:2px 0 8px}
+  .col{flex:1;display:flex;align-items:flex-end;gap:1.5px}
+  .bar{flex:1;border-radius:3px 3px 0 0;background:var(--indigo)}
+  .bar.q{background:var(--mint)}
+  .axis{display:flex;gap:3px;font-size:7.5px;color:#a6a6bd;margin-bottom:6px}
+  .axis span{flex:1;text-align:center}
+  .legend{display:flex;gap:10px;font-size:9.5px;color:var(--ink-soft)}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+  .foot{font-size:10px;color:#8b8ba7;line-height:1.55;margin-top:6px}
+  .top{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:5px 0}
+  .top .rank{width:14px;color:#a6a6bd;font-weight:800;font-size:10px}
+  .top .who{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top .tok{font-weight:800;color:var(--indigo);font-size:11px}
+  .caption{max-width:1240px;margin:26px auto 0;display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+  @media (max-width:1080px){.caption{grid-template-columns:1fr}}
+  .caption div{font-size:11.5px;line-height:1.6;color:var(--ink-soft)}
+  .caption b{color:var(--ink);display:block;margin-bottom:3px;font-size:12px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:rgba(47,58,168,.07);padding:1px 5px;border-radius:5px;color:var(--indigo-deep)}
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">AI Teacher · admin console</div>
+  <h1>তিনটি নতুন ট্যাব — <span>Students · Plans · Usage</span></h1>
+  <p class="lede">
+    সব ডেটা Supabase-এর <code>security definer</code> RPC থেকে আসে, আর প্রতিটি কলের শুরুতে
+    <code>is_admin()</code> চেক হয় — তাই APK patch করে কেউ এই সংখ্যা বদলাতে বা পড়তে পারবে না।
+    নিচে তিনটি ট্যাবের আসল লেআউট, স্যাম্পল ডেটা দিয়ে।
+  </p>
+  <div class="chips">
+    <span class="chip">supabase/migrations/0003_admin_console.sql</span>
+    <span class="chip">lib/services/admin_console_service.dart</span>
+    <span class="chip on">admin_dashboard()</span>
+    <span class="chip on">admin_users_page()</span>
+    <span class="chip on">admin_usage_daily()</span>
+  </div>
+</header>
+
+<main class="grid">
+
+  <!-- ───────────── Students ───────────── -->
+  <div class="phone"><div class="screen">
+    <div class="appbar">
+      <div class="row"><h2>Admin console</h2><span class="lock">🔒 Lock</span></div>
+      <div class="tabs"><i>Overview</i><b>Students</b><i>Plans</i><i>Usage</i><i>API keys</i><i>Config</i><i>Promos</i><i>Server</i></div>
+    </div>
+    <div class="body">
+      <div class="search">🔍 Search name, class or id</div>
+      <div class="meta">
+        <span class="pill solid">128 students</span>
+        <span class="pill mint">31 premium</span>
+        <span class="spacer"></span>
+        <span class="hint">Tap a student</span>
+      </div>
+
+      <div class="user">
+        <div class="avatar pro">R</div>
+        <div class="u-main">
+          <div class="u-name">Riya Das <span class="pill mint solid">PRO</span></div>
+          <div class="u-sub">128 pages · 52 AI calls · 52k tokens · joined 1 Nov 2026</div>
+        </div>
+        <span class="chev">›</span>
+      </div>
+      <div class="user">
+        <div class="avatar">S</div>
+        <div class="u-main">
+          <div class="u-name">Sourav Mondal</div>
+          <div class="u-sub">96 pages · 41 AI calls · 39k tokens · joined 3 Nov 2026</div>
+        </div>
+        <span class="chev">›</span>
+      </div>
+      <div class="user">
+        <div class="avatar pro">A</div>
+        <div class="u-main">
+          <div class="u-name">Ankita Roy <span class="pill mint solid">PRO</span></div>
+          <div class="u-sub">210 pages · 88 AI calls · 121k tokens · joined 5 Nov 2026</div>
+        </div>
+        <span class="chev">›</span>
+      </div>
+      <div class="user">
+        <div class="avatar">G</div>
+        <div class="u-main">
+          <div class="u-name">Student 8f21c4</div>
+          <div class="u-sub">4 pages · 2 AI calls · 1.4k tokens · joined 26 Nov 2026</div>
+        </div>
+        <span class="chev">›</span>
+      </div>
+
+      <div class="card" style="background:#eff7f4">
+        <h3>Tap → action sheet</h3>
+        <div class="s-pills">
+          <span class="pill mint solid">Premium</span>
+          <span class="pill">ai_teacher_premium_yearly</span>
+          <span class="pill plum">play</span>
+          <span class="pill gold">128 pages</span>
+          <span class="pill coral">52 AI calls / 30d</span>
+        </div>
+        <div class="foot">
+          Grant 30 days · Grant 1 year · Revoke premium · Copy student id<br>
+          <code>admin_set_subscription(p_user, p_active, p_expires_at)</code>
+        </div>
+      </div>
+    </div>
+  </div></div>
+
+  <!-- ───────────── Plans ───────────── -->
+  <div class="phone"><div class="screen">
+    <div class="appbar">
+      <div class="row"><h2>Admin console</h2><span class="lock">🔒 Lock</span></div>
+      <div class="tabs"><i>Overview</i><i>Students</i><b>Plans</b><i>Usage</i><i>API keys</i><i>Config</i><i>Promos</i><i>Server</i></div>
+    </div>
+    <div class="body">
+      <div class="meta">
+        <span class="pill solid">Active</span>
+        <span class="pill grey">All history</span>
+        <span class="spacer"></span>
+        <span class="hint">↻</span>
+      </div>
+      <div class="stats">
+        <div class="stat m"><b>31</b><span>Valid now</span></div>
+        <div class="stat i"><b>46</b><span>Rows shown</span></div>
+        <div class="stat g"><b>28</b><span>From Play</span></div>
+      </div>
+
+      <div class="card">
+        <h3>Mix by plan</h3>
+        <div class="s-pills">
+          <span class="pill plum">ai_teacher_premium_yearly × 19</span>
+          <span class="pill plum">ai_teacher_premium_monthly × 9</span>
+          <span class="pill plum">promo_vip × 3</span>
+        </div>
+      </div>
+
+      <div class="sub">
+        <div class="s-main">
+          <div class="s-name">Ankita Roy <span class="pill mint solid">ACTIVE</span></div>
+          <div class="s-pills">
+            <span class="pill">ai_teacher_premium_yearly</span>
+            <span class="pill plum">play</span>
+            <span class="pill gold">Play token</span>
+          </div>
+          <div class="s-when">Ends 4 Nov 2027</div>
+        </div>
+        <span class="block">⊘</span>
+      </div>
+      <div class="sub">
+        <div class="s-main">
+          <div class="s-name">Riya Das <span class="pill mint solid">ACTIVE</span></div>
+          <div class="s-pills">
+            <span class="pill">ai_teacher_premium_monthly</span>
+            <span class="pill plum">play</span>
+            <span class="pill gold">Play token</span>
+          </div>
+          <div class="s-when">Ends 12 Dec 2026</div>
+        </div>
+        <span class="block">⊘</span>
+      </div>
+      <div class="sub">
+        <div class="s-main">
+          <div class="s-name">Sourav Mondal <span class="pill mint solid">ACTIVE</span></div>
+          <div class="s-pills">
+            <span class="pill">promo_vip</span>
+            <span class="pill plum">promo</span>
+          </div>
+          <div class="s-when">No expiry (promo grant)</div>
+        </div>
+        <span class="block">⊘</span>
+      </div>
+      <div class="sub dead">
+        <div class="s-main">
+          <div class="s-name">Student 4c9be0</div>
+          <div class="s-pills">
+            <span class="pill">admin_grant</span>
+            <span class="pill plum">manual</span>
+          </div>
+          <div class="s-when">Ended 18 Oct 2026</div>
+        </div>
+      </div>
+      <div class="foot">Revoke করলে সাথে সাথে premium যায় — Play refund আলাদা করে Play Console থেকে।</div>
+    </div>
+  </div></div>
+
+  <!-- ───────────── Usage ───────────── -->
+  <div class="phone"><div class="screen">
+    <div class="appbar">
+      <div class="row"><h2>Admin console</h2><span class="lock">🔒 Lock</span></div>
+      <div class="tabs"><i>Overview</i><i>Students</i><i>Plans</i><b>Usage</b><i>API keys</i><i>Config</i><i>Promos</i><i>Server</i></div>
+    </div>
+    <div class="body">
+      <div class="meta">
+        <span class="pill grey">7d</span>
+        <span class="pill solid">14d</span>
+        <span class="pill grey">30d</span>
+        <span class="spacer"></span>
+        <span class="hint">↻</span>
+      </div>
+      <div class="stats">
+        <div class="stat i"><b>128</b><span>Students · +9 this week</span></div>
+        <div class="stat m"><b>31</b><span>Premium · 24%</span></div>
+        <div class="stat g"><b>1.2M</b><span>Tokens 7d</span></div>
+      </div>
+      <div class="stats">
+        <div class="stat i"><b>83</b><span>Active 7d</span></div>
+        <div class="stat g"><b>55</b><span>Scans today</span></div>
+        <div class="stat m"><b>640</b><span>Pages saved</span></div>
+      </div>
+
+      <div class="card">
+        <h3>Last 14 days
+          <span class="spacer"></span>
+          <span class="legend"><span><i style="background:#2f3aa8"></i>Scans</span><span><i style="background:#2fc7a3"></i>Doubts</span></span>
+        </h3>
+        <div class="chart">
+          <div class="col"><div class="bar" style="height:34%"></div><div class="bar q" style="height:14%"></div></div>
+          <div class="col"><div class="bar" style="height:40%"></div><div class="bar q" style="height:17%"></div></div>
+          <div class="col"><div class="bar" style="height:31%"></div><div class="bar q" style="height:12%"></div></div>
+          <div class="col"><div class="bar" style="height:52%"></div><div class="bar q" style="height:21%"></div></div>
+          <div class="col"><div class="bar" style="height:61%"></div><div class="bar q" style="height:26%"></div></div>
+          <div class="col"><div class="bar" style="height:48%"></div><div class="bar q" style="height:19%"></div></div>
+          <div class="col"><div class="bar" style="height:57%"></div><div class="bar q" style="height:24%"></div></div>
+          <div class="col"><div class="bar" style="height:72%"></div><div class="bar q" style="height:33%"></div></div>
+          <div class="col"><div class="bar" style="height:88%"></div><div class="bar q" style="height:41%"></div></div>
+          <div class="col"><div class="bar" style="height:64%"></div><div class="bar q" style="height:28%"></div></div>
+          <div class="col"><div class="bar" style="height:79%"></div><div class="bar q" style="height:36%"></div></div>
+          <div class="col"><div class="bar" style="height:100%"></div><div class="bar q" style="height:47%"></div></div>
+          <div class="col"><div class="bar" style="height:91%"></div><div class="bar q" style="height:39%"></div></div>
+          <div class="col"><div class="bar" style="height:68%"></div><div class="bar q" style="height:30%"></div></div>
+        </div>
+        <div class="axis"><span>15/11</span><span></span><span>17/11</span><span></span><span>19/11</span><span></span><span>21/11</span><span></span><span>23/11</span><span></span><span>25/11</span><span></span><span>28/11</span></div>
+        <div class="foot">412 scans + 138 doubts = 3.1k AI calls · busiest day 94</div>
+      </div>
+
+      <div class="card">
+        <h3>Heaviest users</h3>
+        <div class="top"><span class="rank">1</span><span class="who">Ankita Roy</span><span class="pill mint">PRO</span><span class="tok">320k tok</span></div>
+        <div class="top"><span class="rank">2</span><span class="who">Riya Das</span><span class="pill mint">PRO</span><span class="tok">188k tok</span></div>
+        <div class="top"><span class="rank">3</span><span class="who">Sourav Mondal</span><span class="tok">142k tok</span></div>
+        <div class="top"><span class="rank">4</span><span class="who">Student 8f21c4</span><span class="tok">96k tok</span></div>
+      </div>
+      <div class="foot">সব সংখ্যা <code>public.ai_usage</code> লেজার থেকে — সার্ভার-সাইড, তাই patch করে বাড়ানো যায় না।</div>
+    </div>
+  </div></div>
+
+</main>
+
+<div class="caption">
+  <div><b>Students</b>Search by name / class / id. প্রতিটি সারিতে plan, 30 দিনের AI call আর token। ট্যাপ করলে action sheet: 30 দিন, 1 বছর, revoke, id কপি — সবই <code>admin_set_subscription()</code> দিয়ে।</div>
+  <div><b>Plans</b>Active বনাম all history, plan মিক্স, প্ল্যাটফর্ম (Play / promo / manual) আর expiry। ভুল বা fraud হলে এক ট্যাপে revoke, confirm dialog সহ।</div>
+  <div><b>Usage</b>Cost control: দৈনিক scans/doubts চার্ট, token মোট, active users আর সবচেয়ে বেশি খরচ করা ছাত্ররা — Gemini কোটা শেষ হওয়ার আগেই ধরা পড়বে।</div>
+</div>
+</body>
+</html>
