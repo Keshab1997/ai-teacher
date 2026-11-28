@@ -6,7 +6,9 @@ import 'package:smart_ocr_ai_bridge/smart_ocr_ai_bridge.dart';
 
 import '../app_config.dart';
 import '../models/teacher_answer.dart';
+import 'admin_key_pool.dart';
 import 'supabase_session.dart';
+import 'usage_reporter.dart';
 
 /// What the student asked for on this turn.
 enum ExplainMode { explain, simpler, example, doubt, summarise }
@@ -307,25 +309,132 @@ class KitTeacherBackend extends TeacherBackend {
   }
 }
 
+/// Runs a list of backends in order, falling through to the next one when a
+/// backend cannot serve the request (no key in the pool, provider down, 5xx).
+///
+/// The **paywall answer is never fallen through**: a `premium_required` reply
+/// from the server ends the request, so the device key pool can never be used
+/// to dodge the subscription check.
+class ChainedTeacherBackend extends TeacherBackend {
+  ChainedTeacherBackend(this.backends);
+
+  final List<TeacherBackend> backends;
+
+  /// Which backend actually served the last request (null before the first).
+  TeacherBackend? lastServed;
+
+  @override
+  bool get isConfigured =>
+      backends.any((TeacherBackend backend) => backend.isConfigured);
+
+  Future<TeacherAnswer> _run(
+    Future<TeacherAnswer> Function(TeacherBackend backend) call,
+  ) async {
+    Object? lastError;
+    for (final TeacherBackend backend in backends) {
+      if (!backend.isConfigured) continue;
+      try {
+        final TeacherAnswer answer = await call(backend);
+        lastServed = backend;
+        return answer;
+      } on AiTeacherException catch (error) {
+        if (error.message == 'premium_required') rethrow;
+        debugPrint('AI Teacher: ${backend.runtimeType} failed → $error');
+        lastError = error;
+      } catch (error) {
+        debugPrint('AI Teacher: ${backend.runtimeType} failed → $error');
+        lastError = error;
+      }
+    }
+    if (lastError is AiTeacherException) throw lastError;
+    throw AiTeacherException(
+      lastError?.toString() ?? 'No AI backend is configured.',
+      needsConfiguration: true,
+    );
+  }
+
+  @override
+  Future<TeacherAnswer> explainImage({
+    required Uint8List imageBytes,
+    required String subject,
+    required String language,
+    required ExplainMode mode,
+    String? question,
+  }) {
+    return _run(
+      (TeacherBackend backend) => backend.explainImage(
+        imageBytes: imageBytes,
+        subject: subject,
+        language: language,
+        mode: mode,
+        question: question,
+      ),
+    );
+  }
+
+  @override
+  Future<TeacherAnswer> explainText({
+    required String text,
+    required String subject,
+    required String language,
+    required ExplainMode mode,
+    String? question,
+  }) {
+    return _run(
+      (TeacherBackend backend) => backend.explainText(
+        text: text,
+        subject: subject,
+        language: language,
+        mode: mode,
+        question: question,
+      ),
+    );
+  }
+}
+
 /// Facade the screens talk to. Picks the safest configured backend and never
 /// leaks which key/provider was used into the UI.
 class AiTeacherService {
   AiTeacherService({TeacherBackend? backend, SupabaseSessionService? session})
       : _session = session,
-        backend = backend ??
-            (AppConfig.aiExplainEndpoint.trim().isNotEmpty
-                ? EdgeTeacherBackend(session: session)
-                : KitTeacherBackend());
+        backend = backend ?? _defaultChain(session);
+
+  /// Same order the QuizBaaz AI Book Buddy uses: the device key pool
+  /// (`admin_api_key_manager`) serves the request when it holds a healthy key,
+  /// and the server-gated `explain` function is the fallback — so the app keeps
+  /// working before any Supabase secret is set, and the patch-proof path takes
+  /// over when the pool is empty or a provider is down.
+  ///
+  /// `--dart-define=AI_BACKEND=pool|server|auto` pins the order.
+  static TeacherBackend _defaultChain(SupabaseSessionService? session) {
+    final TeacherBackend kit = KitTeacherBackend();
+    final TeacherBackend edge = EdgeTeacherBackend(session: session);
+    switch (AppConfig.aiBackendMode) {
+      case 'server':
+        return ChainedTeacherBackend(<TeacherBackend>[edge]);
+      case 'pool':
+        return ChainedTeacherBackend(<TeacherBackend>[edge, kit]);
+      default:
+        final bool poolReady = AdminKeyPool.healthyKeys > 0;
+        return ChainedTeacherBackend(
+          poolReady ? <TeacherBackend>[kit, edge] : <TeacherBackend>[edge, kit],
+        );
+    }
+  }
 
   final TeacherBackend backend;
 
   /// Anonymous Supabase session used by [EdgeTeacherBackend]; `null` in tests.
   final SupabaseSessionService? _session;
 
+  /// True when the last answer came from the device key pool rather than the
+  /// server, i.e. the Edge Function did not write the `ai_usage` row itself.
+  bool _servedByPool = false;
+
   /// The Edge Function rejects requests without a real user JWT, so make sure
   /// there is one before the first AI call.
   Future<void> _ensureSession() async {
-    if (backend is! EdgeTeacherBackend) return;
+    if (!isServerGated) return;
     try {
       await _session?.ensureSession();
     } catch (error) {
@@ -336,7 +445,28 @@ class AiTeacherService {
   bool get isConfigured => backend.isConfigured;
 
   /// True when the server checks entitlement (the patch-resistant path).
-  bool get isServerGated => backend is EdgeTeacherBackend;
+  bool get isServerGated =>
+      backend is EdgeTeacherBackend ||
+      (backend is ChainedTeacherBackend &&
+          (backend as ChainedTeacherBackend)
+              .backends
+              .any((TeacherBackend b) => b is EdgeTeacherBackend));
+
+  /// The pool path answers on the device, so the app reports the call to
+  /// `public.ai_usage` itself; the Edge path is metered server-side.
+  Future<void> _reportPoolCall(String kind) async {
+    final SupabaseSessionService? session = _session;
+    if (!_servedByPool || session == null) return;
+    await UsageReporter(session: session).logCall(kind: kind);
+  }
+
+  /// True when the device key pool (`admin_api_key_manager`) is in the chain.
+  bool get isPoolBacked =>
+      backend is KitTeacherBackend ||
+      (backend is ChainedTeacherBackend &&
+          (backend as ChainedTeacherBackend)
+              .backends
+              .any((TeacherBackend b) => b is KitTeacherBackend));
 
   Future<TeacherAnswer> explainPage({
     required Uint8List imageBytes,
@@ -347,13 +477,26 @@ class AiTeacherService {
   }) async {
     debugPrint('AI Teacher: explaining page via ${backend.runtimeType}');
     await _ensureSession();
-    return backend.explainImage(
+    final TeacherAnswer answer = await backend.explainImage(
       imageBytes: imageBytes,
       subject: subject,
       language: language,
       mode: mode,
       question: question,
     );
+    _servedByPool = _poolServed();
+    await _reportPoolCall(mode == ExplainMode.doubt ? 'doubt' : 'scan');
+    return answer;
+  }
+
+  /// Did the device key pool answer this turn?
+  bool _poolServed() {
+    final TeacherBackend current = backend;
+    if (current is KitTeacherBackend) return true;
+    if (current is ChainedTeacherBackend) {
+      return current.lastServed is KitTeacherBackend;
+    }
+    return false;
   }
 
   Future<TeacherAnswer> explainPageText({
@@ -364,12 +507,15 @@ class AiTeacherService {
     String? question,
   }) async {
     await _ensureSession();
-    return backend.explainText(
+    final TeacherAnswer answer = await backend.explainText(
       text: text,
       subject: subject,
       language: language,
       mode: mode,
       question: question,
     );
+    _servedByPool = _poolServed();
+    await _reportPoolCall(mode == ExplainMode.doubt ? 'doubt' : 'scan');
+    return answer;
   }
 }

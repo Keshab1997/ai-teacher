@@ -53,6 +53,14 @@ class AppConfig {
     defaultValue: '',
   );
 
+  /// Which teacher backend wins: `auto` (device key pool first when it holds a
+  /// healthy key, else the server), `pool` (QuizBaaz-style: server as fallback)
+  /// or `server` (always the patch-proof Edge Function).
+  static const String aiBackendMode = String.fromEnvironment(
+    'AI_BACKEND',
+    defaultValue: 'auto',
+  );
+
   /// Free-tier meters. Premium removes both limits.
   static const int freeScansPerDay = 3;
   static const int freeDoubtsPerDay = 2;

@@ -86,6 +86,15 @@ builds). Eight tabs, all in one place:
 | **Promos** | generate `AIT-XXXX-XXXX` codes with their SHA-256 hashes, copy as `code,hash` |
 | **Server** | what is configured (Firebase / Supabase / server-gated AI / Play products) and what is still missing |
 
+### Which AI backend answers
+
+`AiTeacherService` runs a chain: the **device key pool** (`admin_api_key_manager`,
+the same engine QuizBaaz's AI Book Buddy uses) and the **`explain` Edge
+Function**. `AI_BACKEND=auto|pool|server` pins the order; a failed backend falls
+through to the next, but `premium_required` never does. Setup, the exact
+Firestore document shape and the honest key-exposure tradeoff:
+[`docs/KEY_POOL_SETUP.md`](docs/KEY_POOL_SETUP.md).
+
 ### How the key pool is wired
 
 `admin_api_key_manager` is Firestore-backed, and booting it **binds the pool to
