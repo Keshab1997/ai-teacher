@@ -193,3 +193,15 @@ flutter test test/meter_test.dart             # premium + free-tier meters
 flutter test test/widget_test.dart            # home → scanner flow, EN/বাংলা
 python3 tool/local_screenshots.py --shot home  # offline UI screenshots
 ```
+
+## Sign-in, admin and keys (what changed in 2026-11-28)
+
+| Thing | How it works now |
+| --- | --- |
+| Students | **Google login** (Supabase OAuth + PKCE, deep link back into the app), email + password, password reset, or "continue as a guest" |
+| Admin | Sign in once — the console re-opens straight away and re-checks `is_admin()` server-side on every request |
+| API keys | Admin → **API key pool** writes `public.api_keys` (Supabase). Add a Gemini key and the next scan uses it; no rebuild, no server secret |
+
+Guides: [`docs/GOOGLE_LOGIN_SETUP.md`](docs/GOOGLE_LOGIN_SETUP.md),
+[`docs/KEY_POOL_SETUP.md`](docs/KEY_POOL_SETUP.md).
+

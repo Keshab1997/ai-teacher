@@ -30,6 +30,52 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
   bool _busy = false;
   bool _sessionBusy = false;
 
+  /// Starts true: on open we quietly ask the server "is this session admin?"
+  /// so a signed-in admin never has to type the password again.
+  bool _checking = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => unawaited(_enterWithExistingSession()));
+  }
+
+  /// The whole point: log in once, stay in.
+  Future<void> _enterWithExistingSession() async {
+    final services = TeacherScope.of(context);
+    final session = services.supabase;
+    if (session == null || !session.isSignedIn) {
+      if (mounted) {
+        setState(() {
+          _checking = false;
+          _adminEmail.text = session?.email ?? _adminEmail.text;
+        });
+      }
+      return;
+    }
+    _adminEmail.text = session.email ?? _adminEmail.text;
+    final result = await services.admin.verifyRemoteAccess(
+      session.accessToken ?? '',
+    );
+    if (!mounted) return;
+    if (!result.granted) {
+      setState(() {
+        _checking = false;
+        _sessionError = result.reason;
+      });
+      return;
+    }
+    await _openConsole();
+  }
+
+  Future<void> _openConsole() {
+    return Navigator.of(context).pushReplacement<void, void>(
+      MaterialPageRoute<void>(
+          builder: (BuildContext _) => const AdminHomeScreen()),
+    );
+  }
+
   @override
   void dispose() {
     _email.dispose();
@@ -76,10 +122,7 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
       await session.signOut();
       return;
     }
-    await Navigator.of(context).pushReplacement<void, void>(
-      MaterialPageRoute<void>(
-          builder: (BuildContext _) => const AdminHomeScreen()),
-    );
+    await _openConsole();
   }
 
   /// First-time setup: create the Supabase account for this email. If the
@@ -138,10 +181,7 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
       setState(() => _sessionError = result.reason);
       return;
     }
-    await Navigator.of(context).pushReplacement<void, void>(
-      MaterialPageRoute<void>(
-          builder: (BuildContext _) => const AdminHomeScreen()),
-    );
+    await _openConsole();
   }
 
   Future<void> _submit() async {
@@ -171,6 +211,27 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
     final services = TeacherScope.of(context);
     final bool bn = services.isBangla;
     final bool configured = AdminService.devAccessConfigured;
+    final session = services.supabase;
+    final bool signedIn = session?.isSignedIn ?? false;
+    final String sessionEmail =
+        session?.email?.isNotEmpty == true ? session!.email! : 'Signed in';
+
+    if (_checking) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Admin')),
+        body: const Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              CircularProgressIndicator(),
+              SizedBox(height: 14),
+              Text('Checking your admin access…',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.inkSoft)),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Admin')),
@@ -236,87 +297,209 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
             ),
           ],
           const SizedBox(height: 22),
-          const _SessionCard(
-            title: 'Admin sign-in (production)',
-            body: 'Sign in with the Supabase account that has '
-                'profiles.role = admin. The server checks is_admin() and then '
-                'serves Students, Plans and Usage.',
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _adminEmail,
-            keyboardType: TextInputType.emailAddress,
-            autocorrect: false,
-            decoration: const InputDecoration(
-              labelText: 'Admin email',
-              border: OutlineInputBorder(),
+          if (signedIn) ...<Widget>[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.mint.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      const Icon(Icons.verified_user_rounded,
+                          color: AppColors.mint),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          sessionEmail,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'You are signed in. The console opens without asking for the '
+                    'password again — the server re-checks is_admin() every time.',
+                    style: TextStyle(
+                        fontSize: 11.5, height: 1.5, color: AppColors.inkSoft),
+                  ),
+                  if (_sessionError != null) ...<Widget>[
+                    const SizedBox(height: 8),
+                    Text(
+                      _sessionError!,
+                      style:
+                          const TextStyle(color: AppColors.coral, fontSize: 12),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _sessionBusy
+                          ? null
+                          : () => unawaited(_enterWithExistingSession()),
+                      icon: const Icon(Icons.login_rounded),
+                      label: Text(_sessionBusy
+                          ? 'Checking…'
+                          : (bn ? 'কনসোলে ঢুকুন' : 'Enter console')),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _adminPassword,
-            obscureText: true,
-            decoration: const InputDecoration(
-              labelText: 'Password',
-              border: OutlineInputBorder(),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: () async {
+                await TeacherScope.of(context).supabase?.signOut();
+                if (!mounted) return;
+                setState(() {
+                  _sessionError = null;
+                  _sessionInfo = null;
+                });
+              },
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: const Text('Sign out of this account'),
             ),
-            onSubmitted: (_) => unawaited(_submitSignIn()),
-          ),
-          if (_sessionError != null) ...<Widget>[
-            const SizedBox(height: 8),
-            Text(
-              _sessionError!,
-              style: const TextStyle(color: AppColors.coral, fontSize: 12.5),
+          ] else ...<Widget>[
+            const _SessionCard(
+              title: 'Sign in as admin',
+              body: 'Use the account whose profiles.role is admin. The server '
+                  'checks is_admin() and then serves Students, Plans and Usage.',
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _adminEmail,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Admin email',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _adminPassword,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Password',
+                border: OutlineInputBorder(),
+              ),
+              onSubmitted: (_) => unawaited(_submitSignIn()),
+            ),
+            if (_sessionError != null) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(
+                _sessionError!,
+                style: const TextStyle(color: AppColors.coral, fontSize: 12.5),
+              ),
+            ],
+            if (_sessionInfo != null) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(
+                _sessionInfo!,
+                style: const TextStyle(color: AppColors.mint, fontSize: 12.5),
+              ),
+            ],
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: _sessionBusy ? null : () => unawaited(_submitSignIn()),
+              child: Text(_sessionBusy ? 'Signing in…' : 'Sign in as admin'),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 6,
+              children: <Widget>[
+                TextButton(
+                  onPressed:
+                      _sessionBusy ? null : () => unawaited(_createAccount()),
+                  child: const Text('First time? Create this account'),
+                ),
+                TextButton(
+                  onPressed: _sessionBusy
+                      ? null
+                      : () => unawaited(TeacherScope.of(context)
+                          .supabase
+                          ?.sendPasswordReset(_adminEmail.text.trim())),
+                  child: const Text('Forgot password?'),
+                ),
+              ],
             ),
           ],
-          if (_sessionInfo != null) ...<Widget>[
-            const SizedBox(height: 8),
-            Text(
-              _sessionInfo!,
-              style: const TextStyle(color: AppColors.mint, fontSize: 12.5),
-            ),
-          ],
-          const SizedBox(height: 10),
-          FilledButton(
-            onPressed: _sessionBusy ? null : () => unawaited(_submitSignIn()),
-            child: Text(_sessionBusy ? 'Signing in…' : 'Sign in as admin'),
-          ),
-          const SizedBox(height: 4),
-          TextButton(
-            onPressed: _sessionBusy ? null : () => unawaited(_createAccount()),
-            child: const Text('First time? Create this account'),
-          ),
-          const SizedBox(height: 22),
-          const _SessionCard(
-            title: 'Or paste an access token',
-            body:
-                'Already have a Supabase access token (JWT)? Paste it here and '
-                'the same is_admin() check runs.',
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _sessionToken,
-            obscureText: true,
-            autocorrect: false,
-            maxLines: 1,
-            decoration: const InputDecoration(
-              labelText: 'Supabase access token',
-              hintText: 'eyJhbGciOi…',
-              border: OutlineInputBorder(),
-            ),
-            onSubmitted: (_) => unawaited(_submitSession()),
-          ),
-          if (_sessionError != null) ...<Widget>[
-            const SizedBox(height: 8),
-            Text(
-              _sessionError!,
-              style: const TextStyle(color: AppColors.coral, fontSize: 12.5),
-            ),
-          ],
-          const SizedBox(height: 10),
-          FilledButton.tonal(
-            onPressed: _sessionBusy ? null : () => unawaited(_submitSession()),
-            child: Text(_sessionBusy ? 'Checking…' : 'Unlock with session'),
+          const SizedBox(height: 18),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Advanced (developer options)',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+            childrenPadding: const EdgeInsets.only(bottom: 8),
+            children: <Widget>[
+              if (!configured)
+                const _NoDevAccessCard()
+              else ...<Widget>[
+                TextField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Dev admin email',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _passcode,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Dev passcode',
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) => unawaited(_submit()),
+                ),
+                if (_error != null) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Text(
+                    _error!,
+                    style:
+                        const TextStyle(color: AppColors.coral, fontSize: 12.5),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                FilledButton.tonal(
+                  onPressed: _busy ? null : () => unawaited(_submit()),
+                  child: Text(bn ? 'আনলক করুন' : 'Unlock with dev passcode'),
+                ),
+                const SizedBox(height: 16),
+                const _SessionCard(
+                  title: 'Or paste an access token',
+                  body: 'Already have a Supabase access token (JWT)? Paste it '
+                      'here and the same is_admin() check runs.',
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _sessionToken,
+                  obscureText: true,
+                  autocorrect: false,
+                  maxLines: 1,
+                  decoration: const InputDecoration(
+                    labelText: 'Supabase access token',
+                    hintText: 'eyJhbGciOi…',
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) => unawaited(_submitSession()),
+                ),
+                const SizedBox(height: 10),
+                FilledButton.tonal(
+                  onPressed:
+                      _sessionBusy ? null : () => unawaited(_submitSession()),
+                  child: Text(
+                      _sessionBusy ? 'Checking…' : 'Unlock with session token'),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 26),
           Text(

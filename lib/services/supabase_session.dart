@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -105,6 +107,12 @@ class SupabaseSessionService extends ChangeNotifier {
   bool get isSignedIn => _session != null;
   bool get isAnonymous => _session?.isAnonymous ?? true;
   bool get isConfigured => _url.isNotEmpty && _anonKey.isNotEmpty;
+
+  /// Project base URL (no trailing slash) — used by the key-pool client.
+  String get supabaseUrl => _url;
+
+  /// Public anon/publishable key. Safe to ship; RLS is what protects data.
+  String get anonKey => _anonKey;
   bool get isBusy => _busy;
   String? get lastError => _lastError;
 
@@ -313,6 +321,109 @@ class SupabaseSessionService extends ChangeNotifier {
       _busy = false;
       notifyListeners();
     }
+  }
+
+  /// Where the browser hands the OAuth code back to us. Must also be listed in
+  /// Supabase → Authentication → URL configuration → Redirect URLs.
+  static const String oauthRedirect =
+      'com.keshabstudios.aiteacher://login-callback';
+
+  String? _codeVerifier;
+
+  /// True once [startGoogleSignIn] has opened the browser and we are waiting
+  /// for the deep link with the auth code.
+  bool get isWaitingForOAuth => _codeVerifier != null;
+
+  /// Google / any OAuth provider, PKCE flow:
+  ///   1. build verifier + S256 challenge,
+  ///   2. open `<project>/auth/v1/authorize?provider=google…` in the browser,
+  ///   3. Supabase redirects to [oauthRedirect] with `?code=…`,
+  ///   4. [completeOAuth] swaps that code for a session.
+  ///
+  /// Step 1-2 run here; step 3 is the OS handing the link back to the app
+  /// (`app_links`); step 4 is [completeOAuth]. Returns the URL that was opened
+  /// so the caller can show it, or null when the build has no provider.
+  Future<String?> startOAuth(String provider) async {
+    if (!isConfigured) {
+      _lastError = 'SUPABASE_URL and SUPABASE_ANON_KEY are missing.';
+      notifyListeners();
+      return null;
+    }
+    final Random random = Random.secure();
+    final String verifier = base64Url
+        .encode(List<int>.generate(32, (_) => random.nextInt(256)))
+        .replaceAll('=', '');
+    final String challenge = base64Url
+        .encode(sha256.convert(utf8.encode(verifier)).bytes)
+        .replaceAll('=', '');
+    _codeVerifier = verifier;
+    _lastError = null;
+    notifyListeners();
+    return '$_url/auth/v1/authorize'
+        '?provider=$provider'
+        '&redirect_to=${Uri.encodeComponent(oauthRedirect)}'
+        '&code_challenge=$challenge'
+        '&code_challenge_method=s256';
+  }
+
+  /// Exchanges the `code` from the redirect for a real session.
+  Future<bool> completeOAuth(Uri redirect) async {
+    final String? code = redirect.queryParameters['code'];
+    final String? verifier = _codeVerifier;
+    final String? providerError =
+        redirect.queryParameters['error_description'] ??
+            redirect.queryParameters['error'];
+    if (providerError != null && providerError.isNotEmpty) {
+      _codeVerifier = null;
+      _lastError = _friendlyOAuthError(providerError);
+      notifyListeners();
+      return false;
+    }
+    if (code == null || code.isEmpty || verifier == null) {
+      _lastError = 'The sign-in link came back without a code. Try again.';
+      notifyListeners();
+      return false;
+    }
+    _busy = true;
+    notifyListeners();
+    try {
+      final http.Response response = await _client
+          .post(
+            Uri.parse('$_url/auth/v1/token?grant_type=pkce'),
+            headers: _headers,
+            body: jsonEncode(<String, dynamic>{
+              'auth_code': code,
+              'code_verifier': verifier,
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+      if (response.statusCode >= 400) {
+        _lastError = _friendlyOAuthError(_errorFrom(response).message);
+        _codeVerifier = null;
+        return false;
+      }
+      _codeVerifier = null;
+      _session = _sessionFromJson(
+        jsonDecode(response.body) as Map<String, dynamic>,
+      );
+      await _persist();
+      return true;
+    } catch (error) {
+      _lastError = 'Network error: $error';
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  static String _friendlyOAuthError(String raw) {
+    if (raw.contains('provider is not enabled') ||
+        raw.contains('Unsupported provider')) {
+      return 'Google sign-in is not switched on for this project yet. Add the '
+          'Google client ID + secret in Supabase → Authentication → Providers.';
+    }
+    return raw;
   }
 
   /// Sends the "reset your password" mail (`/auth/v1/recover`). Always returns

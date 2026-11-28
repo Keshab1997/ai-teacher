@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:admin_api_key_manager/admin_api_key_manager.dart';
+import 'admin_key_pool_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -273,17 +274,26 @@ class _KeysTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: <Widget>[
-        if (!ready)
-          _Banner(
-            color: AppColors.marigold,
-            icon: Icons.cloud_off_rounded,
-            title: 'Firebase not connected',
-            body: FirebaseBootstrap.setupHint,
-          ),
         _AdminTile(
           icon: Icons.vpn_key_rounded,
           title: 'API key pool',
-          subtitle: 'Add, edit, test, disable — health & cooldown per key',
+          subtitle: 'Add, test, disable — the app uses these right away',
+          enabled: true,
+          onTap: () => _push(context, const AdminKeyPoolScreen()),
+        ),
+        if (!ready)
+          const _Banner(
+            color: AppColors.marigold,
+            icon: Icons.cloud_off_rounded,
+            title: 'Optional: Firestore pool',
+            body: 'The tiles below need Firebase + an admin claim. '
+                'The Supabase pool above works without them — you can ignore '
+                'these and the app is fully functional.',
+          ),
+        _AdminTile(
+          icon: Icons.vpn_key_outlined,
+          title: 'Firestore key pool (optional)',
+          subtitle: 'admin_api_key_manager — needs Firebase admin claim',
           enabled: ready,
           onTap: () => _push(context, const AdminApiKeysScreen()),
         ),

@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../services/oauth_links.dart';
 import '../services/supabase_session.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
@@ -32,16 +34,89 @@ class _AuthScreenState extends State<AuthScreen> {
   final TextEditingController _password = TextEditingController();
   _Mode _mode = _Mode.signIn;
   bool _busy = false;
+  bool _waitingGoogle = false;
   String? _error;
   String? _info;
+  StreamSubscription<Uri>? _oauthSub;
+  Timer? _oauthTimeout;
 
   SupabaseSessionService? get _session => TeacherScope.of(context).supabase;
 
   @override
   void dispose() {
+    unawaited(_oauthSub?.cancel() ?? Future<void>.value());
+    _oauthTimeout?.cancel();
     _email.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  /// Opens Google in the browser and waits for the `login-callback` deep link.
+  /// One tap, no password to remember — the biggest drop-off saver for students.
+  Future<void> _googleSignIn() async {
+    final SupabaseSessionService? session = _session;
+    if (session == null || !session.isConfigured) {
+      _notify('Supabase is not configured in this build.');
+      return;
+    }
+    final String? url = await session.startOAuth('google');
+    if (!mounted || url == null) return;
+    setState(() {
+      _busy = true;
+      _waitingGoogle = true;
+      _error = null;
+      _info = 'Finish the Google sign-in in your browser, then come back — '
+          'this screen completes by itself.';
+    });
+    final bool opened = await launchUrl(
+      Uri.parse(url),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _waitingGoogle = false;
+        _error = 'Could not open a browser for Google sign-in.';
+        _info = null;
+      });
+      return;
+    }
+
+    final OAuthLinks links = OAuthLinks();
+    unawaited(_oauthSub?.cancel() ?? Future<void>.value());
+    _oauthSub =
+        links.stream().listen((Uri uri) => unawaited(_finishOAuth(uri)));
+    // If Android killed us while the browser was open, the link is the reason
+    // the app started — catch that too.
+    final Uri? initial = await links.initial();
+    if (initial != null) await _finishOAuth(initial);
+    _oauthTimeout?.cancel();
+    _oauthTimeout = Timer(const Duration(minutes: 3), () {
+      if (!mounted || !_waitingGoogle) return;
+      setState(() {
+        _busy = false;
+        _waitingGoogle = false;
+        _error = 'Google sign-in timed out. Please try again.';
+        _info = null;
+      });
+    });
+  }
+
+  Future<void> _finishOAuth(Uri redirect) async {
+    final SupabaseSessionService? session = _session;
+    if (session == null || !_waitingGoogle) return;
+    final bool ok = await session.completeOAuth(redirect);
+    if (!mounted) return;
+    unawaited(_oauthSub?.cancel() ?? Future<void>.value());
+    _oauthTimeout?.cancel();
+    setState(() {
+      _busy = false;
+      _waitingGoogle = false;
+      if (!ok) _error = session.lastError ?? 'Google sign-in failed.';
+      _info = ok ? null : _info;
+    });
+    if (ok) _finish();
   }
 
   /// Small validation problems also pop a SnackBar, so the message is visible
@@ -129,10 +204,22 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _continueAsGuest() async {
     final SupabaseSessionService? session = _session;
-    if (session != null && !session.isSignedIn) {
+    if (session != null && session.isConfigured && !session.isSignedIn) {
       await session.signInAnonymously();
     }
     if (!mounted) return;
+    if (session != null && !session.isSignedIn) {
+      // Guest sessions need the Anonymous provider; when it is off the student
+      // can still browse the app, but AI needs an account.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Reading pages works, but the AI needs an account — tap Google or '
+            'email to explain a page.',
+          ),
+        ),
+      );
+    }
     _finish();
   }
 
@@ -204,6 +291,40 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
               const SizedBox(height: 16),
             ],
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => unawaited(_googleSignIn()),
+              icon: _waitingGoogle
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.g_mobiledata_rounded, size: 28),
+              label: Text(
+                _waitingGoogle
+                    ? (bn ? 'ব্রাউজারে সাইন ইন করুন…' : 'Waiting for Google…')
+                    : (bn
+                        ? 'Google দিয়ে চালিয়ে যান'
+                        : 'Continue with Google'),
+              ),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: <Widget>[
+                const Expanded(child: Divider()),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(bn ? 'অথবা ইমেল' : 'or use email',
+                      style: const TextStyle(
+                          fontSize: 11, color: AppColors.inkSoft)),
+                ),
+                const Expanded(child: Divider()),
+              ],
+            ),
+            const SizedBox(height: 12),
             SegmentedButton<_Mode>(
               segments: <ButtonSegment<_Mode>>[
                 ButtonSegment<_Mode>(

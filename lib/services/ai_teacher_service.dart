@@ -6,7 +6,7 @@ import 'package:smart_ocr_ai_bridge/smart_ocr_ai_bridge.dart';
 
 import '../app_config.dart';
 import '../models/teacher_answer.dart';
-import 'admin_key_pool.dart';
+import 'supabase_key_pool.dart';
 import 'supabase_session.dart';
 import 'usage_reporter.dart';
 
@@ -315,6 +315,263 @@ class KitTeacherBackend extends TeacherBackend {
 /// The **paywall answer is never fallen through**: a `premium_required` reply
 /// from the server ends the request, so the device key pool can never be used
 /// to dodge the subscription check.
+
+/// Serves a page straight from the keys the admin added in the Supabase pool
+/// (`public.api_keys`). This is the path that works out of the box: no Firebase
+/// project, no custom claims and no server secret — the admin console writes a
+/// key and the very next scan uses it.
+class PoolTeacherBackend extends TeacherBackend {
+  PoolTeacherBackend({this.pool, http.Client? client})
+      : _client = client ?? http.Client();
+
+  final SupabaseKeyPool? pool;
+  final http.Client _client;
+
+  @override
+  bool get isConfigured => pool != null && pool!.isConfigured;
+
+  Future<PoolKey> _nextKey({bool needVision = false}) async {
+    final SupabaseKeyPool? keys = pool;
+    if (keys == null || !keys.isConfigured) {
+      throw const AiTeacherException('no key pool', needsConfiguration: true);
+    }
+    if (keys.cached.isEmpty) await keys.refresh();
+    final PoolKey? key = needVision
+        ? keys.cached
+            .where((PoolKey k) => k.isHealthy && k.isGoogle)
+            .cast<PoolKey?>()
+            .firstWhere((PoolKey? _) => true, orElse: () => null)
+        : keys.pick();
+    if (key == null) {
+      throw const AiTeacherException(
+        'No healthy API key in the pool',
+        needsConfiguration: true,
+      );
+    }
+    return key;
+  }
+
+  @override
+  Future<TeacherAnswer> explainText({
+    required String text,
+    required String subject,
+    required String language,
+    required ExplainMode mode,
+    String? question,
+  }) async {
+    final PoolKey key = await _nextKey();
+    final String system = TeacherPrompts.system(language);
+    final String user = TeacherPrompts.user(
+      subject: subject,
+      language: language,
+      mode: mode,
+      question: question,
+      hasText: true,
+    );
+    final String prompt = '$user\n\n=== PAGE TEXT ===\n$text';
+    try {
+      final String answer = await _chat(key, system: system, user: prompt);
+      await pool?.reportSuccess(key);
+      return TeacherAnswer(
+        text: answer,
+        extractedText: text,
+        modelLabel: '${key.provider}/${key.model}',
+        tokensSavedLabel: 'key pool',
+      );
+    } on AiTeacherException catch (error) {
+      if (error.message == 'premium_required') rethrow;
+      await pool?.reportFailure(key, error.message);
+      rethrow;
+    } catch (error) {
+      await pool?.reportFailure(key, '$error');
+      throw AiTeacherException('$error', needsConfiguration: true);
+    }
+  }
+
+  @override
+  Future<TeacherAnswer> explainImage({
+    required Uint8List imageBytes,
+    required String subject,
+    required String language,
+    required ExplainMode mode,
+    String? question,
+  }) async {
+    final PoolKey key = await _nextKey(needVision: true);
+    final String base64Image = base64Encode(imageBytes);
+    final Map<String, dynamic> body = <String, dynamic>{
+      'contents': <dynamic>[
+        <String, dynamic>{
+          'role': 'user',
+          'parts': <dynamic>[
+            <String, dynamic>{
+              'inline_data': <String, String>{
+                'mime_type': 'image/jpeg',
+                'data': base64Image,
+              },
+            },
+            <String, dynamic>{
+              'text': TeacherPrompts.user(
+                subject: subject,
+                language: language,
+                mode: mode,
+                question: question,
+                hasText: false,
+              ),
+            },
+          ],
+        },
+      ],
+      'systemInstruction': <String, dynamic>{
+        'parts': <dynamic>[
+          <String, dynamic>{'text': TeacherPrompts.system(language)},
+        ],
+      },
+      'generationConfig': <String, dynamic>{
+        'temperature': 0.4,
+        'maxOutputTokens': 2048,
+      },
+    };
+    try {
+      final String answer = await _gemini(key, body);
+      await pool?.reportSuccess(key);
+      return TeacherAnswer(
+        text: answer,
+        extractedText: '',
+        modelLabel: '${key.provider}/${key.model}',
+        tokensSavedLabel: 'key pool',
+      );
+    } on AiTeacherException catch (error) {
+      await pool?.reportFailure(key, error.message);
+      rethrow;
+    } catch (error) {
+      await pool?.reportFailure(key, '$error');
+      throw AiTeacherException('$error', needsConfiguration: true);
+    }
+  }
+
+  String _baseUrl(PoolKey key) {
+    final String raw = key.baseUrl.trim().isEmpty
+        ? SupabaseKeyPool.defaultBaseUrl(key.provider)
+        : key.baseUrl.trim();
+    return raw.replaceAll(RegExp(r'/+$'), '');
+  }
+
+  /// Gemini and OpenAI-compatible endpoints, same body shape the server uses.
+  Future<String> _gemini(PoolKey key, Map<String, dynamic> body) async {
+    final String base = _baseUrl(key);
+    final Uri uri = Uri.parse(
+      '$base/models/${key.model}:generateContent'
+      '?key=${Uri.encodeQueryComponent(key.apiKey)}',
+    );
+    final http.Response response = await _client
+        .post(uri,
+            headers: <String, String>{'Content-Type': 'application/json'},
+            body: jsonEncode(body))
+        .timeout(const Duration(seconds: 90));
+    _throwFor(response);
+    final Map<String, dynamic> json =
+        jsonDecode(response.body) as Map<String, dynamic>;
+    final List<dynamic> candidates =
+        json['candidates'] as List<dynamic>? ?? <dynamic>[];
+    if (candidates.isEmpty) {
+      throw const AiTeacherException('The model returned no answer.');
+    }
+    final Map<String, dynamic> content = (candidates.first
+            as Map<String, dynamic>)['content'] as Map<String, dynamic>? ??
+        <String, dynamic>{};
+    final List<dynamic> parts =
+        content['parts'] as List<dynamic>? ?? <dynamic>[];
+    final String text = parts
+        .whereType<Map<String, dynamic>>()
+        .map((Map<String, dynamic> part) => '${part['text'] ?? ''}')
+        .join()
+        .trim();
+    if (text.isEmpty) {
+      throw const AiTeacherException('The model returned no answer.');
+    }
+    return text;
+  }
+
+  Future<String> _chat(
+    PoolKey key, {
+    required String system,
+    required String user,
+  }) async {
+    if (key.isGoogle) {
+      return _gemini(key, <String, dynamic>{
+        'systemInstruction': <String, dynamic>{
+          'parts': <dynamic>[
+            <String, dynamic>{'text': system},
+          ],
+        },
+        'contents': <dynamic>[
+          <String, dynamic>{
+            'role': 'user',
+            'parts': <dynamic>[
+              <String, dynamic>{'text': user},
+            ],
+          },
+        ],
+        'generationConfig': <String, dynamic>{
+          'temperature': 0.4,
+          'maxOutputTokens': 2048,
+        },
+      });
+    }
+    final String base = _baseUrl(key);
+    final Uri uri = Uri.parse('$base/chat/completions');
+    final http.Response response = await _client
+        .post(
+          uri,
+          headers: <String, String>{
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ${key.apiKey}',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'model': key.model,
+            'temperature': 0.4,
+            'messages': <dynamic>[
+              <String, String>{'role': 'system', 'content': system},
+              <String, String>{'role': 'user', 'content': user},
+            ],
+          }),
+        )
+        .timeout(const Duration(seconds: 90));
+    _throwFor(response);
+    final Map<String, dynamic> json =
+        jsonDecode(response.body) as Map<String, dynamic>;
+    final List<dynamic> choices =
+        json['choices'] as List<dynamic>? ?? <dynamic>[];
+    if (choices.isEmpty) {
+      throw const AiTeacherException('The model returned no answer.');
+    }
+    final Map<String, dynamic> message = (choices.first
+            as Map<String, dynamic>)['message'] as Map<String, dynamic>? ??
+        <String, dynamic>{};
+    final String text = '${message['content'] ?? ''}'.trim();
+    if (text.isEmpty) {
+      throw const AiTeacherException('The model returned no answer.');
+    }
+    return text;
+  }
+
+  void _throwFor(http.Response response) {
+    if (response.statusCode < 400) return;
+    final int code = response.statusCode;
+    final String body = response.body.length > 200
+        ? response.body.substring(0, 200)
+        : response.body;
+    if (code == 401 || code == 403) {
+      throw AiTeacherException('Key rejected by the provider ($code).',
+          needsConfiguration: true);
+    }
+    if (code == 429) {
+      throw const AiTeacherException('Provider rate-limited this key (429).');
+    }
+    throw AiTeacherException('Provider error $code — $body');
+  }
+}
+
 class ChainedTeacherBackend extends TeacherBackend {
   ChainedTeacherBackend(this.backends);
 
@@ -409,16 +666,20 @@ class AiTeacherService {
   static TeacherBackend _defaultChain(SupabaseSessionService? session) {
     final TeacherBackend kit = KitTeacherBackend();
     final TeacherBackend edge = EdgeTeacherBackend(session: session);
+    final TeacherBackend pool = PoolTeacherBackend(
+      pool: session == null ? null : SupabaseKeyPool(session: session),
+    );
     switch (AppConfig.aiBackendMode) {
       case 'server':
         return ChainedTeacherBackend(<TeacherBackend>[edge]);
       case 'pool':
+        return ChainedTeacherBackend(<TeacherBackend>[pool, edge, kit]);
+      case 'firestore':
         return ChainedTeacherBackend(<TeacherBackend>[edge, kit]);
       default:
-        final bool poolReady = AdminKeyPool.healthyKeys > 0;
-        return ChainedTeacherBackend(
-          poolReady ? <TeacherBackend>[kit, edge] : <TeacherBackend>[edge, kit],
-        );
+        // The Supabase pool (filled in Admin → API keys) first, then the
+        // patch-proof server path, then the legacy Firestore pool.
+        return ChainedTeacherBackend(<TeacherBackend>[pool, edge, kit]);
     }
   }
 
@@ -460,13 +721,13 @@ class AiTeacherService {
     await UsageReporter(session: session).logCall(kind: kind);
   }
 
-  /// True when the device key pool (`admin_api_key_manager`) is in the chain.
+  /// True when a device-side key pool is in the chain.
   bool get isPoolBacked =>
       backend is KitTeacherBackend ||
+      backend is PoolTeacherBackend ||
       (backend is ChainedTeacherBackend &&
-          (backend as ChainedTeacherBackend)
-              .backends
-              .any((TeacherBackend b) => b is KitTeacherBackend));
+          (backend as ChainedTeacherBackend).backends.any((TeacherBackend b) =>
+              b is KitTeacherBackend || b is PoolTeacherBackend));
 
   Future<TeacherAnswer> explainPage({
     required Uint8List imageBytes,
@@ -492,9 +753,12 @@ class AiTeacherService {
   /// Did the device key pool answer this turn?
   bool _poolServed() {
     final TeacherBackend current = backend;
-    if (current is KitTeacherBackend) return true;
+    if (current is KitTeacherBackend || current is PoolTeacherBackend) {
+      return true;
+    }
     if (current is ChainedTeacherBackend) {
-      return current.lastServed is KitTeacherBackend;
+      final TeacherBackend? served = current.lastServed;
+      return served is KitTeacherBackend || served is PoolTeacherBackend;
     }
     return false;
   }

@@ -1,20 +1,52 @@
-# AI key pool — the QuizBaaz "AI Book Buddy" way
+# AI key pool — where the keys live (and why)
 
-AI Teacher uses **exactly the same engine** as QuizBaaz's AI Book Buddy:
-[`smart_ocr_ai_bridge`](https://github.com/Keshab1997/smart_ocr_ai_bridge) +
-[`admin_api_key_manager`](https://github.com/Keshab1997/admin_api_key_manager).
-One key pool in Firestore, on-device OCR, and the same "text first, vision only
-when needed" routing — so a textbook page costs a fraction of a vision call.
+Two pools exist, and only one of them is needed:
+
+| Pool | Where | Status |
+| --- | --- | --- |
+| **Supabase pool** (`public.api_keys`) | your Supabase project | **the one to use** — writing works immediately for the admin |
+| Firestore pool (`admin_api_key_manager`) | Firebase `admin_api_keys` | optional legacy path; writes need a Firebase `admin` custom claim |
+
+Why the move: the `admin_api_key_manager` kit writes to Firestore, and Firestore
+rules in this repo only allow writes when the Firebase token carries
+`admin: true`. That claim can only be minted with the Firebase Admin SDK, and the
+anonymous Firebase user the rules also want cannot be created either (Anonymous
+sign-in is off, and App Check is enforced). Result: "Add key" failed with a
+permission error no matter how correct the key was.
+
+Supabase already knows who the admin is — `profiles.role = 'admin'` — so the pool
+moved there. `supabase/migrations/0007_api_key_pool.sql` is the whole story:
+the admin console writes rows, every signed-in device reads only `is_active`
+rows, and `record_api_key_result()` bumps usage or cools a key down.
+
+## Adding a key (works today, no server secret)
+
+Settings → Admin → **Enter console** (no password again if you are already
+signed in) → **API key pool** → **Add key** → provider *Gemini* → paste the key
+from <https://aistudio.google.com/apikey> → **Save** → **Test**.
+
+That is all. The next scan explains the page with your key:
+
+* the app tries keys in `priority` order (lower first),
+* a failing key gets a 2-minute cooldown so it is skipped,
+* usage and error counts are stored per key, so the pool screen shows which key
+  is carrying the load.
+
+Get a free key: <https://aistudio.google.com/apikey> (Gemini free tier is enough
+for a classroom-sized test).
 
 ## Which backend answers?
+
+
 
 `AiTeacherService` builds a chain (`ChainedTeacherBackend`) at startup:
 
 | `AI_BACKEND` define | Order |
 |---|---|
-| `auto` *(default)* | device key pool → `explain` Edge Function, when the pool holds a healthy key; otherwise server first |
-| `pool` | server → device key pool (QuizBaaz-style: pool is the workhorse, server is the safety net) |
+| `auto` *(default)* | Supabase key pool → `explain` Edge Function → Firestore pool |
+| `pool` | Supabase key pool first, then the server (QuizBaaz-style: the pool is the workhorse) |
 | `server` | `explain` Edge Function only (patch-proof, needs `GEMINI_API_KEY`) |
+| `firestore` | server → Firestore pool (the old order) |
 
 A failing backend falls through to the next one — **except** `premium_required`,
 which is returned to the UI immediately so the device pool can never be used to
@@ -24,53 +56,3 @@ Usage is counted either way: the Edge path writes `ai_usage` server-side, and th
 pool path reports its own call through `UsageReporter` (RLS: `insert own usage`),
 so the admin **Usage** tab shows both.
 
-## Adding a key (no server secret needed)
-
-### Option A — in the app (the normal way)
-
-Settings → Admin → **Admin sign-in** → **API keys** → *API key pool* → **Add key**
-→ provider `Google AI Studio` (or OpenRouter) → paste the key → **Test** → save.
-Every device picks it up in seconds, and the same pool is what the OCR bridge
-uses.
-
-Requirements: Firebase configured in the build (the CI APK now gets
-`FIREBASE_*` from repository variables) + Firestore rules deployed +
-Anonymous sign-in enabled in Firebase (read access) + the `admin` custom claim
-for writing new keys.
-
-### Option B — straight from the Firebase console
-
-Firestore → collection **`admin_api_keys`** → *Add document* (any id) with:
-
-| Field | Type | Example |
-|---|---|---|
-| `name` | string | `Gemini main` |
-| `key` | string | `AIza…` (the Gemini API key) |
-| `baseUrl` | string | `https://generativelanguage.googleapis.com/v1beta` |
-| `model` | string | `gemini-2.0-flash` |
-| `provider` | string | `google` |
-| `isActive` | boolean | `true` |
-| `priority` | number | `1` |
-| `usageCount` | number | `0` |
-| `errorCount` | number | `0` |
-| `addedBy` | string | `keshab` |
-| `createdAt` | timestamp | now |
-| `updatedAt` | timestamp | now |
-
-For OpenRouter use `baseUrl = https://openrouter.ai/api/v1`,
-`model = openai/gpt-4o-mini`, `provider = openrouter`.
-
-## The honest tradeoff (same as QuizBaaz F1)
-
-`firestore.rules` lets **any signed-in device read the pool** — the OCR bridge on
-the phone needs the key to call the provider directly. Any key a device can read
-can be extracted, so:
-
-* treat pool keys as **revocable, rate-limited, free-tier** keys;
-* keep the expensive long-lived key in the **Supabase secret**
-  (`GEMINI_API_KEY`) behind the `explain` function, and use `AI_BACKEND=server`
-  when you want the strict, patch-proof path;
-* rotate a leaked key **at the provider**, not by flipping `isActive`.
-
-Both paths coexist: the pool keeps the app working before any server secret is
-set, the Edge Function keeps it safe once you have one.
