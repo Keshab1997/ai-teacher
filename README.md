@@ -55,6 +55,65 @@ supabase secrets set GEMINI_API_KEY=... GEMINI_MODEL=gemini-2.5-flash
 supabase secrets set PLAY_SERVICE_ACCOUNT_JSON=... PLAY_PACKAGE_NAME=com.keshabstudios.aiteacher
 ```
 
+## Admin console
+
+Settings → **Admin** (also reachable from the Settings appbar icon in future
+builds). Five tabs, all in one place:
+
+| Tab | What it holds |
+|---|---|
+| **Overview** | saved pages, scans/doubts today, plan state, key-pool health + a loud warning when *every* key is cooling down |
+| **API keys** | the [`admin_api_key_manager`](https://github.com/Keshab1997/admin_api_key_manager) screens: add/edit/test/disable keys, provider groups & cooldowns, error logs, free-model explorer |
+| **App config** | welcome video URL, EN/বাংলা notice banner, free scans/doubts per day, maintenance mode → `app_config` |
+| **Promos** | generate `AIT-XXXX-XXXX` codes with their SHA-256 hashes, copy as `code,hash` |
+| **Server** | what is configured (Firebase / Supabase / server-gated AI / Play products) and what is still missing |
+
+### How the key pool is wired
+
+`admin_api_key_manager` is Firestore-backed, and booting it **binds the pool to
+`smart_ocr_ai_bridge`**:
+
+```dart
+await Hive.initFlutter();
+await KeyCache.init();
+await ApiKeyManager.instance.initialize();
+SmartOcrAiBridge.instance.bindApiKeyManager(ApiKeyManager.instance);
+```
+
+That binding is what lets the on-device scan → explain path call a model with key
+rotation, per-key cooldowns and 429/401 handling. Add a key in the console and
+every device picks it up within seconds. A key that keeps returning 401 is
+auto-deactivated after 3 tries, so a leaked key stops burning quota by itself.
+
+Firebase is **optional at build time** — the student app only needs Supabase:
+
+```bash
+flutter run \
+  --dart-define=FIREBASE_API_KEY=... \
+  --dart-define=FIREBASE_PROJECT_ID=... \
+  --dart-define=FIREBASE_APP_ID=... \
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=...
+```
+
+Without those, the Admin → API keys tab explains what to add instead of crashing.
+
+### Admin access
+
+Two paths, both server-checked:
+
+1. **Production:** Supabase `public.is_admin()` (over `profiles.role = 'admin'`).
+   Every admin RPC and Edge Function re-checks it, so a patched client can read
+   nothing it is not entitled to. Promote the first admin once with:
+   `update public.profiles set role = 'admin' where id = '<uuid>';`
+2. **Dev builds:** `--dart-define=ADMIN_EMAILS=you@example.com`
+   `--dart-define=ADMIN_PASSCODE_SHA256=<sha256 of passcode>`. Both must match;
+   a release build that does not pass them simply has no admin entry.
+
+Admin surface added in `supabase/migrations/0002_admin.sql`: `profiles.role`,
+`app_config`, `promo_codes`, `redeem_promo()`, `admin_stats()`,
+`admin_list_users()`, `admin_set_subscription()` — all guarded by `is_admin()`.
+`supabase/functions/admin-config` is the only writer of `app_config`.
+
 ## Play Store checklist
 
 - [ ] Play Console → Monetise → Subscriptions: `ai_teacher_premium_monthly`,

@@ -1,5 +1,6 @@
 import 'package:ai_teacher/main.dart';
 import 'package:ai_teacher/screens/scan_screen.dart';
+import 'package:ai_teacher/services/admin_service.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
 import 'package:ai_teacher/services/entitlement_service.dart';
@@ -52,6 +53,7 @@ Future<TeacherServices> _buildServices() async {
     scans: ScanStore(prefs: prefs),
     pdf: PdfImportService(),
     voice: await SmartVoiceController.init(prefs: prefs),
+    admin: await AdminService.init(prefs: prefs),
     pulseController: pulse,
     reviewController: review,
     diagnosticsController: await CrashDiagnosticsController.init(

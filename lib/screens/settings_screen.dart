@@ -13,6 +13,7 @@ import 'package:smart_review_feedback/smart_review_feedback.dart';
 import 'package:smart_share_card/smart_share_card.dart';
 
 import '../app_config.dart';
+import 'admin/admin_gate_screen.dart';
 import '../main.dart';
 import '../services/app_preferences.dart';
 
@@ -242,6 +243,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: bn,
                   onChanged: (bool value) {
                     unawaited(widget.preferences.setBangla(value));
+                  },
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                bn ? 'অ্যাডমিন' : 'Admin',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                elevation: 0,
+                color: colors.surfaceContainerLow,
+                child: ListTile(
+                  leading: Icon(
+                    Icons.admin_panel_settings_rounded,
+                    color: colors.primary,
+                  ),
+                  title: Text(bn ? 'অ্যাডমিন কনসোল' : 'Admin console'),
+                  subtitle: Text(
+                    bn
+                        ? 'API key pool, ফ্রি-টিয়ার সীমা, নোটিশ, প্রোমো কোড'
+                        : 'API key pool, free-tier meters, notices, promo codes',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    unawaited(
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (BuildContext _) => const AdminGateScreen(),
+                        ),
+                      ),
+                    );
                   },
                 ),
               ),

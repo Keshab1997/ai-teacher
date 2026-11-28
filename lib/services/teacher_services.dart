@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
+import 'admin_service.dart';
 import 'ai_teacher_service.dart';
 import 'app_preferences.dart';
 import 'entitlement_service.dart';
@@ -25,6 +26,7 @@ class TeacherServices {
     required this.scans,
     required this.pdf,
     required this.voice,
+    required this.admin,
     required this.pulseController,
     required this.reviewController,
     this.diagnosticsController,
@@ -38,6 +40,7 @@ class TeacherServices {
   final ScanStore scans;
   final PdfImportService pdf;
   final SmartVoiceController voice;
+  final AdminService admin;
   final AppPulseController pulseController;
   final SmartReviewController reviewController;
   final CrashDiagnosticsController? diagnosticsController;
@@ -53,6 +56,7 @@ class TeacherServices {
     ScanStore? scans,
   }) async {
     // In-memory prefs: the screenshot harness runs outside a real plugin host.
+    // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues(const <String, Object>{});
     final prefs = await SharedPreferences.getInstance();
     return TeacherServices(
@@ -65,6 +69,7 @@ class TeacherServices {
       scans: scans ?? ScanStore(prefs: prefs),
       pdf: PdfImportService(),
       voice: await SmartVoiceController.init(prefs: prefs),
+      admin: await AdminService.init(prefs: prefs),
       pulseController: pulseController,
       reviewController: reviewController,
     );

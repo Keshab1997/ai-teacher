@@ -98,6 +98,8 @@ dependencies:
   speech_to_text: ^7.0.0
   video_player: ^2.9.2
   in_app_purchase: ^3.2.0
+  hive_flutter: ^1.1.0
+  firebase_core: ^3.0.0
 
 dev_dependencies:
   flutter_test:

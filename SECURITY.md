@@ -14,6 +14,8 @@ the server.
 | **No LLM key in the APK** | `supabase/functions/explain` holds `GEMINI_API_KEY` | Extracting an API key out of the binary and using it directly. There is nothing to extract. |
 | **Purchase verified with Google** | `supabase/functions/verify-purchase` (Play Developer API `subscriptionsv2`) | A fake "purchase success" callback. Entitlement is only written when Google says the token is active. |
 | **Play Billing only** | `in_app_purchase` + `PlayBillingBackend` | Unofficial payment bypasses; also keeps the app compliant with Play's payments policy. |
+| **Admin RPCs are server-guarded** | `is_admin()` + `admin-config` Edge Function (re-checks the JWT) | Using the admin console from a non-admin account, or writing `app_config` / subscriptions directly. |
+| **Key pool is not in the APK** | Firestore `admin_api_keys` + per-key cooldowns and auto-deactivation after 3 auth failures | Extracting model keys from the binary; a leaked key stops working by itself. |
 | **R8 / minify / shrinkResources** | `android/app/build.gradle.kts` release block | Trivial string-based patching, sloppy symbol names, dead code. |
 | **Local cache is a cache** | `SmartPaywallController` prefs | Offline convenience only — the server re-checks on every AI call. |
 

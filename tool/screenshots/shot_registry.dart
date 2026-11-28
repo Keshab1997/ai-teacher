@@ -1,3 +1,4 @@
+import 'package:ai_teacher/screens/admin/admin_home_screen.dart';
 import 'package:ai_teacher/screens/history_screen.dart';
 import 'package:ai_teacher/screens/home_screen.dart';
 import 'package:ai_teacher/screens/premium_screen.dart';
@@ -60,6 +61,7 @@ final List<Shot> shots = <Shot>[
   Shot(name: 'home', build: () => const HomeScreen()),
   Shot(name: 'premium', build: () => const PremiumScreen(embedded: true)),
   Shot(name: 'history', build: () => const HistoryScreen()),
+  Shot(name: 'admin', build: () => const AdminHomeScreen()),
   Shot(
     name: 'settings',
     build: () => SettingsScreen(

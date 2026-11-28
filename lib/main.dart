@@ -11,7 +11,10 @@ import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import 'app_config.dart';
 import 'screens/app_shell.dart';
+import 'services/admin_key_pool.dart';
+import 'services/admin_service.dart';
 import 'services/ai_teacher_service.dart';
+import 'services/firebase_bootstrap.dart';
 import 'services/app_preferences.dart';
 import 'services/billing_service.dart';
 import 'services/entitlement_service.dart';
@@ -50,6 +53,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   installGlobalErrorWidget();
 
+  // Firebase is optional: only the admin key pool needs it.
+  unawaited(FirebaseBootstrap.init().then((_) => AdminKeyPool.bootstrap()));
+
   final onboardingController = OnboardingController();
   final preferences = await AppPreferences.load();
   final sharedPrefs = await SharedPreferences.getInstance();
@@ -74,6 +80,7 @@ Future<void> main() async {
       prefs: sharedPrefs,
     ),
     buildVoiceController(),
+    AdminService.init(prefs: sharedPrefs),
   ]);
 
   final services = TeacherServices(
@@ -85,6 +92,7 @@ Future<void> main() async {
     legalController: results[4] as LegalConsentController,
     entitlement: results[5] as EntitlementService,
     voice: results[6] as SmartVoiceController,
+    admin: results[7] as AdminService,
     ai: AiTeacherService(),
     scans: ScanStore(prefs: sharedPrefs),
     pdf: PdfImportService(),
