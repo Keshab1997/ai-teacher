@@ -26,6 +26,7 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
   final TextEditingController _adminPassword = TextEditingController();
   String? _error;
   String? _sessionError;
+  String? _sessionInfo;
   bool _busy = false;
   bool _sessionBusy = false;
 
@@ -79,6 +80,46 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
       MaterialPageRoute<void>(
           builder: (BuildContext _) => const AdminHomeScreen()),
     );
+  }
+
+  /// First-time setup: create the Supabase account for this email. If the
+  /// project asks for email confirmation, the gate says so instead of failing
+  /// with a generic error. `admin_emails` on the server decides the role.
+  Future<void> _createAccount() async {
+    final services = TeacherScope.of(context);
+    final session = services.supabase;
+    if (session == null) {
+      setState(() => _sessionError = 'Supabase is not wired in this build.');
+      return;
+    }
+    if (_adminEmail.text.trim().isEmpty || _adminPassword.text.length < 6) {
+      setState(() =>
+          _sessionError = 'Email and a password of 6+ characters, please.');
+      return;
+    }
+    setState(() {
+      _sessionBusy = true;
+      _sessionError = null;
+      _sessionInfo = null;
+    });
+    final bool ok = await session.signUpWithPassword(
+      email: _adminEmail.text,
+      password: _adminPassword.text,
+    );
+    if (!mounted) return;
+    if (ok) {
+      // No confirmation needed: go straight through the is_admin() check.
+      await _submitSignIn();
+      return;
+    }
+    setState(() {
+      _sessionBusy = false;
+      if (session.pendingConfirmation) {
+        _sessionInfo = session.lastError;
+      } else {
+        _sessionError = session.lastError;
+      }
+    });
   }
 
   /// Production path: the JWT of a signed-in admin is checked against
@@ -228,10 +269,22 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
               style: const TextStyle(color: AppColors.coral, fontSize: 12.5),
             ),
           ],
+          if (_sessionInfo != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Text(
+              _sessionInfo!,
+              style: const TextStyle(color: AppColors.mint, fontSize: 12.5),
+            ),
+          ],
           const SizedBox(height: 10),
           FilledButton(
             onPressed: _sessionBusy ? null : () => unawaited(_submitSignIn()),
             child: Text(_sessionBusy ? 'Signing in…' : 'Sign in as admin'),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: _sessionBusy ? null : () => unawaited(_createAccount()),
+            child: const Text('First time? Create this account'),
           ),
           const SizedBox(height: 22),
           const _SessionCard(

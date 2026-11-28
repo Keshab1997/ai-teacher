@@ -96,6 +96,7 @@ class SupabaseSessionService extends ChangeNotifier {
   SupabaseSession? _session;
   bool _busy = false;
   String? _lastError;
+  bool _pendingConfirmation = false;
 
   SupabaseSession? get session => _session;
   String? get accessToken => _session?.accessToken;
@@ -106,6 +107,9 @@ class SupabaseSessionService extends ChangeNotifier {
   bool get isConfigured => _url.isNotEmpty && _anonKey.isNotEmpty;
   bool get isBusy => _busy;
   String? get lastError => _lastError;
+
+  /// True after a sign-up that still needs the email confirmation link.
+  bool get pendingConfirmation => _pendingConfirmation;
 
   static Future<SupabaseSessionService> init({
     SharedPreferences? prefs,
@@ -225,6 +229,15 @@ class SupabaseSessionService extends ChangeNotifier {
         jsonDecode(response.body) as Map<String, dynamic>;
     final SupabaseSession session = _sessionFromJson(json);
     if (session.accessToken.isEmpty) {
+      // Sign-up with email confirmation on: the account exists, but GoTrue
+      // returns the user without a session until the link is clicked.
+      if (json['user'] != null) {
+        throw const SupabaseSessionException(
+          'confirm_email',
+          'Account created. Open the confirmation email and click the link, '
+              'then sign in here.',
+        );
+      }
       throw const SupabaseSessionException(
         'bad_response',
         'Supabase returned no access token.',
@@ -243,8 +256,10 @@ class SupabaseSessionService extends ChangeNotifier {
     notifyListeners();
     try {
       await _postToken('signup', const <String, dynamic>{});
+      _pendingConfirmation = false;
       return true;
     } on SupabaseSessionException catch (error) {
+      _pendingConfirmation = false;
       _lastError = error.message;
       return false;
     } finally {
@@ -288,8 +303,10 @@ class SupabaseSessionService extends ChangeNotifier {
         'signup',
         <String, dynamic>{'email': email.trim(), 'password': password},
       );
+      _pendingConfirmation = false;
       return true;
     } on SupabaseSessionException catch (error) {
+      _pendingConfirmation = error.code == 'confirm_email';
       _lastError = error.message;
       return false;
     } finally {

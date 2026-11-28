@@ -157,6 +157,32 @@ void main() {
     expect(restored.userId, 'user-123');
   });
 
+  test('sign-up that needs email confirmation is not an error', () async {
+    final service = build((http.Request _) async {
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'id': 'user-123',
+          'user': <String, dynamic>{
+            'id': 'user-123',
+            'email': 'keshabsarkar2018@gmail.com',
+            'identities': <Object>[],
+          },
+        }),
+        200,
+      );
+    });
+    expect(
+      await service.signUpWithPassword(
+        email: 'keshabsarkar2018@gmail.com',
+        password: 'secret123',
+      ),
+      isFalse,
+    );
+    expect(service.pendingConfirmation, isTrue);
+    expect(service.lastError, contains('confirmation email'));
+    expect(service.isSignedIn, isFalse);
+  });
+
   test('a build without Supabase simply reports not configured', () async {
     final service = build((http.Request _) async => http.Response('{}', 200),
         url: '', key: '');

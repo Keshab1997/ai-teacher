@@ -76,9 +76,23 @@ compiled into the APK as `--dart-define`s by `manual-build.yml`.
 1. **Authentication → Sign In / Providers → Anonymous sign-ins → Enable.**
    Without it `/auth/v1/signup` answers
    `422 anonymous_provider_disabled` and every AI call stays unauthorised.
-2. Create one admin account (email + password) and promote it:
+2. **Become an admin.** `public.admin_emails` already holds
+   `keshabsarkar2018@gmail.com`, and `handle_new_user()` promotes any account
+   with an allowlisted email to `role = 'admin'` automatically. Two ways to get
+   that account:
+
+   * **Dashboard (no email needed):** Authentication → Users → *Add user* →
+     `keshabsarkar2018@gmail.com` + password, tick **Auto Confirm User**. The
+     trigger creates the profile as admin.
+   * **In the app:** Admin gate → *First time? Create this account* → click the
+     confirmation link in the email → sign in.
+
+   Manual fallback / adding more admins:
    ```sql
-   update public.profiles set role = 'admin' where id = '<uuid>';
+   insert into public.admin_emails (email, note) values ('someone@example.com', 'co-admin');
+   update public.profiles p set role = 'admin'
+     from auth.users u
+    where u.id = p.id and lower(u.email) = 'someone@example.com';
    ```
 3. Optional: `Authentication → URL Configuration → Site URL` is still
    `http://localhost:3000`; set it to the Play/website URL when you have one.
