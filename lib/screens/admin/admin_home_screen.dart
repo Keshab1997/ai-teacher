@@ -11,10 +11,16 @@ import '../../services/admin_service.dart';
 import '../../services/firebase_bootstrap.dart';
 import '../../services/teacher_services.dart';
 import '../../theme/app_theme.dart';
+import 'admin_subscriptions_screen.dart';
+import 'admin_usage_screen.dart';
+import 'admin_users_screen.dart';
 
 /// The admin console: everything Keshab needs in one place.
 ///
 /// * **Overview** — live counters and key-pool health.
+/// * **Students** — every profile with plan + AI usage, manual grant/revoke.
+/// * **Plans** — active/historical subscriptions, one-tap revoke.
+/// * **Usage** — server-side AI ledger: daily chart, tokens, heaviest users.
 /// * **API keys** — the `admin_api_key_manager` screens (keys, groups, error
 ///   logs, free-model explorer) over a Firestore-backed pool.
 /// * **App config** — welcome video, notice banner, free-tier meters,
@@ -28,7 +34,7 @@ class AdminHomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
     return DefaultTabController(
-      length: 5,
+      length: 8,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Admin console'),
@@ -47,6 +53,9 @@ class AdminHomeScreen extends StatelessWidget {
             tabAlignment: TabAlignment.start,
             tabs: <Widget>[
               Tab(text: 'Overview'),
+              Tab(text: 'Students'),
+              Tab(text: 'Plans'),
+              Tab(text: 'Usage'),
               Tab(text: 'API keys'),
               Tab(text: 'App config'),
               Tab(text: 'Promos'),
@@ -57,6 +66,9 @@ class AdminHomeScreen extends StatelessWidget {
         body: const TabBarView(
           children: <Widget>[
             _OverviewTab(),
+            AdminUsersScreen(),
+            AdminSubscriptionsScreen(),
+            AdminUsageScreen(),
             _KeysTab(),
             _ConfigTab(),
             _PromosTab(),

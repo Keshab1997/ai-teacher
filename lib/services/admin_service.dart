@@ -8,6 +8,7 @@ import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
 
 import '../app_config.dart';
 import '../models/remote_settings.dart';
+import 'admin_console_service.dart';
 import 'admin_key_pool.dart';
 import 'firebase_bootstrap.dart';
 
@@ -84,12 +85,17 @@ class AdminService extends ChangeNotifier {
 
   bool _unlocked = false;
   String _adminIdentity = '';
+  String _accessToken = '';
   RemoteAppSettings _settings = const RemoteAppSettings();
   bool _loaded = false;
   String? _lastSyncError;
 
   bool get isUnlocked => _unlocked;
   String get adminIdentity => _adminIdentity;
+
+  /// True when a Supabase session token is attached, i.e. the console can read
+  /// users / subscriptions / AI usage from the server.
+  bool get hasServerSession => _accessToken.trim().isNotEmpty;
   RemoteAppSettings get settings => _settings;
   String? get lastSyncError => _lastSyncError;
   bool get supabaseConfigured => _supabaseUrl.trim().isNotEmpty;
@@ -172,6 +178,7 @@ class AdminService extends ChangeNotifier {
       if (granted) {
         _unlocked = true;
         _adminIdentity = 'supabase';
+        _accessToken = accessToken.trim();
         notifyListeners();
         return AdminAccessResult.ok;
       }
@@ -185,9 +192,33 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  /// Unlocks the console with an already-verified Supabase session (JWT).
+  /// The server still re-checks `is_admin()` on every RPC.
+  void attachSession(
+      {required String accessToken, String identity = 'supabase'}) {
+    _accessToken = accessToken.trim();
+    if (_accessToken.isEmpty) return;
+    _unlocked = true;
+    _adminIdentity = identity;
+    notifyListeners();
+  }
+
+  /// The RPC client for the users / subscriptions / usage screens, or `null`
+  /// when the build has no Supabase project or no admin session attached.
+  AdminConsoleService? console() {
+    if (!supabaseConfigured || !hasServerSession) return null;
+    return AdminConsoleService(
+      supabaseUrl: _supabaseUrl,
+      anonKey: AppConfig.supabaseAnonKey,
+      accessToken: _accessToken,
+      client: _client,
+    );
+  }
+
   void lock() {
     _unlocked = false;
     _adminIdentity = '';
+    _accessToken = '';
     notifyListeners();
   }
 

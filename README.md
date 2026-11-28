@@ -58,11 +58,14 @@ supabase secrets set PLAY_SERVICE_ACCOUNT_JSON=... PLAY_PACKAGE_NAME=com.keshabs
 ## Admin console
 
 Settings → **Admin** (also reachable from the Settings appbar icon in future
-builds). Five tabs, all in one place:
+builds). Eight tabs, all in one place:
 
 | Tab | What it holds |
 |---|---|
 | **Overview** | saved pages, scans/doubts today, plan state, key-pool health + a loud warning when *every* key is cooling down |
+| **Students** | every profile with plan, pages, 30-day AI calls and tokens; search by name/class/id; grant 30 days, 1 year or revoke premium by hand |
+| **Plans** | subscriptions from Play / promo / manual with expiry, active-vs-history filter, plan mix and one-tap revoke |
+| **Usage** | server-side AI ledger: students, premium share, active users, tokens, per-day scans/doubts chart and the heaviest users (cost control) |
 | **API keys** | the [`admin_api_key_manager`](https://github.com/Keshab1997/admin_api_key_manager) screens: add/edit/test/disable keys, provider groups & cooldowns, error logs, free-model explorer |
 | **App config** | welcome video URL, EN/বাংলা notice banner, free scans/doubts per day, maintenance mode → `app_config` |
 | **Promos** | generate `AIT-XXXX-XXXX` codes with their SHA-256 hashes, copy as `code,hash` |
@@ -112,10 +115,20 @@ Two paths, both server-checked:
    `--dart-define=ADMIN_PASSCODE_SHA256=<sha256 of passcode>`. Both must match;
    a release build that does not pass them simply has no admin entry.
 
+3. **Server session:** an admin JWT pasted into Admin gate → *Unlock with
+   server session*. The token is only used as a bearer for the admin RPCs; each
+   call re-checks `is_admin()` server-side.
+
 Admin surface added in `supabase/migrations/0002_admin.sql`: `profiles.role`,
 `app_config`, `promo_codes`, `redeem_promo()`, `admin_stats()`,
 `admin_list_users()`, `admin_set_subscription()` — all guarded by `is_admin()`.
 `supabase/functions/admin-config` is the only writer of `app_config`.
+
+The Students / Plans / Usage tabs read `supabase/migrations/0003_admin_console.sql`:
+`admin_users_page()`, `admin_list_subscriptions()`, `admin_usage_daily()`,
+`admin_usage_top_users()` and `admin_dashboard()` — every one of them
+`security definer` with an `is_admin()` guard, so the ledger stays trustworthy
+even if the APK is patched.
 
 ## Play Store checklist
 

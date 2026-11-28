@@ -21,14 +21,40 @@ class AdminGateScreen extends StatefulWidget {
 class _AdminGateScreenState extends State<AdminGateScreen> {
   final TextEditingController _email = TextEditingController();
   final TextEditingController _passcode = TextEditingController();
+  final TextEditingController _sessionToken = TextEditingController();
   String? _error;
+  String? _sessionError;
   bool _busy = false;
+  bool _sessionBusy = false;
 
   @override
   void dispose() {
     _email.dispose();
     _passcode.dispose();
+    _sessionToken.dispose();
     super.dispose();
+  }
+
+  /// Production path: the JWT of a signed-in admin is checked against
+  /// `public.is_admin()` by the server, then attached for the admin RPCs.
+  Future<void> _submitSession() async {
+    final services = TeacherScope.of(context);
+    setState(() {
+      _sessionBusy = true;
+      _sessionError = null;
+    });
+    final result =
+        await services.admin.verifyRemoteAccess(_sessionToken.text.trim());
+    if (!mounted) return;
+    setState(() => _sessionBusy = false);
+    if (!result.granted) {
+      setState(() => _sessionError = result.reason);
+      return;
+    }
+    await Navigator.of(context).pushReplacement<void, void>(
+      MaterialPageRoute<void>(
+          builder: (BuildContext _) => const AdminHomeScreen()),
+    );
   }
 
   Future<void> _submit() async {
@@ -122,6 +148,38 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
               child: Text(bn ? 'আনলক করুন' : 'Unlock admin'),
             ),
           ],
+          const SizedBox(height: 22),
+          const _SessionCard(
+            title: 'Unlock with server session',
+            body: 'Paste the Supabase access token (JWT) of an admin account. '
+                'The server checks is_admin() and then serves the Students, '
+                'Plans and Usage data.',
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _sessionToken,
+            obscureText: true,
+            autocorrect: false,
+            maxLines: 1,
+            decoration: const InputDecoration(
+              labelText: 'Supabase access token',
+              hintText: 'eyJhbGciOi…',
+              border: OutlineInputBorder(),
+            ),
+            onSubmitted: (_) => unawaited(_submitSession()),
+          ),
+          if (_sessionError != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Text(
+              _sessionError!,
+              style: const TextStyle(color: AppColors.coral, fontSize: 12.5),
+            ),
+          ],
+          const SizedBox(height: 10),
+          FilledButton.tonal(
+            onPressed: _sessionBusy ? null : () => unawaited(_submitSession()),
+            child: Text(_sessionBusy ? 'Checking…' : 'Unlock with session'),
+          ),
           const SizedBox(height: 26),
           Text(
             bn
@@ -131,6 +189,38 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
                     'Admin Edge Functions re-check the claim server-side, so a patched client gains nothing.',
             style: const TextStyle(
                 fontSize: 11.5, color: AppColors.inkSoft, height: 1.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SessionCard extends StatelessWidget {
+  const _SessionCard({required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.indigo.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(title,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+          const SizedBox(height: 4),
+          Text(
+            body,
+            style: const TextStyle(
+                fontSize: 11, height: 1.5, color: AppColors.inkSoft),
           ),
         ],
       ),
