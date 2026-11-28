@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:ai_teacher/models/remote_settings.dart';
 import 'package:ai_teacher/services/admin_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -45,6 +49,37 @@ void main() {
       expect(code.code, startsWith('AIT-'));
       expect(code.sha256.length, 64);
     }
+  });
+
+  test('verifyRemoteAccess asks the server with no arguments', () async {
+    late http.Request captured;
+    final service = AdminService(
+      supabaseUrl: 'https://demo.supabase.co',
+      client: MockClient((http.Request request) async {
+        captured = request;
+        return http.Response('true', 200);
+      }),
+    );
+
+    final result = await service.verifyRemoteAccess('jwt-admin');
+    // p_user must be omitted so the SQL default auth.uid() applies; an explicit
+    // null made the server answer false and locked the admin console out.
+    expect(jsonDecode(captured.body), isEmpty);
+    expect(captured.url.path, '/rest/v1/rpc/is_admin');
+    expect(captured.headers['Authorization'], 'Bearer jwt-admin');
+    expect(result.granted, isTrue);
+    expect(service.hasServerSession, isTrue);
+  });
+
+  test('verifyRemoteAccess explains a non-admin account', () async {
+    final service = AdminService(
+      supabaseUrl: 'https://demo.supabase.co',
+      client: MockClient((http.Request _) async => http.Response('false', 200)),
+    );
+    final result = await service.verifyRemoteAccess('jwt-student');
+    expect(result.granted, isFalse);
+    expect(result.reason, contains('not an admin'));
+    expect(service.isUnlocked, isFalse);
   });
 
   test('remote settings survive a JSON round-trip', () {

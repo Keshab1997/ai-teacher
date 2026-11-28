@@ -170,7 +170,9 @@ class AdminService extends ChangeNotifier {
               'Authorization': 'Bearer $accessToken',
               'Content-Type': 'application/json',
             },
-            body: jsonEncode(<String, dynamic>{'p_user': null}),
+            // Send no arguments on purpose: `p_user` defaults to auth.uid(),
+            // and an explicit `null` would make the server answer false.
+            body: jsonEncode(<String, dynamic>{}),
           )
           .timeout(const Duration(seconds: 15));
       final bool granted =
@@ -182,10 +184,17 @@ class AdminService extends ChangeNotifier {
         notifyListeners();
         return AdminAccessResult.ok;
       }
+      if (response.statusCode == 200) {
+        return const AdminAccessResult(
+          granted: false,
+          reason: 'Signed in, but this account is not an admin yet. The server '
+              "needs profiles.role = 'admin' for it, and it re-checks that on "
+              'every request.',
+        );
+      }
       return AdminAccessResult(
         granted: false,
-        reason: 'Server says this account is not an admin '
-            '(HTTP ${response.statusCode}).',
+        reason: 'Server said HTTP ${response.statusCode}: ${response.body}',
       );
     } catch (error) {
       return AdminAccessResult(granted: false, reason: '$error');
