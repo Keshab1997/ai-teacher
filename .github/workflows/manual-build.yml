@@ -26,14 +26,22 @@ jobs:
       build-apk: ${{ inputs.format == 'apk' }}
       build-aab: ${{ inputs.format == 'aab' }}
       artifact-retention-days: 14
-      # Firebase client config — identifiers, not secrets: they end up in the
-      # APK either way, which is why they are dart-defines and not baked files.
+      # Firebase client config — identifiers, not secrets: they ship inside the
+      # APK anyway, which is why they are dart-defines and not a baked file.
+      # They come from repository VARIABLES (`vars.*`), not secrets: the
+      # reusable workflow call's `with:` block does not allow the secrets
+      # context (GitHub rejects it with "Unrecognized named-value: 'secrets'").
+      # Blank values are skipped, so an unset variable just means "no Firebase".
       dart-defines: |
-        FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }}
-        FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }}
-        FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }}
-        FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
-        FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
+        FIREBASE_API_KEY=${{ vars.FIREBASE_API_KEY }}
+        FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }}
+        FIREBASE_APP_ID=${{ vars.FIREBASE_APP_ID }}
+        FIREBASE_MESSAGING_SENDER_ID=${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+        FIREBASE_STORAGE_BUCKET=${{ vars.FIREBASE_STORAGE_BUCKET }}
+        SUPABASE_URL=${{ vars.SUPABASE_URL }}
+        SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }}
+        AI_EXPLAIN_ENDPOINT=${{ vars.AI_EXPLAIN_ENDPOINT }}
+        WELCOME_VIDEO_URL=${{ vars.WELCOME_VIDEO_URL }}
     secrets:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

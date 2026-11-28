@@ -57,11 +57,11 @@ Locally, keep them in a gitignored `firebase_defines.json` (an
 flutter run --dart-define-from-file=firebase_defines.json
 ```
 
-### CI secrets (GitHub → Settings → Secrets and variables → Actions)
+### CI variables (GitHub → Settings → Secrets and variables → Actions → **Variables**)
 
 `.github/workflows/manual-build.yml` already forwards these into `dart-defines`:
 
-| Secret name | Value |
+| Variable name | Value |
 |---|---|
 | `FIREBASE_API_KEY` | `AIza…` |
 | `FIREBASE_PROJECT_ID` | `ai-teacher-fac7c` |
@@ -69,8 +69,11 @@ flutter run --dart-define-from-file=firebase_defines.json
 | `FIREBASE_MESSAGING_SENDER_ID` | `391906082627` |
 | `FIREBASE_STORAGE_BUCKET` | `ai-teacher-fac7c.firebasestorage.app` |
 
-These are **identifiers, not secrets** — they ship inside every APK. They are
-kept in Actions secrets only so the repo stays free of `google-services.json`.
+These are **identifiers, not secrets** — they ship inside every APK. They live in
+Actions *variables* rather than *secrets* for two reasons: the repo stays free of
+`google-services.json`, and a reusable-workflow call cannot read the `secrets`
+context inside its `with:` block (GitHub fails the run with
+`Unrecognized named-value: 'secrets'`).
 (`GOOGLE_SERVICES_JSON_BASE64` also exists as an input if you ever need the file
 itself for a Firebase product that requires it.)
 
