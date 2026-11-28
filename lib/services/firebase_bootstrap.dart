@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
@@ -24,6 +25,11 @@ class FirebaseBootstrap {
   static FirebaseState state = FirebaseState.notConfigured;
   static String? failureMessage;
 
+  /// True once an anonymous Firebase session exists. Firestore rules for the
+  /// key pool require `request.auth != null`, so this is what stops the pool
+  /// from being world-readable.
+  static bool anonymousSignedIn = false;
+
   static bool get isReady => state == FirebaseState.ready;
 
   static Future<FirebaseState> init() async {
@@ -39,12 +45,30 @@ class FirebaseBootstrap {
     try {
       await Firebase.initializeApp(options: options);
       state = FirebaseState.ready;
+      await _signInAnonymously();
     } catch (error) {
       state = FirebaseState.failed;
       failureMessage = '$error';
       debugPrint('Firebase init failed: $error');
     }
     return state;
+  }
+
+  /// Firestore rules require a signed-in user; the app never asks the student
+  /// for anything — it just gets an anonymous uid so the key pool is not public.
+  /// Enable Authentication → Sign-in method → Anonymous in the console.
+  static Future<void> _signInAnonymously() async {
+    try {
+      if (FirebaseAuth.instance.currentUser != null) {
+        anonymousSignedIn = true;
+        return;
+      }
+      await FirebaseAuth.instance.signInAnonymously();
+      anonymousSignedIn = true;
+    } catch (error) {
+      // Most commonly: the Anonymous provider is turned off in the console.
+      debugPrint('Firebase anonymous sign-in failed: $error');
+    }
   }
 
   /// Build-time config, e.g.

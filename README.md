@@ -96,6 +96,9 @@ flutter run \
 ```
 
 Without those, the Admin → API keys tab explains what to add instead of crashing.
+Step-by-step console instructions (registering the Android app, Firestore,
+anonymous auth, `firestore.rules`, the admin custom claim):
+**[docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)**
 
 ### Admin access
 

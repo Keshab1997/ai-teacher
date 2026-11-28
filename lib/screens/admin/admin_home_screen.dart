@@ -603,7 +603,13 @@ class _ServerTab extends StatelessWidget {
       (
         'Firebase (key pool)',
         firebaseReady,
-        firebaseReady ? 'Connected — Firestore pool syncing.' : FirebaseBootstrap.setupHint,
+        firebaseReady
+            ? (FirebaseBootstrap.anonymousSignedIn
+                ? 'Connected — Firestore pool syncing.'
+                : 'Connected, but anonymous sign-in failed. Enable '
+                    'Authentication → Anonymous, or Firestore will reject the '
+                    'key reads.')
+            : FirebaseBootstrap.setupHint,
       ),
       (
         'Supabase (app backend)',
