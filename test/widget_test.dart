@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:ai_teacher/models/page_understanding.dart';
 import 'dart:async';
 
 import 'package:ai_teacher/main.dart';
@@ -77,6 +78,15 @@ Future<TeacherServices> _buildServices({AiTeacherService? ai}) async {
 
 class _MemoryTeacher extends AiTeacherService {
   int calls = 0;
+  @override
+  Future<PageUnderstanding> inspectPage(
+          {Uint8List? imageBytes,
+          String? pageText,
+          required String language,
+          String? studentContext}) async =>
+      const PageUnderstanding(
+          subject: 'Science', topic: 'Plants', confidence: .95, readable: true);
+
   @override
   Future<String> chatAboutPage(
       {required String prompt,
@@ -176,7 +186,7 @@ void main() {
 
   testWidgets('scan explanation opens as a themed Hub chat',
       (WidgetTester tester) async {
-    final TeacherServices services = await _buildServices();
+    final TeacherServices services = await _buildServices(ai: _MemoryTeacher());
     await tester.pumpWidget(
       TeacherApp(services: services, initialShowOnboarding: false),
     );

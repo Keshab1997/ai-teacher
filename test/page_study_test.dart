@@ -1,0 +1,151 @@
+import 'dart:typed_data';
+
+import 'package:ai_teacher/models/page_understanding.dart';
+import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/screens/pdf_reader_screen.dart';
+import 'package:ai_teacher/services/ai_teacher_service.dart';
+import 'package:ai_teacher/services/app_preferences.dart';
+import 'package:ai_teacher/services/pdf_import_service.dart';
+import 'package:ai_teacher/services/teacher_services.dart';
+import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
+import 'package:smart_review_feedback/smart_review_feedback.dart';
+
+class PageTeacher extends AiTeacherService {
+  PageTeacher({this.confidence = .95});
+  final double confidence;
+  int inspections = 0;
+  final subjects = <String>[];
+  final texts = <String?>[];
+  @override
+  Future<PageUnderstanding> inspectPage(
+      {Uint8List? imageBytes,
+      String? pageText,
+      required String language,
+      String? studentContext}) async {
+    inspections++;
+    return PageUnderstanding(
+        subject: 'Science',
+        topic: 'Photosynthesis',
+        confidence: confidence,
+        readable: true);
+  }
+
+  @override
+  Future<String> chatAboutPage(
+      {required String prompt,
+      required List<AiChatMessage> history,
+      required String subject,
+      required String language,
+      String? studentContext,
+      String? pageText,
+      Uint8List? imageBytes}) async {
+    subjects.add(subject);
+    texts.add(pageText);
+    return 'Plants use sunlight to make food.';
+  }
+}
+
+class LocalPdf extends PdfImportService {
+  @override
+  Future<ImportedPdf?> pickAndExtract({int maxPages = 500}) async =>
+      const ImportedPdf(fileName: 'Science book.pdf', pageCount: 4, pages: [
+        PdfPageText(pageNumber: 1, text: 'First page: plants and sunlight.'),
+        PdfPageText(pageNumber: 2, text: 'Second page: leaves make food.'),
+        PdfPageText(pageNumber: 3, text: 'Third page: water and roots.'),
+        PdfPageText(pageNumber: 4, text: 'Premium page.'),
+      ]);
+}
+
+Future<TeacherServices> studyServices(PageTeacher ai) async {
+  final pulse = AppPulseController(
+      source: MemoryPulseSource(const PulseConfig()),
+      storage: InMemoryPulseStorage(),
+      appVersion: '1.0.0',
+      buildNumber: 1);
+  await pulse.init();
+  final review = SmartReviewController(
+      feedbackSink: MemoryFeedbackSink(),
+      storage: InMemoryReviewStorage(),
+      storeAdapter: FakeStoreReviewAdapter(),
+      appName: 'AI Teacher',
+      appVersion: '1.0.0',
+      buildNumber: '1');
+  await review.init();
+  return TeacherServices.forShots(
+      preferences: AppPreferences.inMemory(isBangla: false),
+      pulseController: pulse,
+      reviewController: review,
+      ai: ai,
+      pdf: LocalPdf());
+}
+
+void main() {
+  test('strict and fenced JSON keep uncertain/unreadable subjects gated', () {
+    expect(
+        PageUnderstanding.parse(
+                '```json\n{"subject":"Science","topic":"Plants","confidence":0.9,"readable":true}\n```')
+            .needsChoice,
+        isFalse);
+    for (final raw in [
+      '{"subject":"Science","confidence":0.69,"readable":true}',
+      '{"subject":"Science","confidence":1,"readable":false}',
+      '{"subject":"","confidence":1,"readable":true}',
+      '{"subject":"Science","confidence":"high","readable":true}',
+    ]) {
+      expect(PageUnderstanding.parse(raw).needsChoice, isTrue);
+    }
+    expect(() => PageUnderstanding.parse('not json'), throwsFormatException);
+  });
+
+  testWidgets(
+      'PDF import and selection send nothing; button sends only selected page',
+      (tester) async {
+    final ai = PageTeacher();
+    final services = await studyServices(ai);
+    await tester.pumpWidget(TeacherScope(
+        services: services, child: const MaterialApp(home: PdfReaderScreen())));
+    await tester.tap(find.text(services.strings.pickPdf));
+    await tester.pumpAndSettle();
+    final button = find.byKey(const ValueKey<String>('pdf-study-selected'));
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(ai.inspections, 0);
+    await tester.tap(find.byKey(const ValueKey<String>('pdf-page-2')));
+    await tester.pumpAndSettle();
+    expect(ai.inspections, 0);
+    expect(ai.subjects, isEmpty);
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(ai.inspections, 1);
+    expect(ai.texts, ['Second page: leaves make food.']);
+    expect(ai.subjects, ['Science']);
+    expect(services.scans.records, isEmpty);
+  });
+
+  testWidgets(
+      'uncertain page waits for manual subject even with a supplied hint',
+      (tester) async {
+    final ai = PageTeacher(confidence: .3);
+    final services = await studyServices(ai);
+    await tester.pumpWidget(TeacherScope(
+        services: services,
+        child: const MaterialApp(
+            home:
+                ExplainScreen(subject: 'History', pageText: 'A mixed page'))));
+    await tester.pumpAndSettle();
+    expect(ai.inspections, 1);
+    expect(ai.subjects, isEmpty);
+    await tester.tap(find.text('Choose the subject'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Astronomy');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(ai.subjects, ['Astronomy']);
+    expect(find.text('Subject: Astronomy'), findsOneWidget);
+    expect(services.scans.records, isEmpty);
+    await tester.pump(const Duration(milliseconds: 500));
+  });
+}

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 
 import '../models/scan_record.dart';
+import '../models/page_understanding.dart';
 import '../models/teacher_answer.dart';
 import '../services/entitlement_service.dart';
 import '../services/teacher_services.dart';
@@ -44,13 +45,18 @@ class _ExplainScreenState extends State<ExplainScreen> {
   String? _conversationOwner;
   String? _recordTitle;
   String? _recordSubject;
+  late String _activeSubject = widget.subject;
+  PageUnderstanding? _understanding;
+  bool _identifying = false;
+  bool _needsSubject = false;
+  String? _inspectionError;
 
   TeacherServices get _services => TeacherScope.of(context);
 
   @override
   void initState() {
     super.initState();
-    unawaited(_initializeChat());
+    unawaited(_preparePage());
   }
 
   @override
@@ -59,6 +65,109 @@ class _ExplainScreenState extends State<ExplainScreen> {
     _chat?.dispose();
     _packageQuota?.dispose();
     super.dispose();
+  }
+
+  Future<void> _preparePage() async {
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    setState(() {
+      _identifying = true;
+      _inspectionError = null;
+    });
+    try {
+      final services = _services;
+      if (!services.remoteConfig.aiEnabled) throw StateError('AI paused');
+      if (services.studentProfile.configured &&
+          services.studentProfile.profile == null) {
+        await services.studentProfile.refresh();
+      }
+      final owner = services.supabase?.userId;
+      final result = await services.ai.inspectPage(
+          imageBytes: widget.imageBytes,
+          pageText: widget.pageText,
+          language: services.languageCode,
+          studentContext: services.studentProfile.profile?.aiContext);
+      if (!mounted) return;
+      if (owner != services.supabase?.userId) {
+        throw StateError('Account changed');
+      }
+      _conversationOwner = owner;
+      setState(() {
+        _understanding = result;
+        _activeSubject = result.subject;
+        _needsSubject = result.needsChoice;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _needsSubject = true;
+          _inspectionError = _services.isBangla
+              ? 'পাতাটি নিশ্চিতভাবে চেনা যায়নি। পরিষ্কার ছবি দাও বা বিষয় বেছে নাও।'
+              : 'Could not identify the page reliably. Use a clearer image or choose the subject.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _identifying = false);
+    }
+    if (mounted && !_needsSubject) await _initializeChat();
+  }
+
+  Future<void> _chooseSubject() async {
+    final bn = _services.isBangla;
+    final input = TextEditingController(text: _activeSubject);
+    final choices = <String>{
+      ...?_services.studentProfile.profile?.subjects,
+      'Mathematics',
+      'Science',
+      'Life Science',
+      'Physical Science',
+      'History',
+      'Geography',
+      'English',
+      'Bengali'
+    };
+    final chosen = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+              title: Text(bn ? 'বিষয় বেছে নাও' : 'Choose the subject'),
+              content: SingleChildScrollView(
+                  child:
+                      Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                TextField(
+                    controller: input,
+                    maxLength: 80,
+                    decoration:
+                        InputDecoration(labelText: bn ? 'বিষয়' : 'Subject')),
+                Wrap(
+                    spacing: 6,
+                    children: choices
+                        .map((s) => ActionChip(
+                            label: Text(s), onPressed: () => input.text = s))
+                        .toList()),
+              ])),
+              actions: <Widget>[
+                TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: Text(bn ? 'বাতিল' : 'Cancel')),
+                FilledButton(
+                    onPressed: () {
+                      if (input.text.trim().isNotEmpty) {
+                        Navigator.pop(dialogContext, input.text.trim());
+                      }
+                    },
+                    child: Text(bn ? 'চালিয়ে যাও' : 'Continue')),
+              ],
+            ));
+    Future<void>.delayed(const Duration(milliseconds: 400), input.dispose);
+    if (!mounted || chosen == null) return;
+    setState(() {
+      _activeSubject = chosen;
+      _needsSubject = false;
+      _inspectionError = null;
+      _recordSubject = chosen;
+      _saved = false;
+    });
+    if (_chat == null) await _initializeChat();
   }
 
   Future<void> _initializeChat() async {
@@ -74,6 +183,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
         String _,
       ) async {
         try {
+          if (!_services.remoteConfig.aiEnabled) throw StateError('AI paused');
           if (_services.studentProfile.configured &&
               _services.studentProfile.profile == null) {
             await _services.studentProfile.refresh();
@@ -86,7 +196,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
           return await _services.ai.chatAboutPage(
             prompt: prompt,
             history: history,
-            subject: widget.subject,
+            subject: _activeSubject,
             language: _services.languageCode,
             studentContext: _services.studentProfile.profile?.aiContext,
             pageText: widget.pageText,
@@ -100,7 +210,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
         }
       }),
       quota: quota,
-      systemPrompt: widget.subject,
+      systemPrompt: _activeSubject,
       modelId: 'ai-teacher-hub',
     );
     if (!mounted) {
@@ -188,7 +298,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
     if (_recordTitle == null) {
       final title = TextEditingController(
           text: widget.title ?? services.strings.explanation);
-      final subject = TextEditingController(text: widget.subject);
+      final subject = TextEditingController(text: _activeSubject);
       final metadata = await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
@@ -262,7 +372,9 @@ class _ExplainScreenState extends State<ExplainScreen> {
         id: _recordId,
         title: _recordTitle!,
         subject: _recordSubject!,
-        source: widget.pageText != null ? 'pdf' : 'scan',
+        source: widget.pageNumber != null || widget.pageText != null
+            ? 'pdf'
+            : 'scan',
         extractedText: widget.pageText ?? '',
         explanation: answer,
         createdAtIso: DateTime.now().toUtc().toIso8601String(),
@@ -352,6 +464,41 @@ class _ExplainScreenState extends State<ExplainScreen> {
       body: SafeArea(
         child: Column(
           children: <Widget>[
+            Material(
+                color: Theme.of(context)
+                    .colorScheme
+                    .primaryContainer
+                    .withValues(alpha: 0.5),
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(_needsSubject
+                      ? Icons.help_outline
+                      : Icons.auto_awesome_rounded),
+                  title: Text(
+                      _identifying
+                          ? (services.isBangla
+                              ? 'পাতা পড়ে বিষয় চিনছি…'
+                              : 'Reading the page to identify the subject…')
+                          : _needsSubject
+                              ? (services.isBangla
+                                  ? 'বিষয় নিশ্চিত করো'
+                                  : 'Please confirm the subject')
+                              : '${services.isBangla ? 'বিষয়' : 'Subject'}: $_activeSubject',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 12)),
+                  subtitle: _inspectionError != null
+                      ? Text(_inspectionError!,
+                          style: const TextStyle(fontSize: 11))
+                      : _understanding?.topic.isNotEmpty == true
+                          ? Text(_understanding!.topic,
+                              style: const TextStyle(fontSize: 11))
+                          : null,
+                  trailing: TextButton(
+                      onPressed: _identifying || (_chat?.isGenerating ?? false)
+                          ? null
+                          : () => unawaited(_chooseSubject()),
+                      child: Text(services.isBangla ? 'বদলাও' : 'Change')),
+                )),
             if (widget.imageBytes != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -364,7 +511,15 @@ class _ExplainScreenState extends State<ExplainScreen> {
               ),
             Expanded(
               child: chat == null
-                  ? const Center(child: CircularProgressIndicator())
+                  ? Center(
+                      child: _needsSubject
+                          ? FilledButton.icon(
+                              onPressed: () => unawaited(_chooseSubject()),
+                              icon: const Icon(Icons.school_rounded),
+                              label: Text(services.isBangla
+                                  ? 'বিষয় বেছে নাও'
+                                  : 'Choose the subject'))
+                          : const CircularProgressIndicator())
                   : ListenableBuilder(
                       listenable: chat,
                       builder: (BuildContext context, Widget? child) {

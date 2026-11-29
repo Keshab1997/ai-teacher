@@ -107,6 +107,7 @@ dependencies:
   app_links: ^7.2.2
   url_launcher: ^6.3.3
   crypto: ^3.0.8
+  pdfrx: ^3.2.0
 
 dev_dependencies:
   flutter_test:

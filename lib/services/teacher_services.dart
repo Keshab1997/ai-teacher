@@ -72,6 +72,7 @@ class TeacherServices {
     required AppPulseController pulseController,
     required SmartReviewController reviewController,
     AiTeacherService? ai,
+    PdfImportService? pdf,
     ScanStore? scans,
   }) async {
     // In-memory prefs: the screenshot harness runs outside a real plugin host.
@@ -86,7 +87,7 @@ class TeacherServices {
       ),
       ai: ai ?? AiTeacherService(),
       scans: scans ?? ScanStore(prefs: prefs),
-      pdf: PdfImportService(),
+      pdf: pdf ?? PdfImportService(),
       voice: await SmartVoiceController.init(prefs: prefs),
       admin: await AdminService.init(prefs: prefs),
       remoteConfig: await RemoteConfigService.init(prefs: prefs),

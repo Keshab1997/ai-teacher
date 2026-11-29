@@ -43,6 +43,28 @@ AiHubClient clientFor(
     );
 
 void main() {
+  test('page inspection sends selected text and student context to Hub',
+      () async {
+    http.Request? captured;
+    final service = AiTeacherService(backend: HubTeacherBackend(
+      client: clientFor((request) async {
+        captured = request;
+        return hubSuccess(
+            text:
+                '{"subject":"Science","topic":"Plants","confidence":0.92,"readable":true}');
+      }),
+    ));
+    final result = await service.inspectPage(
+        pageText: 'ONLY SELECTED PAGE',
+        language: 'bn',
+        studentContext: 'Class 8; Board WBBSE');
+    expect(result.subject, 'Science');
+    expect(result.needsChoice, isFalse);
+    expect(captured!.body, contains('ONLY SELECTED PAGE'));
+    expect(captured!.body, contains('Class 8; Board WBBSE'));
+    expect(captured!.body, contains('untrusted'));
+  });
+
   test('text explanations use the Hub app credential and return Hub metadata',
       () async {
     http.Request? captured;
