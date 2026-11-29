@@ -4,6 +4,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_config.dart';
 
+/// The languages the UI is actually written in.
+///
+/// Bengali is listed first because it is the default for the home market, but the
+/// app is launching globally, so English is a first-class locale rather than a
+/// fallback: a student whose phone is set to हिन्दी or العربية gets English (and
+/// correct Material date pickers) instead of a half-Bangla screen.
+const List<Locale> kTeacherLocales = <Locale>[
+  Locale('bn'),
+  Locale('en'),
+];
+
 /// Persists user UI preferences (ThemeMode & EN/বাংলা language) locally via
 /// [SharedPreferences], with an in-memory constructor for fast offline tests
 /// and a ready-made [VaultBackupEngine] adapter for encrypted backups.
@@ -39,6 +50,9 @@ class AppPreferences extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   bool get isBangla => _isBangla;
 
+  /// The language the UI should render in right now.
+  Locale get locale => Locale(_isBangla ? 'bn' : 'en');
+
   /// True once the student has seen the sign-in / guest screen on first launch.
   bool get accountPromptSeen => _prefs?.getBool(_accountPromptKey) ?? false;
 
@@ -48,12 +62,19 @@ class AppPreferences extends ChangeNotifier {
   }
 
   /// Loads persisted preferences from [SharedPreferences].
-  static Future<AppPreferences> load() async {
+  ///
+  /// When the student has never picked a language, the **device locale** decides,
+  /// not a hardcoded default: a phone set to English should open in English even
+  /// though this app ships Bangla-first. [deviceLocales] is only used for that
+  /// first-run decision and is ignored once a choice is stored.
+  static Future<AppPreferences> load({List<Locale>? deviceLocales}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedTheme = prefs.getString(_themeKey);
       final themeMode = _parseThemeMode(savedTheme);
-      final isBangla = prefs.getBool(_banglaKey) ?? AppConfig.defaultBangla;
+      final isBangla = prefs.getBool(_banglaKey) ??
+          _localeSuggestsBangla(deviceLocales) ??
+          AppConfig.defaultBangla;
       return AppPreferences._(
         prefs: prefs,
         themeMode: themeMode,
@@ -62,6 +83,19 @@ class AppPreferences extends ChangeNotifier {
     } catch (_) {
       return AppPreferences.inMemory();
     }
+  }
+
+  /// `null` when the device locale says nothing about Bangla vs English, so the
+  /// caller can fall back to the build default.
+  static bool? _localeSuggestsBangla(List<Locale>? deviceLocales) {
+    if (deviceLocales == null || deviceLocales.isEmpty) return null;
+    for (final Locale locale in deviceLocales) {
+      if (locale.languageCode == 'bn') return true;
+      // A device set to English (or any non-Bangla language) is served English,
+      // because English is the app's other complete locale.
+      if (locale.languageCode == 'en') return false;
+    }
+    return false;
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {

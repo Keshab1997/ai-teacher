@@ -10,6 +10,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Material/Cupertino localisations + locale resolution. Without these the app
+  # renders Material widgets (date pickers, tooltips, semantics) in English even
+  # when the UI copy is Bangla — which reads as a half-translated app.
+  flutter_localizations:
+    sdk: flutter
   ai_key_hub_client:
     git:
       url: https://github.com/Keshab1997/ai_key_hub.git
@@ -91,7 +96,9 @@ dependencies:
 
   image_picker: ^1.1.2
   file_picker: ^13.4.1
-  syncfusion_flutter_pdf: ^27.2.5
+  # Bumped from 27.2.5: that pin requires intl <0.20.0, which blocks
+  # flutter_localizations (intl ^0.20.3) and therefore any locale support.
+  syncfusion_flutter_pdf: ^33.2.13
   http: ^1.2.0
   flutter_tts: ^4.2.0
   speech_to_text: ^7.0.0

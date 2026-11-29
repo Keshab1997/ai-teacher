@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:app_pulse_kit/app_pulse_kit.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
 import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
@@ -61,7 +62,11 @@ Future<void> main() async {
   installGlobalErrorWidget();
 
   final onboardingController = OnboardingController();
-  final preferences = await AppPreferences.load();
+  // The device locale decides the first-run language; a stored choice wins after
+  // that. Read it from the platform dispatcher before any widget exists.
+  final List<Locale> deviceLocales =
+      WidgetsBinding.instance.platformDispatcher.locales;
+  final preferences = await AppPreferences.load(deviceLocales: deviceLocales);
   final sharedPrefs = await SharedPreferences.getInstance();
 
   final results = await Future.wait<Object>(<Future<Object>>[
@@ -215,6 +220,15 @@ class _TeacherAppState extends State<TeacherApp> {
           return MaterialApp(
             title: AppConfig.appName,
             debugShowCheckedModeBanner: false,
+            // Global launch: the app ships Bangla and English, and every other
+            // phone locale resolves to English rather than to nothing.
+            locale: services.preferences.locale,
+            supportedLocales: kTeacherLocales,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             themeMode: services.preferences.themeMode,
             theme: AppTheme.light(),
             darkTheme: AppTheme.dark(),

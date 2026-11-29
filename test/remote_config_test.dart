@@ -2,6 +2,8 @@ import 'package:ai_teacher/models/remote_settings.dart';
 import 'package:ai_teacher/screens/app_shell.dart';
 import 'package:ai_teacher/services/entitlement_service.dart';
 import 'package:ai_teacher/services/remote_config_service.dart';
+import 'package:ai_teacher/services/app_preferences.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
@@ -141,6 +143,8 @@ void main() {
     });
   });
 
+  _localeTests();
+
   group('shell tab indices follow the premium switch', () {
     test('hiding Premium moves Settings with it', () {
       // 4 pages with Premium, 3 without — Settings must land on the last one.
@@ -212,6 +216,58 @@ void main() {
       config.bindLanguage(isBangla: true);
       expect(config.notice, 'Holiday today',
           reason: 'fall back to EN rather than showing nothing');
+    });
+  });
+}
+
+/// Global launch: the app ships two complete locales, and the first-run language
+/// must follow the phone rather than a hardcoded default. A device in Hindi or
+/// Arabic gets English (a locale the app actually speaks) instead of a broken
+/// half-Bangla screen.
+void _localeTests() {
+  group('first-run language follows the device, a stored choice wins', () {
+    test('a Bangla phone opens in Bangla', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('app_is_bangla'), isNull);
+      final app = await AppPreferences.load(
+        deviceLocales: const <Locale>[Locale('bn', 'BD')],
+      );
+      expect(app.isBangla, isTrue);
+      expect(app.locale.languageCode, 'bn');
+    });
+
+    test('an English phone opens in English, not the build default', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final app = await AppPreferences.load(
+        deviceLocales: const <Locale>[Locale('en', 'US')],
+      );
+      expect(app.isBangla, isFalse);
+      expect(app.locale.languageCode, 'en');
+    });
+
+    test('an unrelated locale resolves to English', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final app = await AppPreferences.load(
+        deviceLocales: const <Locale>[Locale('ar'), Locale('hi')],
+      );
+      expect(app.isBangla, isFalse);
+    });
+
+    test('a stored choice beats the device locale', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'app_is_bangla': true,
+      });
+      final app = await AppPreferences.load(
+        deviceLocales: const <Locale>[Locale('en', 'US')],
+      );
+      expect(app.isBangla, isTrue,
+          reason: 'the student picked Bangla and must keep it');
+    });
+
+    test('both shipped locales are declared', () {
+      expect(kTeacherLocales.map((Locale l) => l.languageCode).toList(),
+          <String>['bn', 'en']);
     });
   });
 }
