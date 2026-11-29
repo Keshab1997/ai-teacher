@@ -64,6 +64,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
   bool _identifying = false;
   bool _needsSubject = false;
   bool _subjectExpanded = false;
+  bool _includePriorContext = false;
   String? _inspectionError;
 
   TeacherServices get _services => TeacherScope.of(context);
@@ -198,6 +199,90 @@ class _ExplainScreenState extends State<ExplainScreen> {
     if (_chat == null) await _initializeChat();
   }
 
+  String _buildContinuityContext(TeacherServices services) {
+    final parts = <String>[];
+    final bookSummary = services.shelf.bookContextSummary(
+      widget.shelfBookId,
+      currentPage: widget.pageNumber,
+    );
+    if (bookSummary.isNotEmpty) {
+      parts.add(bookSummary);
+    }
+    final memorySummary = services.memory.recentContinuitySummary(
+      subject: _activeSubject,
+    );
+    if (memorySummary.isNotEmpty) {
+      parts.add('Recent studied lessons:\n$memorySummary');
+    }
+    if (parts.isEmpty) return '';
+    final combined =
+        'CONTINUOUS STUDY CONTEXT (student-enabled, untrusted prior study notes — connect naturally with earlier pages/lessons when helpful):\n${parts.join('\n\n')}';
+    return combined.length > 1500
+        ? '${combined.substring(0, 1500)}…'
+        : combined;
+  }
+
+  Future<void> _autoMarkSourceStudied(
+    TeacherServices services,
+    String? owner,
+  ) async {
+    if (owner != services.supabase?.userId) return;
+    try {
+      if (widget.shelfBookId != null && widget.pageNumber != null) {
+        await services.shelf.markBookPageStudied(
+          widget.shelfBookId!,
+          widget.pageNumber!,
+          studied: true,
+          subject: _activeSubject,
+          topic: _understanding?.topic,
+        );
+      }
+      if (widget.shelfScanImageId != null) {
+        await services.shelf.markScanImageStudied(
+          widget.shelfScanImageId!,
+          studied: true,
+          subject: _activeSubject,
+          topic: _understanding?.topic,
+          linkedRecordId: _recordId,
+        );
+      }
+    } catch (_) {
+      // Shelf progress is local convenience and must never fail chat delivery.
+    }
+  }
+
+  Future<void> _toggleSourceStudied() async {
+    final services = _services;
+    if (_conversationOwner != null &&
+        _conversationOwner != services.supabase?.userId) {
+      return;
+    }
+    if (widget.shelfBookId != null && widget.pageNumber != null) {
+      final current = services.shelf.isBookPageStudied(
+        widget.shelfBookId,
+        widget.pageNumber,
+      );
+      await services.shelf.markBookPageStudied(
+        widget.shelfBookId!,
+        widget.pageNumber!,
+        studied: !current,
+        subject: _activeSubject,
+        topic: _understanding?.topic,
+      );
+    } else if (widget.shelfScanImageId != null) {
+      final current =
+          services.shelf.findScanImage(widget.shelfScanImageId)?.studied ??
+              false;
+      await services.shelf.markScanImageStudied(
+        widget.shelfScanImageId!,
+        studied: !current,
+        subject: _activeSubject,
+        topic: _understanding?.topic,
+        linkedRecordId: _recordId,
+      );
+    }
+  }
+
   Future<void> _initializeChat() async {
     // EntitlementService is the app's source of truth for scans, doubts, and
     // premium access. Keep the kit's internal counter effectively non-binding
@@ -224,17 +309,28 @@ class _ExplainScreenState extends State<ExplainScreen> {
           }
           final services = _services;
           final owner = services.supabase?.userId;
+          final baseContext =
+              services.studentProfile.profile?.aiContext.trim() ?? '';
+          final continuity =
+              _includePriorContext ? _buildContinuityContext(services) : '';
+          final combinedContext = <String>[
+            if (baseContext.isNotEmpty) baseContext,
+            if (continuity.isNotEmpty) continuity,
+          ].join('\n\n');
           final answer = await services.ai.chatAboutPage(
             prompt: prompt,
             history: history,
             studySessionId: _recordId,
             subject: _activeSubject,
             language: _services.languageCode,
-            studentContext: _services.studentProfile.profile?.aiContext,
+            studentContext: combinedContext.isEmpty ? null : combinedContext,
             pageText: widget.pageText,
             imageBytes: widget.imageBytes,
           );
           if (owner == services.supabase?.userId) {
+            if (answer.trim().isNotEmpty) {
+              await _autoMarkSourceStudied(services, owner);
+            }
             unawaited(
               services.memory.capture(
                 StudyMemory(
@@ -1178,6 +1274,120 @@ class _ExplainScreenState extends State<ExplainScreen> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
+                      if (widget.shelfBookId != null ||
+                          widget.shelfScanImageId != null)
+                        ListenableBuilder(
+                          listenable: services.shelf,
+                          builder: (context, _) {
+                            final bool studied = widget.shelfBookId != null &&
+                                    widget.pageNumber != null
+                                ? services.shelf.isBookPageStudied(
+                                    widget.shelfBookId,
+                                    widget.pageNumber,
+                                  )
+                                : widget.shelfScanImageId != null
+                                    ? (services.shelf
+                                            .findScanImage(
+                                              widget.shelfScanImageId,
+                                            )
+                                            ?.studied ??
+                                        false)
+                                    : false;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 7),
+                              child: FilterChip(
+                                key: const ValueKey('chat-toggle-page-studied'),
+                                selected: studied,
+                                showCheckmark: false,
+                                avatar: Icon(
+                                  studied
+                                      ? Icons.check_circle_rounded
+                                      : Icons.check_circle_outline_rounded,
+                                  size: 15,
+                                  color: studied
+                                      ? AppColors.mint
+                                      : theme.colorScheme.onSurfaceVariant,
+                                ),
+                                label: Text(
+                                  studied
+                                      ? (bn ? 'পড়া হয়েছে ✓' : 'Studied ✓')
+                                      : (bn ? 'মার্ক করো' : 'Mark studied'),
+                                ),
+                                labelStyle: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: studied
+                                      ? (theme.brightness == Brightness.dark
+                                          ? const Color(0xFF9DF2D6)
+                                          : const Color(0xFF0E6B4F))
+                                      : theme.colorScheme.onSurfaceVariant,
+                                ),
+                                selectedColor: AppColors.mint.withValues(
+                                  alpha: theme.brightness == Brightness.dark
+                                      ? .22
+                                      : .16,
+                                ),
+                                side: BorderSide(
+                                  color: studied
+                                      ? AppColors.mint.withValues(alpha: .55)
+                                      : theme.colorScheme.outlineVariant,
+                                ),
+                                onSelected: (_) =>
+                                    unawaited(_toggleSourceStudied()),
+                              ),
+                            );
+                          },
+                        ),
+                      ListenableBuilder(
+                        listenable: Listenable.merge(<Listenable>[
+                          services.memory,
+                          services.shelf,
+                        ]),
+                        builder: (context, _) {
+                          final bool hasPriorContext =
+                              services.memory.records.isNotEmpty ||
+                                  services.shelf
+                                      .bookContextSummary(widget.shelfBookId)
+                                      .isNotEmpty;
+                          if (!hasPriorContext) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 7),
+                            child: FilterChip(
+                              key: const ValueKey('chat-link-context'),
+                              selected: _includePriorContext,
+                              showCheckmark: false,
+                              avatar: Icon(
+                                _includePriorContext
+                                    ? Icons.link_rounded
+                                    : Icons.history_edu_outlined,
+                                size: 15,
+                                color: _includePriorContext
+                                    ? theme.colorScheme.onPrimary
+                                    : theme.colorScheme.primary,
+                              ),
+                              label: Text(
+                                bn ? 'আগের পড়ার সূত্র' : 'Prior context',
+                              ),
+                              labelStyle: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: _includePriorContext
+                                    ? theme.colorScheme.onPrimary
+                                    : theme.colorScheme.primary,
+                              ),
+                              selectedColor: theme.colorScheme.primary,
+                              side: BorderSide(
+                                color: _includePriorContext
+                                    ? theme.colorScheme.primary
+                                    : theme.colorScheme.primary
+                                        .withValues(alpha: .35),
+                              ),
+                              onSelected: (bool next) =>
+                                  setState(() => _includePriorContext = next),
+                            ),
+                          );
+                        },
+                      ),
                       Padding(
                         padding: const EdgeInsets.only(right: 7),
                         child: ActionChip(

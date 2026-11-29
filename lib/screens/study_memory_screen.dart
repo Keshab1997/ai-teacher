@@ -7,6 +7,7 @@ import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 import '../models/study_memory.dart';
 import '../services/entitlement_service.dart';
 import '../services/teacher_services.dart';
+import '../theme/app_theme.dart';
 import '../widgets/clay_icon.dart';
 import '../widgets/lesson_rich_text.dart';
 import '../widgets/premium_gate.dart';
@@ -168,8 +169,9 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
       ),
       body: StudyPageBackground(
         child: ListenableBuilder(
-          listenable: s.memory,
+          listenable: Listenable.merge(<Listenable>[s.memory, s.shelf]),
           builder: (context, _) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
             final subjects = s.memory.records
                 .map((r) => r.subject)
                 .where((v) => v.isNotEmpty)
@@ -180,6 +182,21 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
                 .where((r) => _subject.isEmpty || r.subject == _subject)
                 .toList();
             final sameOwner = _answerOwner == s.supabase?.userId;
+            final studiedBookPages = s.shelf.books.fold<int>(
+              0,
+              (int sum, book) => sum + book.studiedPages.length,
+            );
+            final studiedPhotoCount =
+                s.shelf.scanImages.where((img) => img.studied).length;
+            final continuityLines = s.memory
+                .recentContinuitySummary(subject: _subject)
+                .split('\n')
+                .map((line) => line.replaceFirst(RegExp(r'^-\s*'), '').trim())
+                .where((line) => line.isNotEmpty)
+                .toList(growable: false);
+            final summaryAccent = _subject.isEmpty
+                ? colors.primary
+                : StudySubjectStyle.of(_subject, isDark: isDark).accent;
             return RefreshIndicator(
               onRefresh: s.memory.refresh,
               child: ListView(
@@ -366,6 +383,135 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
                             ),
                           ],
                         ),
+                      ),
+                    ),
+                  ],
+                  if (s.memory.records.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    StudySurfaceCard(
+                      key: const ValueKey('memory-context-summary'),
+                      accentColor: summaryAccent,
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              StudyIconBadge(
+                                icon: Icons.auto_stories_rounded,
+                                color: summaryAccent,
+                                size: 36,
+                                iconSize: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      bn
+                                          ? 'পড়ার কনটেক্সট সারাংশ'
+                                          : 'Stored Study Context',
+                                      style: const TextStyle(
+                                        fontSize: 15.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    Text(
+                                      _subject.isEmpty
+                                          ? (bn
+                                              ? 'সব বিষয়ের সাম্প্রতিক সূত্র'
+                                              : 'Recent continuity across subjects')
+                                          : _subject,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              StudyStatPill(
+                                label: bn
+                                    ? 'বইয়ের পড়া পাতা'
+                                    : 'Studied book pages',
+                                value: '$studiedBookPages',
+                                icon: Icons.menu_book_rounded,
+                                color: AppColors.mint,
+                              ),
+                              StudyStatPill(
+                                label: bn ? 'সংরক্ষিত সূত্র' : 'Context notes',
+                                value: '${visible.length}',
+                                icon: Icons.psychology_alt_rounded,
+                                color: AppColors.indigo,
+                              ),
+                              if (studiedPhotoCount > 0)
+                                StudyStatPill(
+                                  label: bn ? 'পড়া ছবি' : 'Studied photos',
+                                  value: '$studiedPhotoCount',
+                                  icon: Icons.photo_library_outlined,
+                                  color: AppColors.marigoldDeep,
+                                ),
+                            ],
+                          ),
+                          if (continuityLines.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            for (final line in continuityLines)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: summaryAccent,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        line,
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          height: 1.4,
+                                          color: colors.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                          const SizedBox(height: 4),
+                          Text(
+                            bn
+                                ? 'ক্লাসরুম chat-এ “আগের পড়ার সূত্র” চালু করলে এই সারাংশ দীপা ম্যাডামকে আগের পাঠের সাথে যুক্ত করতে সাহায্য করে।'
+                                : 'Toggle “Prior context” in classroom chat whenever you want Deepa Madam to connect earlier lessons.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              height: 1.45,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
