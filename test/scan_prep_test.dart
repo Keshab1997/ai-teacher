@@ -1,3 +1,4 @@
+import 'dart:io' show zlib;
 import 'dart:typed_data';
 
 import 'package:ai_teacher/screens/explain_screen.dart';
