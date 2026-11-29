@@ -12,6 +12,8 @@ import '../services/teacher_services.dart';
 import '../services/scan_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/premium_gate.dart';
+import '../widgets/lesson_message_bubble.dart';
+import 'lesson_reading_screen.dart';
 
 /// Chat about a scanned textbook page, with the original scan kept in context.
 class ExplainScreen extends StatefulWidget {
@@ -409,6 +411,27 @@ class _ExplainScreenState extends State<ExplainScreen> {
     }
   }
 
+  void _openReading() {
+    final chat = _chat;
+    if (chat == null || chat.isGenerating) return;
+    final messages = chat.messages
+        .where((m) =>
+            !m.isError &&
+            (m.role == AiMessageRole.user || m.role == AiMessageRole.assistant))
+        .map((m) => <String, String>{
+              'role': m.role == AiMessageRole.user ? 'user' : 'assistant',
+              'text': m.text
+            })
+        .toList(growable: false);
+    if (!messages.any((m) => m['role'] == 'assistant')) return;
+    Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => LessonReadingScreen(
+            messages: messages,
+            subject: _activeSubject,
+            topic: _understanding?.topic ?? '',
+            owner: _services.supabase?.userId)));
+  }
+
   AiChatStrings _chatStrings(bool isBangla) => isBangla
       ? const AiChatStrings.bn(
           inputHint: 'এখানে প্রশ্ন লিখুন...',
@@ -454,6 +477,20 @@ class _ExplainScreenState extends State<ExplainScreen> {
               ])),
         ]),
         actions: <Widget>[
+          ListenableBuilder(
+              listenable: chat ?? Listenable.merge(<Listenable>[]),
+              builder: (context, _) => IconButton(
+                    key: const ValueKey('chat-reading-preview'),
+                    tooltip:
+                        services.isBangla ? 'পড়ার প্রিভিউ' : 'Reading preview',
+                    onPressed: chat != null &&
+                            !chat.isGenerating &&
+                            chat.messages.any((m) =>
+                                m.role == AiMessageRole.assistant && !m.isError)
+                        ? _openReading
+                        : null,
+                    icon: const Icon(Icons.auto_stories_outlined),
+                  )),
           ListenableBuilder(
             listenable: chat ?? Listenable.merge(<Listenable>[]),
             builder: (BuildContext context, Widget? child) {
@@ -718,7 +755,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                     textTheme: theme.textTheme.copyWith(
                         bodyMedium: theme.textTheme.bodyMedium
                             ?.copyWith(fontSize: 15, height: 1.6))),
-                child: AiChatBubble(
+                child: LessonMessageBubble(
                     message: message,
                     strings: strings,
                     onSpeak: (text) => unawaited(services.voice.speak(text)),
@@ -746,6 +783,28 @@ class _ExplainScreenState extends State<ExplainScreen> {
             SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(children: [
+                  Padding(
+                      padding: const EdgeInsets.only(right: 7),
+                      child: ActionChip(
+                        key: const ValueKey('chat-preview-chip'),
+                        avatar: Icon(Icons.auto_stories_outlined,
+                            size: 15, color: theme.colorScheme.primary),
+                        label: Text(bn ? 'প্রিভিউ' : 'Preview'),
+                        labelStyle: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: theme.colorScheme.primary),
+                        backgroundColor:
+                            AppColors.marigold.withValues(alpha: .18),
+                        side: BorderSide(
+                            color: AppColors.marigold.withValues(alpha: .5)),
+                        onPressed: !chat.isGenerating &&
+                                chat.messages.any((m) =>
+                                    m.role == AiMessageRole.assistant &&
+                                    !m.isError)
+                            ? _openReading
+                            : null,
+                      )),
                   for (final suggestion in suggestions)
                     Padding(
                         padding: const EdgeInsets.only(right: 7),

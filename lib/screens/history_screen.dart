@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/scan_record.dart';
 import '../services/teacher_services.dart';
 import '../widgets/clay_icon.dart';
+import '../widgets/lesson_rich_text.dart';
 
 /// Only lessons explicitly saved from chat appear here.
 class HistoryScreen extends StatefulWidget {
@@ -276,7 +277,7 @@ class SavedLessonScreen extends StatelessWidget {
                                     child: SelectableText(record.extractedText))
                               ]),
                         if (record.messages.isEmpty)
-                          SelectableText(record.explanation,
+                          LessonRichText(record.explanation,
                               style: const TextStyle(height: 1.6))
                         else
                           ...record.messages.map((message) {
@@ -304,7 +305,7 @@ class SavedLessonScreen extends StatelessWidget {
                                               fontSize: 12,
                                               fontWeight: FontWeight.w800)),
                                       const SizedBox(height: 8),
-                                      SelectableText(message['text'] ?? '',
+                                      LessonRichText(message['text'] ?? '',
                                           style: TextStyle(
                                               height: 1.6,
                                               color: student
