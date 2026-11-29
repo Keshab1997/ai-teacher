@@ -107,11 +107,17 @@ void main() {
     final services = await studyServices(ai);
     await tester.pumpWidget(TeacherScope(
         services: services, child: const MaterialApp(home: PdfReaderScreen())));
-    await tester.tap(find.text(services.strings.pickPdf));
+    await tester.tap(find.byTooltip(services.strings.pickPdf));
     await tester.pumpAndSettle();
     final button = find.byKey(const ValueKey<String>('pdf-study-selected'));
     expect(tester.widget<FilledButton>(button).onPressed, isNull);
     expect(ai.inspections, 0);
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey<String>('pdf-page-2')), 150,
+        scrollable: find.byType(Scrollable).first);
+    await tester
+        .ensureVisible(find.byKey(const ValueKey<String>('pdf-page-2')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('pdf-page-2')));
     await tester.pumpAndSettle();
     expect(ai.inspections, 0);
@@ -123,6 +129,32 @@ void main() {
     expect(ai.texts, ['Second page: leaves make food.']);
     expect(ai.subjects, ['Science']);
     expect(services.scans.records, isEmpty);
+  });
+
+  testWidgets('book corner fits a narrow screen with larger text',
+      (tester) async {
+    tester.view.physicalSize = const Size(640, 1400);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final services = await studyServices(PageTeacher());
+    await tester.pumpWidget(TeacherScope(
+        services: services,
+        child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(1.3)),
+                child: child!),
+            home: const PdfReaderScreen())));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byTooltip(services.strings.pickPdf));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(services.strings.pickPdf));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey<String>('pdf-study-selected')),
+        findsOneWidget);
   });
 
   testWidgets(
