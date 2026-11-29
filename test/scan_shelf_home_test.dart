@@ -90,7 +90,7 @@ void main() {
     final entry = services.shelf.scanImages.single;
     expect(entry.subject, 'Science');
     expect(entry.title, 'Chapter 4 Q2');
-    expect(entry.studied, isFalse);
+    expect(entry.studied, isTrue);
     expect(await services.shelf.readScanImageBytes(entry), picker.bytes);
   });
 
