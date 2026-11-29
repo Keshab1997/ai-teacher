@@ -7,6 +7,7 @@ import 'package:smart_image_prep_kit/smart_image_prep_kit.dart';
 import 'package:smart_permission_kit/smart_permission_kit.dart';
 
 import '../services/entitlement_service.dart';
+import '../services/study_shelf_service.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import '../widgets/clay_icon.dart';
@@ -46,6 +47,7 @@ class _ScanScreenState extends State<ScanScreen> {
   bool _busy = false;
   bool _sending = false;
   String? _error;
+  String? _shelfImageId;
   late String _selectedSubject;
 
   @override
@@ -117,6 +119,7 @@ class _ScanScreenState extends State<ScanScreen> {
       setState(() {
         _bytes = bytes;
         _prepared = prepared;
+        _shelfImageId = null;
         _busy = false;
       });
     } on PlatformException catch (error) {
@@ -181,18 +184,191 @@ class _ScanScreenState extends State<ScanScreen> {
         return;
       }
       final customTitle = _noteController.text.trim();
+      // Persist the page photo on the local shelf so it can be revisited,
+      // marked Studied, and re-explained without re-shooting. Reuse the
+      // existing entry when the preview was loaded from the shelf.
+      String? shelfId = _shelfImageId;
+      if (shelfId == null || services.shelf.findScanImage(shelfId) == null) {
+        final savedImg = await services.shelf.saveScanImage(
+          outboundBytes,
+          subject: _selectedSubject,
+          title: customTitle,
+        );
+        if (!mounted) return;
+        shelfId = savedImg.id;
+        _shelfImageId = shelfId;
+      }
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (BuildContext _) => ExplainScreen(
             imageBytes: outboundBytes,
             subject: _selectedSubject,
             title: customTitle.isEmpty ? null : customTitle,
+            shelfScanImageId: shelfId,
           ),
         ),
       );
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  Future<void> _loadSavedScan(SavedScanImageEntry entry) async {
+    if (_busy || _sending) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final services = TeacherScope.of(context);
+      final loaded = await services.shelf.readScanImageBytes(entry);
+      if (!mounted) return;
+      if (loaded == null) {
+        setState(() {
+          _busy = false;
+          _error = services.isBangla
+              ? 'ছবি খোলা যায়নি। আবার চেষ্টা করো।'
+              : 'Could not open the image. Please try again.';
+        });
+        return;
+      }
+      final prepared = _prepare(loaded, _prepMode);
+      setState(() {
+        _bytes = loaded;
+        _prepared = prepared;
+        _shelfImageId = entry.id;
+        if (entry.subject.isNotEmpty) _selectedSubject = entry.subject;
+        _busy = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = TeacherScope.of(context).isBangla
+            ? 'ছবি খোলা যায়নি। আবার চেষ্টা করো।'
+            : 'Could not open the image. Please try again.';
+      });
+    }
+  }
+
+  Widget _savedPagesSection(TeacherServices services, bool bn) {
+    return ListenableBuilder(
+      listenable: services.shelf,
+      builder: (BuildContext context, Widget? _) {
+        final saved = services.shelf.scanImages;
+        if (saved.isEmpty) return const SizedBox.shrink();
+        return Column(
+          key: const ValueKey<String>('scan-saved-pages'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Text(
+                bn ? 'আগের তোলা বইের পাতা' : 'Saved textbook pages',
+                style:
+                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+              ),
+            ),
+            ...saved.map((SavedScanImageEntry entry) =>
+                _savedScanCard(services, entry, bn)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _savedScanCard(
+      TeacherServices services, SavedScanImageEntry entry, bool bn) {
+    final scheme = Theme.of(context).colorScheme;
+    final label = entry.title.isNotEmpty
+        ? entry.title
+        : (entry.subject.isNotEmpty ? entry.subject : (bn ? 'পাতা' : 'Page'));
+    final subtitle = <String>[
+      if (entry.subject.isNotEmpty && entry.subject != entry.title)
+        entry.subject,
+      if (entry.topic.isNotEmpty) entry.topic,
+      if (entry.studied) (bn ? 'পঢ়া \u2713' : 'Studied \u2713'),
+    ].join(' \u00b7 ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: StudySurfaceCard(
+        key: ValueKey<String>('saved-scan-${entry.id}'),
+        onTap: () => unawaited(_loadSavedScan(entry)),
+        padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+        child: Row(
+          children: <Widget>[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 56,
+                height: 56,
+                child: FutureBuilder<Uint8List?>(
+                  future: services.shelf.readScanImageBytes(entry),
+                  builder:
+                      (BuildContext context, AsyncSnapshot<Uint8List?> snap) {
+                    final data = snap.data;
+                    if (data != null) {
+                      return Image.memory(
+                        data,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) =>
+                            const Icon(Icons.broken_image_outlined),
+                      );
+                    }
+                    return const Icon(Icons.image_outlined);
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 13),
+                  ),
+                  if (subtitle.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 11, color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            IconButton(
+              key: ValueKey<String>('scan-mark-studied-${entry.id}'),
+              tooltip: bn ? 'পঢ়া' : 'Studied',
+              onPressed: () =>
+                  unawaited(services.shelf.toggleScanImageStudied(entry.id)),
+              icon: Icon(
+                entry.studied
+                    ? Icons.check_circle_rounded
+                    : Icons.circle_outlined,
+                color: entry.studied ? AppColors.mint : scheme.onSurfaceVariant,
+              ),
+            ),
+            IconButton(
+              key: ValueKey<String>('scan-remove-saved-${entry.id}'),
+              tooltip: bn ? 'মুেষেফেলো' : 'Remove',
+              onPressed: () =>
+                  unawaited(services.shelf.removeScanImage(entry.id)),
+              icon: Icon(Icons.delete_outline_rounded,
+                  color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   List<String> _subjectOptions() {
@@ -556,6 +732,7 @@ class _ScanScreenState extends State<ScanScreen> {
                         ],
                       ),
                     ),
+                    _savedPagesSection(services, bn),
                     const SizedBox(height: 14),
                     StudySurfaceCard(
                       accentColor: AppColors.marigoldDeep,

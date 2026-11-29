@@ -8,6 +8,7 @@ import 'package:smart_state_views_kit/smart_state_views_kit.dart';
 import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
 
 import '../models/scan_record.dart';
+import '../services/study_shelf_service.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import '../widgets/clay_icon.dart';
@@ -58,6 +59,7 @@ class HomeScreen extends StatelessWidget {
         services.scans,
         services.studentProfile,
         services.entitlement,
+        services.shelf,
         if (services.updaterController != null) services.updaterController!,
         if (services.streakController != null) services.streakController!,
       ]),
@@ -349,6 +351,13 @@ class HomeScreen extends StatelessWidget {
                       );
                     },
                   ),
+                  if (services.shelf.books.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 16),
+                    _BookshelfResumeCard(
+                      book: services.shelf.books.first,
+                      bn: bn,
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   if (records.isEmpty) ...<Widget>[
                     if (services.helpController != null) ...<Widget>[
@@ -927,6 +936,89 @@ class _ContinueLesson extends StatelessWidget {
               label: Text(bn ? 'আবার পড়ো' : 'Continue learning'),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Quick-resume card for the most recently updated book on the local shelf.
+class _BookshelfResumeCard extends StatelessWidget {
+  const _BookshelfResumeCard({required this.book, required this.bn});
+
+  final SavedBookEntry book;
+  final bool bn;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return StudySurfaceCard(
+      key: const ValueKey<String>('home-bookshelf-resume'),
+      accentColor: AppColors.marigoldDeep,
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      onTap: () {
+        unawaited(
+          Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => PdfReaderScreen(
+                subject: book.subject,
+                initialBookId: book.id,
+              ),
+            ),
+          ),
+        );
+      },
+      child: Row(
+        children: <Widget>[
+          const StudyIconBadge(
+            icon: Icons.library_books_rounded,
+            color: AppColors.marigoldDeep,
+            size: 42,
+            iconSize: 21,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  bn ? 'আমার বিই' : 'My Bookshelf',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  book.fileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style:
+                      TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: book.progressFraction,
+                    minHeight: 6,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  bn
+                      ? '${book.studiedPages.length}/${book.pageCount} পঢ়া \u2713'
+                      : '${book.studiedPages.length}/${book.pageCount} studied \u2713',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
         ],
       ),
     );
