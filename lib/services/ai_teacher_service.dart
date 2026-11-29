@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:flutter/foundation.dart';
+import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 import 'package:http/http.dart' as http;
 
 import '../app_config.dart';
@@ -297,6 +298,20 @@ class HubTeacherBackend extends TeacherBackend {
     return _answer(response, extractedText: text);
   }
 
+  Future<String> completeConversation({
+    required List<AiMessage> messages,
+    required String feature,
+  }) async {
+    final AiChatResponse response =
+        await _complete(messages: messages, feature: feature);
+    final String answer = response.text.trim();
+    if (answer.isEmpty) {
+      throw const AiTeacherException(
+          'The AI Key Hub returned an empty answer.');
+    }
+    return answer;
+  }
+
   Future<AiChatResponse> _complete({
     required List<AiMessage> messages,
     required String feature,
@@ -546,5 +561,79 @@ class AiTeacherService {
     _servedByHub = _hubServed();
     await _reportHubCall(mode == ExplainMode.doubt ? 'doubt' : 'scan');
     return answer;
+  }
+
+  /// Sends one chat turn directly to AI Key Hub, with the scanned page and the
+  /// full visible conversation as context. This path intentionally does not
+  /// use the legacy Edge fallback; the screen's EntitlementService owns the
+  /// student-facing scan/doubt limits.
+  Future<String> chatAboutPage({
+    required String prompt,
+    required List<AiChatMessage> history,
+    required String subject,
+    required String language,
+    String? pageText,
+    Uint8List? imageBytes,
+  }) async {
+    HubTeacherBackend? configuredHub;
+    if (backend is HubTeacherBackend) {
+      configuredHub = backend as HubTeacherBackend;
+    } else if (backend is ChainedTeacherBackend) {
+      for (final TeacherBackend candidate
+          in (backend as ChainedTeacherBackend).backends) {
+        if (candidate is HubTeacherBackend) {
+          configuredHub = candidate;
+          break;
+        }
+      }
+    }
+    final HubTeacherBackend hub = configuredHub ?? HubTeacherBackend();
+    if (!hub.isConfigured) {
+      throw const AiTeacherException(
+        'AI Key Hub is not configured. Add AI_HUB_TOKEN to the build.',
+        needsConfiguration: true,
+      );
+    }
+
+    final bool isBangla = language == 'bn';
+    final String subjectLabel = subject.trim().isEmpty
+        ? (isBangla ? 'সাধারণ' : 'general')
+        : subject.trim();
+    final String pageSystem = pageText == null || pageText.trim().isEmpty
+        ? ''
+        : '\n\n${isBangla ? 'স্ক্যান করা পাতার লেখা' : 'SCANNED PAGE TEXT'}:\n${pageText.trim()}';
+    final List<AiMessage> messages = <AiMessage>[
+      AiMessage.system(
+        '${TeacherPrompts.system(language)}\n'
+        '${isBangla ? 'বিষয়' : 'Subject'}: $subjectLabel$pageSystem',
+      ),
+      if (imageBytes != null)
+        AiMessage.userWithImage(
+          imageBytes: imageBytes,
+          prompt: isBangla
+              ? 'এই স্ক্যান করা পাতাটিকে কথোপকথনের প্রসঙ্গ হিসেবে ব্যবহার করো।'
+              : 'Use this scanned page as the context for our conversation.',
+        ),
+      for (final AiChatMessage message in history)
+        if (message.role == AiMessageRole.user)
+          AiMessage.user(message.text)
+        else if (message.role == AiMessageRole.assistant && !message.isError)
+          AiMessage.assistant(message.text),
+      AiMessage.user(prompt),
+    ];
+
+    try {
+      final String answer = await hub.completeConversation(
+        messages: messages,
+        feature: imageBytes != null ? 'ai_teacher_page' : 'ai_teacher_text',
+      );
+      _servedByHub = true;
+      await _reportHubCall(history.isEmpty ? 'scan' : 'doubt');
+      return answer;
+    } on AiTeacherException {
+      rethrow;
+    } catch (error) {
+      throw AiTeacherException('$error');
+    }
   }
 }

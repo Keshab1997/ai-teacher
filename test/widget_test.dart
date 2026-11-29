@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:ai_teacher/main.dart';
+import 'package:ai_teacher/screens/explain_screen.dart';
 import 'package:ai_teacher/screens/scan_screen.dart';
 import 'package:ai_teacher/services/admin_service.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
@@ -8,6 +11,7 @@ import 'package:ai_teacher/services/pdf_import_service.dart';
 import 'package:ai_teacher/services/scan_store.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
@@ -84,6 +88,35 @@ void main() {
 
     expect(find.byType(ScanScreen), findsOneWidget);
     expect(find.text('Scan a textbook page'), findsOneWidget);
+  });
+
+  testWidgets('scan explanation opens as a themed Hub chat',
+      (WidgetTester tester) async {
+    final TeacherServices services = await _buildServices();
+    await tester.pumpWidget(
+      TeacherApp(services: services, initialShowOnboarding: false),
+    );
+    await tester.pumpAndSettle();
+
+    final NavigatorState navigator =
+        tester.state<NavigatorState>(find.byType(Navigator).last);
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (BuildContext context) => const ExplainScreen(
+            subject: 'Science',
+            pageText: 'Plants use sunlight to make food.',
+            pageNumber: 4,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ask about this page...'), findsOneWidget);
+    expect(find.text('Explain this page.'), findsOneWidget);
+    expect(
+        find.textContaining('Plants use sunlight to make food.'), findsWidgets);
   });
 
   testWidgets('home switches to বাংলা copy', (WidgetTester tester) async {

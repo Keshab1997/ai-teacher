@@ -7,6 +7,7 @@ import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 
 http.Response hubSuccess({
   String text = 'ম্যাডামের উত্তর',
@@ -129,6 +130,53 @@ void main() {
         isTrue,
       )),
     );
+  });
+
+  test('chat turns send page context and the full conversation to the Hub',
+      () async {
+    http.Request? captured;
+    final HubTeacherBackend backend = HubTeacherBackend(
+      client: clientFor((http.Request request) async {
+        captured = request;
+        return hubSuccess(text: 'Here is the next step.');
+      }),
+    );
+    final AiTeacherService service = AiTeacherService(backend: backend);
+    final DateTime sentAt = DateTime(2026, 11, 29);
+    final List<AiChatMessage> history = <AiChatMessage>[
+      AiChatMessage(
+        id: 'student-1',
+        role: AiMessageRole.user,
+        text: 'What does the first paragraph mean?',
+        createdAt: sentAt,
+      ),
+      AiChatMessage(
+        id: 'teacher-1',
+        role: AiMessageRole.assistant,
+        text: 'It introduces the topic.',
+        createdAt: sentAt,
+      ),
+    ];
+
+    final String answer = await service.chatAboutPage(
+      prompt: 'Give me an example.',
+      history: history,
+      subject: 'Science',
+      language: 'en',
+      pageText: 'Plants use sunlight to make food.',
+    );
+
+    expect(answer, 'Here is the next step.');
+    final Map<String, dynamic> body =
+        jsonDecode(captured!.body) as Map<String, dynamic>;
+    expect(body['feature'], 'ai_teacher_text');
+    final List<dynamic> messages = body['messages'] as List<dynamic>;
+    expect(messages, hasLength(4));
+    expect(
+        messages[0]['content'], contains('Plants use sunlight to make food.'));
+    expect(messages[1]['content'], 'What does the first paragraph mean?');
+    expect(messages[2]['content'], 'It introduces the topic.');
+    expect(messages[3]['content'], 'Give me an example.');
   });
 
   test('without a build-time Hub token the backend is not selected', () {

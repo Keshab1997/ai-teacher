@@ -26,12 +26,12 @@ jobs:
       build-apk: ${{ inputs.format == 'apk' }}
       build-aab: ${{ inputs.format == 'aab' }}
       artifact-retention-days: 14
-      # Firebase client config — identifiers, not secrets: they ship inside the
-      # APK anyway, which is why they are dart-defines and not a baked file.
-      # They come from repository VARIABLES (`vars.*`), not secrets: the
-      # reusable workflow call's `with:` block does not allow the secrets
-      # context (GitHub rejects it with "Unrecognized named-value: 'secrets'").
-      # Blank values are skipped, so an unset variable just means "no Firebase".
+      # Client configuration and Firebase identifiers compile into the APK.
+      # AI_HUB_TOKEN is a revocable per-app client credential (not a provider
+      # key) and is likewise extractable from the artifact; use Hub quotas and
+      # rotate it if exposed. These values come from repository VARIABLES
+      # (`vars.*`), not secrets: this reusable workflow's `with:` block cannot
+      # reference the secrets context. Blank values are skipped.
       dart-defines: |
         FIREBASE_API_KEY=${{ vars.FIREBASE_API_KEY }}
         FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }}
@@ -41,6 +41,7 @@ jobs:
         SUPABASE_URL=${{ vars.SUPABASE_URL }}
         SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }}
         AI_EXPLAIN_ENDPOINT=${{ vars.AI_EXPLAIN_ENDPOINT }}
+        AI_HUB_TOKEN=${{ vars.AI_HUB_TOKEN }}
         WELCOME_VIDEO_URL=${{ vars.WELCOME_VIDEO_URL }}
     secrets:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

@@ -32,16 +32,30 @@ flutter run \
   --dart-define=SUPABASE_ANON_KEY='<public anon key>'
 ```
 
-Keep the token out of source control. Use a local ignored define file for
-personal builds. A production/manual-build workflow must explicitly forward the
-Hub token from an approved Actions secret before its APK/AAB can use the Hub;
-the workflow is intentionally not changed as part of this source-only migration.
+Never commit a real token. Use an ignored local define file for personal builds.
+For the manual Android build, configure the repository Actions variable described
+below; it is compiled into the APK/AAB and must be a fresh, revocable app token.
 
 When `AI_HUB_TOKEN` is absent, the Hub backend is skipped. `AI_BACKEND=auto`
 tries the Hub first and can fall back to the legacy `AI_EXPLAIN_ENDPOINT` when the
-Hub is unavailable; `AI_BACKEND=hub` makes the Hub the only backend; and
-`AI_BACKEND=server` uses only the legacy Edge Function. Hub quota exhaustion or
-an app kill switch is terminal and is not bypassed by the fallback.
+Hub is unavailable; `AI_BACKEND=hub` makes the standard explanation path Hub-only;
+and `AI_BACKEND=server` uses only the legacy Edge Function. Hub quota exhaustion
+or an app kill switch is terminal and is not bypassed by the fallback.
+
+The scan-to-answer conversation uses `smart_ai_chat_kit` for chat state and
+message bubbles, but sends every turn directly to AI Key Hub so the scanned
+image/page text and conversation history stay together. This chat path does not
+fall back to the legacy Edge Function, even when `AI_BACKEND=auto` or `server` is
+selected. Existing app-side scan/doubt entitlement checks remain in front of the
+chat; Hub app quotas and kill switches also apply.
+
+For **Manual Android Build**, add a fresh token as a repository Actions variable
+named `AI_HUB_TOKEN` (Settings → Secrets and variables → Actions → Variables →
+New repository variable). The reusable builder accepts compile-time defines
+through `with:` but cannot read the caller's `secrets` context there. The
+workflow passes this value as `--dart-define`, so it is extractable from the
+APK/AAB. Use only a revocable Hub app token—never a provider key—and rely on
+Hub quotas and revocation. Do not reuse a token that was shared in chat.
 
 ## 3. Where to manage keys
 
