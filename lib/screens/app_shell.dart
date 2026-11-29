@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/teacher_services.dart';
+import '../theme/app_theme.dart';
 import '../widgets/clay_icon.dart';
+import '../widgets/study_surfaces.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
 import 'settings_screen.dart';
@@ -97,51 +99,74 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return ListenableBuilder(
       listenable: services.preferences,
       builder: (context, _) => Scaffold(
-        body: IndexedStack(
-          key: ValueKey('account-tabs:${_user ?? 'signed_out'}'),
-          index: _index,
-          children: <Widget>[
-            HomeScreen(onOpenTab: _goToTab),
-            const HistoryScreen(),
-            const ProfileScreen(),
-            SettingsScreen(
-              pulseController: services.pulseController,
-              preferences: services.preferences,
-              reviewController: services.reviewController,
-              diagnosticsController: services.diagnosticsController,
-              onboardingController: services.onboardingController,
-              legalController: services.legalController,
-            ),
-          ],
+        body: StudyPageBackground(
+          child: IndexedStack(
+            key: ValueKey('account-tabs:${_user ?? 'signed_out'}'),
+            index: _index,
+            children: <Widget>[
+              HomeScreen(onOpenTab: _goToTab),
+              const HistoryScreen(),
+              const ProfileScreen(),
+              SettingsScreen(
+                pulseController: services.pulseController,
+                preferences: services.preferences,
+                reviewController: services.reviewController,
+                diagnosticsController: services.diagnosticsController,
+                onboardingController: services.onboardingController,
+                legalController: services.legalController,
+              ),
+            ],
+          ),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: _goToTab,
-          destinations: <NavigationDestination>[
-            NavigationDestination(
-              icon: const ClayIcon('home', size: 32),
-              selectedIcon: const ClayIcon('home', size: 36),
-              label: services.strings.navHome,
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurface : AppColors.paper,
+            border: Border(
+              top: BorderSide(
+                color: isDark ? AppColors.darkBorder : AppColors.borderWarm,
+                width: 1.15,
+              ),
             ),
-            NavigationDestination(
-              icon: const ClayIcon('books', size: 32),
-              selectedIcon: const ClayIcon('books', size: 36),
-              label: services.strings.navMyStudy,
-            ),
-            NavigationDestination(
-              icon: const ClayIcon('profile', size: 32),
-              selectedIcon: const ClayIcon('profile', size: 36),
-              label: services.isBangla ? 'প্রোফাইল' : 'Profile',
-            ),
-            NavigationDestination(
-              icon: const ClayIcon('settings', size: 32),
-              selectedIcon: const ClayIcon('settings', size: 36),
-              label: services.strings.navSettings,
-            ),
-          ],
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: isDark
+                    ? Colors.black.withValues(alpha: 0.3)
+                    : AppColors.ink.withValues(alpha: 0.05),
+                blurRadius: 16,
+                offset: const Offset(0, -4),
+              ),
+            ],
+          ),
+          child: NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: _goToTab,
+            destinations: <NavigationDestination>[
+              NavigationDestination(
+                icon: const ClayIcon('home', size: 30),
+                selectedIcon: const ClayIcon('home', size: 34),
+                label: services.strings.navHome,
+              ),
+              NavigationDestination(
+                icon: const ClayIcon('books', size: 30),
+                selectedIcon: const ClayIcon('books', size: 34),
+                label: services.strings.navMyStudy,
+              ),
+              NavigationDestination(
+                icon: const ClayIcon('profile', size: 30),
+                selectedIcon: const ClayIcon('profile', size: 34),
+                label: services.isBangla ? 'প্রোফাইল' : 'Profile',
+              ),
+              NavigationDestination(
+                icon: const ClayIcon('settings', size: 30),
+                selectedIcon: const ClayIcon('settings', size: 34),
+                label: services.strings.navSettings,
+              ),
+            ],
+          ),
         ),
       ),
     );
