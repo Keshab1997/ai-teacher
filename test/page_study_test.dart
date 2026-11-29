@@ -143,7 +143,7 @@ void main() {
         child: MaterialApp(
             builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(1.3)),
+                    .copyWith(textScaler: const TextScaler.linear(1.3)),
                 child: child!),
             home: const PdfReaderScreen())));
     await tester.pumpAndSettle();
