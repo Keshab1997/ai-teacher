@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:ai_teacher/screens/explain_screen.dart';
 import 'package:ai_teacher/screens/scan_screen.dart';
