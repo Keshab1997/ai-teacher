@@ -228,6 +228,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('chat suggestions fill input without sending or saving',
+      (tester) async {
+    final ai = PageTeacher();
+    final services = await studyServices(ai);
+    await tester.pumpWidget(TeacherScope(
+        services: services,
+        child: MaterialApp(
+            home: ExplainScreen(
+                subject: '', imageBytes: LocalImagePicker().bytes))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Give an example'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Give an example');
+    expect(ai.subjects.length, 1);
+    expect(services.scans.records, isEmpty);
+    expect(find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
+        findsNothing);
+  });
+
+  testWidgets('illustrated chat fits narrow Bangla dark mode with keyboard',
+      (tester) async {
+    tester.view.physicalSize = const Size(640, 1480);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    final services = await studyServices(PageTeacher());
+    await services.preferences.setBangla(true);
+    await tester.pumpWidget(TeacherScope(
+        services: services,
+        child: MaterialApp(
+            theme: ThemeData.dark(),
+            builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.2)),
+                child: child!),
+            home: const ExplainScreen(
+                subject: '', pageText: 'Plants make food.', pageNumber: 2))));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 480);
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'uncertain page waits for manual subject even with a supplied hint',
       (tester) async {

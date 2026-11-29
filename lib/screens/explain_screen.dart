@@ -428,7 +428,31 @@ class _ExplainScreenState extends State<ExplainScreen> {
     final AiChatStrings chatStrings = _chatStrings(services.isBangla);
     return Scaffold(
       appBar: AppBar(
-        title: Text(services.strings.explanation),
+        titleSpacing: 0,
+        title: Row(children: [
+          const _TeacherAvatar(size: 36),
+          const SizedBox(width: 9),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(services.isBangla ? 'দীপা ম্যাডাম' : 'Deepa Madam',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w800)),
+                Text(
+                    services.isBangla
+                        ? 'তোমার শেখার সঙ্গী'
+                        : 'Your study companion',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              ])),
+        ]),
         actions: <Widget>[
           ListenableBuilder(
             listenable: chat ?? Listenable.merge(<Listenable>[]),
@@ -464,41 +488,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
       body: SafeArea(
         child: Column(
           children: <Widget>[
-            Material(
-                color: Theme.of(context)
-                    .colorScheme
-                    .primaryContainer
-                    .withValues(alpha: 0.5),
-                child: ListTile(
-                  dense: true,
-                  leading: Icon(_needsSubject
-                      ? Icons.help_outline
-                      : Icons.auto_awesome_rounded),
-                  title: Text(
-                      _identifying
-                          ? (services.isBangla
-                              ? 'পাতা পড়ে বিষয় চিনছি…'
-                              : 'Reading the page to identify the subject…')
-                          : _needsSubject
-                              ? (services.isBangla
-                                  ? 'বিষয় নিশ্চিত করো'
-                                  : 'Please confirm the subject')
-                              : '${services.isBangla ? 'বিষয়' : 'Subject'}: $_activeSubject',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 12)),
-                  subtitle: _inspectionError != null
-                      ? Text(_inspectionError!,
-                          style: const TextStyle(fontSize: 11))
-                      : _understanding?.topic.isNotEmpty == true
-                          ? Text(_understanding!.topic,
-                              style: const TextStyle(fontSize: 11))
-                          : null,
-                  trailing: TextButton(
-                      onPressed: _identifying || (_chat?.isGenerating ?? false)
-                          ? null
-                          : () => unawaited(_chooseSubject()),
-                      child: Text(services.isBangla ? 'বদলাও' : 'Change')),
-                )),
+            _lessonHeader(services),
             if (widget.imageBytes == null && widget.pageText != null)
               _PageTextPreview(
                 text: widget.pageText!,
@@ -574,15 +564,10 @@ class _ExplainScreenState extends State<ExplainScreen> {
                                             ),
                                           );
                                         }
-                                        return AiChatBubble(
-                                          message: chatMessages[index],
-                                          strings: chatStrings,
-                                          onSpeak: (String text) => unawaited(
-                                              services.voice.speak(text)),
-                                          onRetry: chatMessages[index].isError
-                                              ? () => unawaited(_retry())
-                                              : null,
-                                        );
+                                        return _messageBubble(
+                                            chatMessages[index],
+                                            chatStrings,
+                                            services);
                                       },
                                     ),
                             ),
@@ -598,109 +583,298 @@ class _ExplainScreenState extends State<ExplainScreen> {
     );
   }
 
-  Widget _composer(
-    AiChatController chat,
-    AiChatStrings strings,
-    TeacherServices services,
-  ) {
+  Widget _lessonHeader(TeacherServices services) {
+    final bn = services.isBangla;
     return Container(
-      padding: EdgeInsets.fromLTRB(
-        12,
-        8,
-        12,
-        8 + MediaQuery.of(context).viewInsets.bottom,
-      ),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        border: Border(
-          top: BorderSide(color: Colors.black.withValues(alpha: 0.06)),
-        ),
-      ),
-      child: Row(
-        children: <Widget>[
-          IconButton(
-            tooltip: services.strings.askDoubt,
-            onPressed: chat.isGenerating ? null : () => unawaited(_listen()),
-            icon: const Icon(Icons.mic_rounded, color: AppColors.indigo),
-          ),
-          Expanded(
-            child: TextField(
-              controller: _inputController,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (String value) => unawaited(_sendFromInput(value)),
-              decoration: InputDecoration(
-                hintText: strings.inputHint,
-                filled: true,
-                fillColor: AppColors.cream,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(30),
-                  borderSide: BorderSide.none,
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton.filled(
-            tooltip: strings.sendTooltip,
-            onPressed:
-                chat.isGenerating ? null : () => unawaited(_sendFromInput()),
-            icon: const Icon(Icons.send_rounded),
-          ),
+        gradient: const LinearGradient(
+            colors: [AppColors.indigoDeep, AppColors.indigo],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+              color: AppColors.indigo.withValues(alpha: .12),
+              blurRadius: 18,
+              offset: const Offset(0, 6))
         ],
       ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(13)),
+            child: Icon(
+                _needsSubject
+                    ? Icons.help_outline_rounded
+                    : Icons.auto_stories_rounded,
+                color: AppColors.marigold,
+                size: 23)),
+        const SizedBox(width: 12),
+        Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(bn ? 'আজকের পাঠ' : 'TODAY’S LITTLE DISCOVERY',
+              style: const TextStyle(
+                  fontSize: 8,
+                  letterSpacing: 1,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.marigold)),
+          const SizedBox(height: 7),
+          Text(
+              _identifying
+                  ? (bn ? 'পাতা পড়ে বিষয় চিনছি…' : 'Identifying your page…')
+                  : _needsSubject
+                      ? (bn ? 'বিষয় নিশ্চিত করো' : 'Please confirm the subject')
+                      : '${bn ? 'বিষয়' : 'Subject'}: $_activeSubject',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                  color: Colors.white)),
+          if (_inspectionError != null ||
+              _understanding?.topic.isNotEmpty == true) ...[
+            const SizedBox(height: 5),
+            Text(_inspectionError ?? _understanding!.topic,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 11, height: 1.4, color: Color(0xFFDBDFFF))),
+          ],
+        ])),
+        const SizedBox(width: 4),
+        TextButton(
+            style: TextButton.styleFrom(
+                foregroundColor: Colors.white,
+                disabledForegroundColor: Colors.white54,
+                backgroundColor: Colors.white.withValues(alpha: .1),
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+                minimumSize: const Size(48, 36),
+                textStyle:
+                    const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+            onPressed: _identifying || (_chat?.isGenerating ?? false)
+                ? null
+                : () => unawaited(_chooseSubject()),
+            child: Text(bn ? 'বদলাও' : 'Change')),
+      ]),
+    );
+  }
+
+  Widget _messageBubble(
+      AiChatMessage message, AiChatStrings strings, TeacherServices services) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final user = message.role == AiMessageRole.user;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 6),
+      child: Column(
+          crossAxisAlignment:
+              user ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          children: [
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (!user) ...[
+                    const _TeacherAvatar(size: 22),
+                    const SizedBox(width: 7)
+                  ],
+                  Text(
+                      user
+                          ? (services.isBangla
+                              ? 'তোমার প্রশ্ন'
+                              : 'YOUR QUESTION')
+                          : (services.isBangla
+                              ? 'ম্যাডাম বোঝাচ্ছেন'
+                              : 'LET’S UNDERSTAND'),
+                      style: TextStyle(
+                          fontSize: 9,
+                          letterSpacing: .6,
+                          fontWeight: FontWeight.w800,
+                          color: theme.colorScheme.onSurfaceVariant)),
+                  if (user) ...[
+                    const SizedBox(width: 6),
+                    Icon(Icons.edit_note_rounded,
+                        size: 16, color: theme.colorScheme.primary)
+                  ],
+                ])),
+            Theme(
+                data: theme.copyWith(
+                    colorScheme: theme.colorScheme.copyWith(
+                      primaryContainer: dark
+                          ? theme.colorScheme.primaryContainer
+                          : AppColors.indigo,
+                      onPrimaryContainer: dark
+                          ? theme.colorScheme.onPrimaryContainer
+                          : Colors.white,
+                      surfaceContainerHigh: dark
+                          ? theme.colorScheme.surfaceContainerHigh
+                          : Colors.white,
+                    ),
+                    textTheme: theme.textTheme.copyWith(
+                        bodyMedium: theme.textTheme.bodyMedium
+                            ?.copyWith(fontSize: 15, height: 1.6))),
+                child: AiChatBubble(
+                    message: message,
+                    strings: strings,
+                    onSpeak: (text) => unawaited(services.voice.speak(text)),
+                    onRetry:
+                        message.isError ? () => unawaited(_retry()) : null)),
+          ]),
+    );
+  }
+
+  Widget _composer(
+      AiChatController chat, AiChatStrings strings, TeacherServices services) {
+    final theme = Theme.of(context);
+    final bn = services.isBangla;
+    final suggestions = bn
+        ? ['সহজ করে বোঝাও', 'একটা উদাহরণ দাও', 'আমাকে প্রশ্ন করো']
+        : ['Explain simply', 'Give an example', 'Quiz me'];
+    return Material(
+      color: theme.colorScheme.surface,
+      elevation: 12,
+      shadowColor: AppColors.indigo.withValues(alpha: .1),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  for (final suggestion in suggestions)
+                    Padding(
+                        padding: const EdgeInsets.only(right: 7),
+                        child: ActionChip(
+                          avatar: Icon(
+                              suggestion == suggestions.last
+                                  ? Icons.psychology_alt_outlined
+                                  : Icons.auto_awesome_rounded,
+                              size: 14,
+                              color: theme.colorScheme.primary),
+                          label: Text(suggestion),
+                          labelStyle: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurfaceVariant),
+                          backgroundColor:
+                              theme.colorScheme.primary.withValues(alpha: .05),
+                          side: BorderSide(
+                              color: theme.colorScheme.primary
+                                  .withValues(alpha: .12)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          onPressed: chat.isGenerating
+                              ? null
+                              : () {
+                                  _inputController.text = suggestion;
+                                  _inputController.selection =
+                                      TextSelection.collapsed(
+                                          offset: suggestion.length);
+                                },
+                        )),
+                ])),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+              decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                      color: theme.colorScheme.primary.withValues(alpha: .15))),
+              child: Row(children: [
+                IconButton(
+                    tooltip: services.strings.askDoubt,
+                    onPressed:
+                        chat.isGenerating ? null : () => unawaited(_listen()),
+                    icon: Icon(Icons.mic_none_rounded,
+                        color: theme.colorScheme.primary)),
+                Expanded(
+                    child: TextField(
+                        controller: _inputController,
+                        minLines: 1,
+                        maxLines: 4,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (value) =>
+                            unawaited(_sendFromInput(value)),
+                        decoration: InputDecoration(
+                            hintText: strings.inputHint,
+                            hintStyle: TextStyle(
+                                fontSize: 13,
+                                color: theme.colorScheme.onSurfaceVariant),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            filled: false,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 12)))),
+                const SizedBox(width: 4),
+                IconButton.filled(
+                    tooltip: strings.sendTooltip,
+                    onPressed: chat.isGenerating
+                        ? null
+                        : () => unawaited(_sendFromInput()),
+                    icon: const Icon(Icons.arrow_upward_rounded)),
+              ]),
+            ),
+          ])),
     );
   }
 }
 
+class _TeacherAvatar extends StatelessWidget {
+  const _TeacherAvatar({required this.size});
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+                color: AppColors.marigold.withValues(alpha: .6), width: 1.5)),
+        clipBehavior: Clip.antiAlias,
+        child: Image.asset('assets/madam/madam_chat_avatar.png',
+            fit: BoxFit.cover, excludeFromSemantics: true),
+      );
+}
+
 class _PageTextPreview extends StatelessWidget {
   const _PageTextPreview({required this.text, this.pageNumber});
-
   final String text;
   final int? pageNumber;
-
   @override
   Widget build(BuildContext context) {
-    final TeacherServices services = TeacherScope.of(context);
-    return Container(
-      constraints: const BoxConstraints(maxHeight: 160),
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            if (pageNumber != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  '${services.strings.pageOf} $pageNumber',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.indigo,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ),
-            Text(
-              text.trim().isEmpty ? services.strings.noTextOnPage : text.trim(),
-              style: TextStyle(
-                height: 1.45,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
+    final services = TeacherScope.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+            dense: true,
+            leading: Icon(Icons.article_outlined,
+                size: 18, color: Theme.of(context).colorScheme.primary),
+            title: Text(
+                '${services.isBangla ? 'পাতার লেখা' : 'Page text'}${pageNumber == null ? '' : ' · $pageNumber'}',
+                style:
+                    const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+            children: [
+              ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 120),
+                  child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                      child: Text(
+                          text.trim().isEmpty
+                              ? services.strings.noTextOnPage
+                              : text.trim(),
+                          style: const TextStyle(fontSize: 12, height: 1.5))))
+            ],
+          )),
     );
   }
 }
