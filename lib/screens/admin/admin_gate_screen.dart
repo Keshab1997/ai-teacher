@@ -254,8 +254,8 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
                 Expanded(
                   child: Text(
                     bn
-                        ? 'এই অংশ শুধু অ্যাডমিনের জন্য — API key pool, ফ্রি-টিয়ার সীমা, নোটিশ, প্রোমো কোড।'
-                        : 'Admins only — API key pool, free-tier meters, notices, promo codes.',
+                        ? 'এই অংশ শুধু অ্যাডমিনের জন্য — AI Key Hub, ফ্রি-টিয়ার সীমা, নোটিশ, প্রোমো কোড।'
+                        : 'Admins only — AI Key Hub, free-tier meters, notices, promo codes.',
                     style: const TextStyle(fontSize: 12.5, height: 1.45),
                   ),
                 ),

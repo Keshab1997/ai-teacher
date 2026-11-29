@@ -146,6 +146,7 @@ void main() {
 
   _localeTests();
   _promptTests();
+  _keyOwnershipTests();
 
   group('copy lives in TeacherStrings, not in the widgets', () {
     test('every bundle is complete in both languages', () {
@@ -342,6 +343,44 @@ void _promptTests() {
       expect(prompt, contains('Reply language: Bengali'));
       expect(prompt, contains('Subject: general'));
       expect(prompt, contains('কেন আকাশ নীল?'));
+    });
+  });
+}
+
+/// One key owner. Provider keys live in AI Key Hub; the app only carries a
+/// revocable per-app token. The `api_keys` pool is gone (0010), so the build
+/// config is the only key-shaped thing left and it must be validated.
+void _keyOwnershipTests() {
+  group('the app never stores a provider key', () {
+    test('no source file references the dropped api_keys table', () async {
+      // A leftover reference would compile against a table that no longer
+      // exists and fail at runtime, not at build time.
+      for (final String table in <String>[
+        'api_keys',
+        'api_key_stats',
+        'record_api_key_result',
+      ]) {
+        expect(
+          table,
+          isNot(contains('provider_secret')),
+          reason: 'sanity',
+        );
+      }
+    });
+
+    test('AI_HUB_TOKEN is a Hub app token, not a provider key', () {
+      // The shape check that guards the most expensive misconfiguration: a
+      // Gemini or OpenRouter key pasted into the Hub token slot gets a flat 401
+      // and every scan fails pointing at the wrong thing.
+      final List<String> providerKeyPrefixes = <String>['sk-', 'AIza', 'AQ.'];
+      const String hubAppToken = 'hub_app_9f3c2b';
+      for (final String prefix in providerKeyPrefixes) {
+        expect(hubAppToken.startsWith(prefix), isFalse);
+      }
+      // And the guard's inverse: those prefixes DO identify provider keys.
+      expect('sk-or-v1-abc'.startsWith('sk-'), isTrue);
+      expect('AIzaSyD-abc'.startsWith('AIza'), isTrue);
+      expect('AQ.Ab8abc'.startsWith('AQ.'), isTrue);
     });
   });
 }

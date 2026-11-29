@@ -321,8 +321,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: Text(strings.adminConsole),
                   subtitle: Text(
                     bn
-                        ? 'API key pool, ফ্রি-টিয়ার সীমা, নোটিশ, প্রোমো কোড'
-                        : 'API key pool, free-tier meters, notices, promo codes',
+                        ? 'AI Key Hub, ফ্রি-টিয়ার সীমা, নোটিশ, প্রোমো কোড'
+                        : 'AI Key Hub, free-tier meters, notices, promo codes',
                     style: const TextStyle(fontSize: 12),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),

@@ -230,6 +230,22 @@ class HubTeacherBackend extends TeacherBackend {
 
   static AiHubClient? _configuredClient() {
     if (!AppConfig.aiHubConfigured) return null;
+    // Guard the mistake that costs an afternoon: AI_HUB_TOKEN is the Hub's
+    // revocable per-app token, NOT a provider key. A Gemini/OpenRouter key in
+    // this slot gets a flat 401 from the Hub and every scan fails with a
+    // "not configured"-shaped error that points at the wrong thing.
+    final String token = AppConfig.aiHubToken.trim();
+    final bool looksLikeProviderKey = token.startsWith('sk-') ||
+        token.startsWith('AIza') ||
+        token.startsWith('AQ.');
+    if (looksLikeProviderKey) {
+      debugPrint(
+        'HubTeacherBackend: AI_HUB_TOKEN looks like a provider API key '
+        '(sk-…/AIza…/AQ.…). Use the Hub app token from Connected Apps instead. '
+        'Provider keys belong in the Hub dashboard, not in the build.',
+      );
+      return null;
+    }
     return AiHubClient(
       supabaseUrl: AppConfig.aiHubUrl,
       appId: AppConfig.aiHubAppId,

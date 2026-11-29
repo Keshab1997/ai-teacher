@@ -52,7 +52,7 @@ The old `https://esm.sh/...` and `https://deno.land/x/...` imports boot-fail
 |---|---|
 | `PLAY_PACKAGE_NAME` | `com.keshabstudios.aiteacher` |
 | `GEMINI_MODEL` | `gemini-2.5-flash` |
-| `GEMINI_API_KEY` | **todo** — add in Dashboard → Project Settings → Edge Functions → Secrets |
+| `GEMINI_API_KEY` | **not set, and not needed** — the app answers through AI Key Hub, which owns the provider keys. Only set this if you deliberately want the legacy `explain` function to work as a fallback (it returns `server_not_configured` without it) |
 | `PLAY_SERVICE_ACCOUNT_JSON` | **todo** — service account with Play Console access |
 
 ## Repository variables (GitHub → Settings → Secrets and variables → Actions)

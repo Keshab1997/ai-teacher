@@ -40,7 +40,8 @@ flutter run \
   --dart-define=SUPABASE_ANON_KEY=<anon key>
 ```
 
-AI Key Hub is the primary provider gateway. Provider API keys stay in the Hub;
+AI Key Hub is the **only** provider gateway. Provider API keys stay in the Hub — there
+is no key pool in the Supabase project (see `supabase/migrations/0010`);
 the app uses a revocable per-app token, which is still extractable from a client
 build. Set Hub quotas and allowed providers. See
 [`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md).
@@ -175,7 +176,7 @@ python3 tool/local_screenshots.py --shot home  # offline UI screenshots
 | --- | --- |
 | Students | **Google login** (Supabase OAuth + PKCE, deep link back into the app), email + password, password reset, or "continue as a guest" |
 | Admin | Sign in once — the console re-opens straight away and re-checks `is_admin()` server-side on every request |
-| API keys | Admin → **API key pool** writes `public.api_keys` (Supabase). Add a Gemini key and the next scan uses it; no rebuild, no server secret |
+| API keys | **AI Key Hub only.** Provider keys are never stored in this project — Admin → **API keys** opens the Hub dashboard. There is no in-app key editor, no `api_keys` table (dropped in `0010`), and no second place to paste a secret |
 
 Guides: [`docs/GOOGLE_LOGIN_SETUP.md`](docs/GOOGLE_LOGIN_SETUP.md),
 [`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md).
