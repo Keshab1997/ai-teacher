@@ -145687,7 +145687,7 @@ o=a.d
 o=o!=null&&B.c.Z(o).length!==0?m+"\n"+("Contact: "+B.c.Z(o)+"\n"):m
 p=B.c.Z(o.charCodeAt(0)==0?o:o)
 s=2
-return A.k(A.Jr(A.BS(null,B.c.Z("support@example.com"),A.bMm(A.Y(["subject","App Feedback \u2014 "+n+" ("+l+"/5)","body",p],k,k)),null,"mailto"),B.aMk),$async$eg)
+return A.k(A.Jr(A.BS(null,B.c.Z("keshabsarkar2018@gmail.com"),A.bMm(A.Y(["subject","App Feedback \u2014 "+n+" ("+l+"/5)","body",p],k,k)),null,"mailto"),B.aMk),$async$eg)
 case 2:if(!c)throw A.e(B.aiL)
 return A.n(null,r)}})
 return A.o($async$eg,r)}}
