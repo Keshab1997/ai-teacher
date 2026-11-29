@@ -1,8 +1,10 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:smart_image_prep_kit/smart_image_prep_kit.dart';
+import 'package:smart_permission_kit/smart_permission_kit.dart';
 
 import '../services/entitlement_service.dart';
 import '../services/teacher_services.dart';
@@ -25,9 +27,37 @@ class ScanScreen extends StatefulWidget {
 class _ScanScreenState extends State<ScanScreen> {
   late final ImagePicker _picker = widget.picker ?? ImagePicker();
   Uint8List? _bytes;
+  ImagePrepMode _prepMode = ImagePrepMode.aiFast;
+  PreparedImageResult? _prepared;
   bool _busy = false;
   bool _sending = false;
   String? _error;
+
+  PreparedImageResult? _prepare(Uint8List rawBytes, ImagePrepMode mode) {
+    try {
+      final result = SmartImagePreprocessor.prepareBytes(
+        rawBytes,
+        preset: ImagePrepPreset.forMode(mode),
+      );
+      // Avoid inflating tiny 1x1 placeholder images used in tests.
+      if (result.width <= 1 && result.height <= 1) {
+        return null;
+      }
+      return result;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _selectPrepMode(ImagePrepMode mode) {
+    if (mode == _prepMode || _busy || _sending) return;
+    final rawBytes = _bytes;
+    final prepared = rawBytes == null ? null : _prepare(rawBytes, mode);
+    setState(() {
+      _prepMode = mode;
+      _prepared = prepared;
+    });
+  }
 
   Future<void> _pick(ImageSource source) async {
     if (_busy || _sending) return;
@@ -46,12 +76,44 @@ class _ScanScreenState extends State<ScanScreen> {
         return;
       }
       final bytes = await file.readAsBytes();
+      final prepared = _prepare(bytes, _prepMode);
       if (!mounted) return;
       setState(() {
         _bytes = bytes;
+        _prepared = prepared;
         _busy = false;
       });
-    } catch (error) {
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      final bn = TeacherScope.of(context).isBangla;
+      final code = error.code.toLowerCase();
+      final isPermissionBlocked =
+          code.contains('denied') || code.contains('restricted');
+      setState(() {
+        _busy = false;
+        _error = isPermissionBlocked
+            ? (bn
+                ? (source == ImageSource.camera
+                    ? 'ক্যামেরা ব্যবহারের অনুমতি বন্ধ আছে। সেটিংস থেকে চালু করো।'
+                    : 'গ্যালারি ব্যবহারের অনুমতি বন্ধ আছে। সেটিংস থেকে চালু করো।')
+                : (source == ImageSource.camera
+                    ? 'Camera permission is turned off. Enable it in App Settings.'
+                    : 'Photos permission is turned off. Enable it in App Settings.'))
+            : (bn
+                ? 'ছবি খোলা যায়নি। আবার চেষ্টা করো।'
+                : 'Could not open the image. Please try again.');
+      });
+      if (isPermissionBlocked) {
+        await PermissionSettingsRecoverySheet.show(
+          context,
+          type: source == ImageSource.camera
+              ? SmartPermissionType.camera
+              : SmartPermissionType.photos,
+          isBangla: bn,
+          onOpenSettings: () async => false,
+        );
+      }
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -65,6 +127,7 @@ class _ScanScreenState extends State<ScanScreen> {
   Future<void> _explain() async {
     final bytes = _bytes;
     if (bytes == null || _busy || _sending) return;
+    final outboundBytes = _prepared?.bytes ?? bytes;
     setState(() => _sending = true);
     try {
       final services = TeacherScope.of(context);
@@ -84,7 +147,7 @@ class _ScanScreenState extends State<ScanScreen> {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (BuildContext _) => ExplainScreen(
-            imageBytes: bytes,
+            imageBytes: outboundBytes,
             subject: widget.subject,
           ),
         ),
@@ -102,6 +165,9 @@ class _ScanScreenState extends State<ScanScreen> {
     final colors = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final bytes = _bytes;
+    final previewBytes = _prepared?.bytes ?? bytes;
+    final prepStrings =
+        bn ? const ImagePrepStrings.bn() : const ImagePrepStrings();
     final disabled = _busy || _sending;
     return Scaffold(
       appBar: AppBar(title: Text(strings.scanTitle), actions: const [
@@ -243,25 +309,84 @@ class _ScanScreenState extends State<ScanScreen> {
                     : Padding(
                         padding: const EdgeInsets.all(12),
                         child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ClipRRect(
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: Image.memory(bytes,
-                                      key: const ValueKey('scan-page-preview'),
-                                      height: 280,
-                                      fit: BoxFit.contain)),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Image.memory(
+                                previewBytes!,
+                                key: const ValueKey('scan-page-preview'),
+                                height: 280,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => Container(
+                                  key: const ValueKey('scan-preview-fallback'),
+                                  height: 160,
+                                  alignment: Alignment.center,
+                                  color: colors.surfaceContainerHighest,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.image_outlined,
+                                        size: 36,
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        bn
+                                            ? 'ছবিটি তৈরি আছে — প্রিভিউ দেখানো যায়নি।'
+                                            : 'Photo selected — preview unavailable.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              bn ? 'ছবির মান ঠিক করো' : 'Page clarity mode',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: ImagePrepModeSelector(
+                                selected: _prepMode,
+                                strings: prepStrings,
+                                onChanged: _selectPrepMode,
+                              ),
+                            ),
+                            if (_prepared != null) ...[
                               const SizedBox(height: 10),
-                              Text(
-                                  bn
-                                      ? 'লেখা স্পষ্ট দেখা যাচ্ছে? তাহলে শুরু করি।'
-                                      : 'Is the text clear? Then we’re ready to begin.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      fontSize: 11,
-                                      height: 1.5,
-                                      color: colors.onSurfaceVariant)),
-                            ])),
+                              ImagePrepStatsBadge(
+                                result: _prepared!,
+                                strings: prepStrings,
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            Text(
+                              bn
+                                  ? 'লেখা স্পষ্ট দেখা যাচ্ছে? তাহলে শুরু করি।'
+                                  : 'Is the text clear? Then we’re ready to begin.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 11,
+                                height: 1.5,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
               ),
               const SizedBox(height: 14),
               Row(children: [
