@@ -238,6 +238,8 @@ void main() {
             home: ExplainScreen(
                 subject: '', imageBytes: LocalImagePicker().bytes))));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Give an example'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Give an example'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,

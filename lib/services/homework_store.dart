@@ -35,6 +35,7 @@ class HomeworkStore extends ChangeNotifier {
   }
 
   String? error;
+  Future<void> Function(HomeworkTask)? onRecorded;
   bool get isCloud => _session?.isConfigured ?? false;
   List<HomeworkTask> get records => List<HomeworkTask>.unmodifiable(_records);
 
@@ -155,8 +156,13 @@ class HomeworkStore extends ChangeNotifier {
       }
       _records.removeWhere((r) => r.id == record.id);
       _records.insert(0, record);
+      final recordedGeneration = _generation;
       _notify();
       await _persistLocal();
+      final observer = onRecorded;
+      if (observer != null && recordedGeneration == _generation) {
+        unawaited(observer(record));
+      }
     } finally {
       busy = false;
       _notify();

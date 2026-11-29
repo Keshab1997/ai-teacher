@@ -72,6 +72,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     unawaited(_profile?.refresh());
     unawaited(TeacherScope.of(context).scans.refresh());
     unawaited(TeacherScope.of(context).homework.refresh());
+    unawaited(TeacherScope.of(context).memory.refresh());
   }
 
   @override

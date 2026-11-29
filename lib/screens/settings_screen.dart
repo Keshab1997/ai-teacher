@@ -515,8 +515,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   controller: widget.legalController!,
                   strings: bn ? const LegalStrings.bn() : const LegalStrings(),
                   privacyPolicySummary: bn
-                      ? '${AppConfig.appName} অফলাইন-ফার্স্ট হিসেবে কাজ করে। আপনার সেটিংস ও ব্যাকআপ আপনার ফোনেই সুরক্ষিত থাকে।'
-                      : '${AppConfig.appName} operates offline-first. Your preferences and local backups remain stored on this device.',
+                      ? '${AppConfig.appName}-এ পড়ার ব্যাখ্যা, প্রশ্নোত্তর ও Homework activity স্বয়ংক্রিয়ভাবে Deepa Memory-তে জমে। Cloud থাকলে নিজের account-এ sync হয়; না থাকলে এই device-এ থাকে। Profile → Deepa Memory থেকে দেখুন বা মুছুন। মূল photo/PDF ফাইল memory-তে রাখা হয় না।'
+                      : '${AppConfig.appName} automatically records lesson explanations, questions, answers and homework activity in Deepa Memory. Records sync privately to your account when cloud is configured, otherwise they stay on this device. Review or delete them under Profile → Deepa Memory. Original photo/PDF files are not stored in memory.',
                   onOpenExternalPrivacyUrl: () {
                     unawaited(launchPulseUrl(AppConfig.privacyPolicyUrl));
                   },

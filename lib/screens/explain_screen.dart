@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 
 import '../models/scan_record.dart';
+import '../models/study_memory.dart';
+import 'study_memory_screen.dart';
 import '../models/page_understanding.dart';
 import '../models/teacher_answer.dart';
 import '../services/entitlement_service.dart';
@@ -197,7 +199,9 @@ class _ExplainScreenState extends State<ExplainScreen> {
               _conversationOwner != _services.supabase?.userId) {
             throw StateError('Account changed. Please open a new lesson.');
           }
-          return await _services.ai.chatAboutPage(
+          final services = _services;
+          final owner = services.supabase?.userId;
+          final answer = await services.ai.chatAboutPage(
             prompt: prompt,
             history: history,
             subject: _activeSubject,
@@ -206,6 +210,18 @@ class _ExplainScreenState extends State<ExplainScreen> {
             pageText: widget.pageText,
             imageBytes: widget.imageBytes,
           );
+          if (owner == services.supabase?.userId) {
+            unawaited(services.memory.capture(StudyMemory(
+              id: ScanStore.newId(),
+              subject: _activeSubject,
+              title: widget.title ?? _understanding?.topic ?? _activeSubject,
+              kind: 'lesson_chat',
+              createdAtIso: DateTime.now().toUtc().toIso8601String(),
+              content:
+                  'Topic: ${_understanding?.topic ?? _activeSubject}\n${widget.pageText == null || history.isNotEmpty ? '' : 'Source lesson: ${widget.pageText}\n'}Student: $prompt\nDeepa (AI answer): $answer',
+            )));
+          }
+          return answer;
         } on AiTeacherException catch (error) {
           final strings = _services.strings;
           throw StateError(error.message == 'premium_required'
@@ -415,7 +431,10 @@ class _ExplainScreenState extends State<ExplainScreen> {
 
   void _openHomework() {
     if (_conversationOwner != _services.supabase?.userId) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_services.isBangla ? 'অ্যাকাউন্ট বদলেছে। নতুন পাঠ খোলো।' : 'Account changed. Please open a new lesson.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(_services.isBangla
+              ? 'অ্যাকাউন্ট বদলেছে। নতুন পাঠ খোলো।'
+              : 'Account changed. Please open a new lesson.')));
       return;
     }
     final chat = _chat;
@@ -853,6 +872,35 @@ class _ExplainScreenState extends State<ExplainScreen> {
                             ? _openHomework
                             : null,
                       )),
+                  Padding(
+                      padding: const EdgeInsets.only(right: 7),
+                      child: ActionChip(
+                        key: const ValueKey('chat-memory'),
+                        avatar: Icon(Icons.psychology_alt_outlined,
+                            size: 16, color: theme.colorScheme.primary),
+                        label: Text(
+                            bn ? 'Memory থেকে জিজ্ঞেস করো' : 'Ask from memory'),
+                        labelStyle: TextStyle(
+                            fontSize: 11, color: theme.colorScheme.primary),
+                        onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                                builder: (_) => const StudyMemoryScreen())),
+                      )),
+                  ListenableBuilder(
+                      listenable: services.memory,
+                      builder: (context, _) => services.memory.error == null &&
+                              !services.memory.hasPending
+                          ? const SizedBox.shrink()
+                          : TextButton.icon(
+                              onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const StudyMemoryScreen())),
+                              icon: const Icon(Icons.cloud_off_outlined,
+                                  size: 14),
+                              label: Text(bn
+                                  ? 'Memory sync বাকি'
+                                  : 'Memory sync pending'))),
                   for (final suggestion in suggestions)
                     Padding(
                         padding: const EdgeInsets.only(right: 7),

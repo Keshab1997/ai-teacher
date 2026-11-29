@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import 'auth_screen.dart';
 import 'history_screen.dart';
 import 'homework_screen.dart';
+import 'study_memory_screen.dart';
 import '../widgets/clay_icon.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -285,6 +286,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       const LinearProgressIndicator()
                     ],
                     const SizedBox(height: 24),
+                    Card(
+                        child: ListTile(
+                      key: const ValueKey('profile-memory'),
+                      contentPadding: const EdgeInsets.all(18),
+                      leading: const ClayIcon('books', size: 46),
+                      title: Text(bn ? 'Deepa-র Memory' : 'Deepa’s memory',
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text(bn
+                          ? 'আগের পড়া নিয়ে জিজ্ঞেস করো। কী জমেছে দেখো বা মুছো।'
+                          : 'Ask about earlier learning. Review or delete automatic study records.'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                              builder: (_) => const StudyMemoryScreen())),
+                    )),
+                    const SizedBox(height: 20),
                     _heading(
                         context,
                         bn ? 'আমার Homework খাতা' : 'My homework notebook',

@@ -23,6 +23,7 @@ import 'services/pdf_import_service.dart';
 import 'services/remote_config_service.dart';
 import 'services/scan_store.dart';
 import 'services/homework_store.dart';
+import 'services/study_memory_store.dart';
 import 'services/supabase_session.dart';
 import 'services/teacher_services.dart';
 import 'services/voice_service.dart';
@@ -121,6 +122,7 @@ Future<void> main() async {
     ai: AiTeacherService(session: supabaseSession),
     scans: ScanStore(prefs: sharedPrefs),
     homework: HomeworkStore(prefs: sharedPrefs),
+    memory: StudyMemoryStore(prefs: sharedPrefs),
     pdf: PdfImportService(),
   );
 

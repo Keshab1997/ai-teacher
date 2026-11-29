@@ -16,6 +16,8 @@ import 'pdf_import_service.dart';
 import 'remote_config_service.dart';
 import 'scan_store.dart';
 import 'homework_store.dart';
+import 'study_memory_store.dart';
+import '../models/study_memory.dart';
 import 'supabase_session.dart';
 import 'teacher_strings.dart';
 import 'student_profile_service.dart';
@@ -29,6 +31,7 @@ class TeacherServices {
     required this.ai,
     required this.scans,
     HomeworkStore? homework,
+    StudyMemoryStore? memory,
     required this.pdf,
     required this.voice,
     required this.admin,
@@ -39,9 +42,24 @@ class TeacherServices {
     this.diagnosticsController,
     this.onboardingController,
     this.legalController,
-  }) : homework = homework ?? HomeworkStore() {
+  })  : homework = homework ?? HomeworkStore(),
+        memory = memory ?? StudyMemoryStore() {
     scans.bindSession(supabase);
     this.homework.bindSession(supabase);
+    this.memory.bindSession(supabase);
+    this.homework.onRecorded = (task) => this.memory.capture(StudyMemory(
+          id: ScanStore.newId(),
+          subject: task.subject,
+          title: task.title,
+          kind: 'homework',
+          createdAtIso: DateTime.now().toUtc().toIso8601String(),
+          content:
+              'Profile at activity: ${task.studentContext}\nLesson: ${task.lessonContext}\nStatus: ${task.status}\n'
+              '${task.questions.map((q) => '${q.id}. ${q.prompt} ${q.options.isEmpty ? '' : q.options.asMap()}').join('\n')}\n'
+              '${task.isMcq && task.status == 'reviewed' ? 'Practice score: ${task.score}/5. Selected answers (zero-based): ${task.answers}. AI-generated practice key; not a school grade.\n${task.questions.map((q) => '${q.id}: correct index ${q.correctIndex}; ${q.explanation}').join('\n')}' : ''}'
+              '${task.review?.toJson() ?? ''}\n${task.submission}\n'
+              '${task.suggestions.map((s) => '${s.question}: ${s.keyPoints.join('; ')}; ${s.revise}').join('\n')}',
+        ));
   }
 
   late final StudentProfileService studentProfile =
@@ -52,6 +70,7 @@ class TeacherServices {
   final AiTeacherService ai;
   final ScanStore scans;
   final HomeworkStore homework;
+  final StudyMemoryStore memory;
   final PdfImportService pdf;
   final SmartVoiceController voice;
   final AdminService admin;
@@ -92,6 +111,7 @@ class TeacherServices {
       ai: ai ?? AiTeacherService(),
       scans: scans ?? ScanStore(prefs: prefs),
       homework: HomeworkStore(prefs: prefs),
+      memory: StudyMemoryStore(prefs: prefs),
       pdf: pdf ?? PdfImportService(),
       voice: await SmartVoiceController.init(prefs: prefs),
       admin: await AdminService.init(prefs: prefs),
