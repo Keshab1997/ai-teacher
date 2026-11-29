@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/teacher_services.dart';
@@ -5,6 +7,9 @@ import '../widgets/clay_icon.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
 import 'settings_screen.dart';
+import 'profile_screen.dart';
+import '../services/student_profile_service.dart';
+import '../services/supabase_session.dart';
 
 /// Only study destinations belong in the primary navigation.
 class AppShell extends StatefulWidget {
@@ -15,8 +20,70 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
-  late int _index = widget.initialIndex.clamp(0, 2);
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+  late int _index = widget.initialIndex.clamp(0, 3);
+
+  StudentProfileService? _profile;
+  SupabaseSessionService? _session;
+  String? _user;
+  Timer? _timer;
+  String _day = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final services = TeacherScope.of(context);
+    if (_profile == services.studentProfile) return;
+    _session?.removeListener(_accountChanged);
+    _profile = services.studentProfile;
+    _session = services.supabase;
+    _user = _session?.userId;
+    _session?.addListener(_accountChanged);
+    // Avoid notifying inherited widgets in the middle of their build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _sync();
+    });
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          _day !=
+              StudentProfileService.dayKey(StudentProfileService.indiaNow())) {
+        _sync();
+      }
+    });
+  }
+
+  void _accountChanged() {
+    if (_user == _session?.userId) return;
+    _user = _session?.userId;
+    scheduleMicrotask(() {
+      if (mounted) _sync();
+    });
+  }
+
+  void _sync() {
+    _day = StudentProfileService.dayKey(StudentProfileService.indiaNow());
+    unawaited(_profile?.refresh());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _sync();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _session?.removeListener(_accountChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   void _goToTab(int index) => setState(() => _index = index);
 
@@ -31,6 +98,7 @@ class _AppShellState extends State<AppShell> {
           children: <Widget>[
             HomeScreen(onOpenTab: _goToTab),
             const HistoryScreen(),
+            const ProfileScreen(),
             SettingsScreen(
               pulseController: services.pulseController,
               preferences: services.preferences,
@@ -54,6 +122,11 @@ class _AppShellState extends State<AppShell> {
               icon: const ClayIcon('books', size: 32),
               selectedIcon: const ClayIcon('books', size: 36),
               label: services.strings.navMyStudy,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.person_outline_rounded),
+              selectedIcon: const Icon(Icons.person_rounded),
+              label: services.isBangla ? 'প্রোফাইল' : 'Profile',
             ),
             NavigationDestination(
               icon: const ClayIcon('settings', size: 32),

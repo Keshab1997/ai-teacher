@@ -1,6 +1,6 @@
 # Privacy Policy — AI Teacher
 
-**Last updated:** 2026-11-28
+**Last updated:** 2026-11-29
 
 **AI Teacher** (`com.keshabstudios.aiteacher`) respects your privacy.
 
@@ -30,3 +30,19 @@ https://github.com/Keshab1997/ai-teacher
 - **Account** (optional) is used to sync your saved pages across devices. You can
   delete it any time from Settings → Delete all my data.
 - We store a daily usage counter so the free tier works; it contains no content.
+
+## Student profile and app attendance
+
+- When supplied in Profile, your name, class/grade, education board and subjects
+  are stored in Supabase under your authenticated user ID. Guest sessions also
+  have an authenticated ID; linking an account is needed for reliable recovery
+  on another device. Changing to a different account does not transfer records.
+- These learning details are sent to the AI with your page questions to adapt
+  explanations. You can view and edit them in Profile. Attendance is not sent
+  to the AI.
+- On app entry or return to the foreground while online, one app-visit attendance
+  record is stored per India Standard Time day. This is not proof of study time
+  or school attendance. Offline visits are not backfilled.
+- Row-level access controls restrict students to their own profile and attendance.
+  Records are retained until account deletion; deleting the auth account also
+  deletes its profile and attendance records.

@@ -68,11 +68,16 @@ class _ExplainScreenState extends State<ExplainScreen> {
         String _,
       ) async {
         try {
+          if (_services.studentProfile.configured &&
+              _services.studentProfile.profile == null) {
+            await _services.studentProfile.refresh();
+          }
           return await _services.ai.chatAboutPage(
             prompt: prompt,
             history: history,
             subject: widget.subject,
             language: _services.languageCode,
+            studentContext: _services.studentProfile.profile?.aiContext,
             pageText: widget.pageText,
             imageBytes: widget.imageBytes,
           );

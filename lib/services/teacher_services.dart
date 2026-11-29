@@ -17,6 +17,7 @@ import 'remote_config_service.dart';
 import 'scan_store.dart';
 import 'supabase_session.dart';
 import 'teacher_strings.dart';
+import 'student_profile_service.dart';
 
 /// Everything a screen may need, in one object, so the widget tree stays
 /// constructor-light and every screen is trivially testable with fakes.
@@ -37,6 +38,9 @@ class TeacherServices {
     this.onboardingController,
     this.legalController,
   });
+
+  late final StudentProfileService studentProfile =
+      StudentProfileService(session: supabase);
 
   final AppPreferences preferences;
   final EntitlementService entitlement;

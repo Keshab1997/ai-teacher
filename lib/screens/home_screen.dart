@@ -46,6 +46,7 @@ class HomeScreen extends StatelessWidget {
         services.preferences,
         services.remoteConfig,
         services.scans,
+        services.studentProfile,
       ]),
       builder: (context, _) {
         final bn = services.isBangla;
@@ -126,6 +127,24 @@ class HomeScreen extends StatelessWidget {
                 ],
                 const SizedBox(height: 24),
                 _IllustratedLesson(bn: bn),
+                if (services.studentProfile.configured &&
+                    !services.studentProfile.busy &&
+                    (services.studentProfile.profile?.name.isEmpty ??
+                        true)) ...<Widget>[
+                  const SizedBox(height: 12),
+                  Card(
+                      child: ListTile(
+                    leading: const Icon(Icons.person_add_alt_1_rounded),
+                    title: Text(bn
+                        ? 'তোমার সঙ্গে পরিচয় হোক'
+                        : 'Let Deepa get to know you'),
+                    subtitle: Text(bn
+                        ? 'নাম, ক্লাস, বোর্ড ও বিষয়গুলো দাও'
+                        : 'Add your name, class, board and subjects'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => onOpenTab?.call(2),
+                  )),
+                ],
                 if (records.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 16),
                   _ContinueLesson(

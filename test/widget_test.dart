@@ -85,7 +85,7 @@ void main() {
 
     expect(find.text('Upload PDF'), findsOneWidget);
     expect(find.text('Deepa Sarkar'), findsOneWidget);
-    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
 
@@ -202,6 +202,23 @@ void main() {
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'fourth destination layout opens Profile and Settings independently',
+      (tester) async {
+    final services = await _buildServices();
+    await tester.pumpWidget(
+        TeacherApp(services: services, initialShowOnboarding: false));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('My profile'), findsOneWidget);
+    expect(find.text('Attendance register'), findsOneWidget);
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    expect(find.text('My profile'), findsNothing);
   });
 
   testWidgets('home switches to বাংলা copy', (WidgetTester tester) async {

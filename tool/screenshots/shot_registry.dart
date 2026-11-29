@@ -97,6 +97,10 @@ TeacherServices? _servicesBn;
 TeacherServices? _returningServices;
 
 final List<Shot> shots = <Shot>[
+  Shot(
+      name: 'profile',
+      dark: false,
+      build: () => const AppShell(initialIndex: 2)),
   Shot(name: 'home', dark: false, build: () => const AppShell()),
   Shot(name: 'home_returning', dark: false, build: () => const AppShell()),
   Shot(name: 'login', build: () => const AuthScreen(onFinished: null)),

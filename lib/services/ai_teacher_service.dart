@@ -580,6 +580,7 @@ class AiTeacherService {
     required List<AiChatMessage> history,
     required String subject,
     required String language,
+    String? studentContext,
     String? pageText,
     Uint8List? imageBytes,
   }) async {
@@ -613,6 +614,7 @@ class AiTeacherService {
     final List<AiMessage> messages = <AiMessage>[
       AiMessage.system(
         '${TeacherPrompts.system(language)}\n'
+        '${studentContext == null ? '' : '$studentContext\n'}'
         '${isBangla ? 'বিষয়' : 'Subject'}: $subjectLabel$pageSystem',
       ),
       if (imageBytes != null)
