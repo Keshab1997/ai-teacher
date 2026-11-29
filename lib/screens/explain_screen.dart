@@ -29,6 +29,8 @@ class ExplainScreen extends StatefulWidget {
     this.pageText,
     this.pageNumber,
     this.title,
+    this.shelfBookId,
+    this.shelfScanImageId,
   }) : assert(
           imageBytes != null || pageText != null,
           'ExplainScreen needs either an image or page text',
@@ -39,6 +41,8 @@ class ExplainScreen extends StatefulWidget {
   final String? pageText;
   final int? pageNumber;
   final String? title;
+  final String? shelfBookId;
+  final String? shelfScanImageId;
 
   @override
   State<ExplainScreen> createState() => _ExplainScreenState();

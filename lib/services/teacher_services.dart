@@ -6,6 +6,7 @@ import 'package:smart_app_updater_kit/smart_app_updater_kit.dart';
 import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
 import 'package:smart_help_faq_kit/smart_help_faq_kit.dart';
 import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
+import 'package:smart_notify_kit/smart_notify_kit.dart';
 import 'package:smart_onboarding_kit/smart_onboarding_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,6 +25,7 @@ import 'remote_config_service.dart';
 import 'scan_store.dart';
 import 'homework_store.dart';
 import 'study_memory_store.dart';
+import 'study_shelf_service.dart';
 import '../models/study_memory.dart';
 import 'supabase_session.dart';
 import 'teacher_faq_catalog.dart';
@@ -40,6 +42,7 @@ class TeacherServices {
     required this.scans,
     HomeworkStore? homework,
     StudyMemoryStore? memory,
+    StudyShelfService? shelf,
     required this.pdf,
     required this.voice,
     required this.admin,
@@ -53,11 +56,14 @@ class TeacherServices {
     this.helpController,
     this.updaterController,
     this.streakController,
+    this.notifyController,
   })  : homework = homework ?? HomeworkStore(),
-        memory = memory ?? StudyMemoryStore() {
+        memory = memory ?? StudyMemoryStore(),
+        shelf = shelf ?? StudyShelfService.inMemory() {
     scans.bindSession(supabase);
     this.homework.bindSession(supabase);
     this.memory.bindSession(supabase);
+    this.shelf.bindSession(supabase);
     this.homework.onRecorded = (task) {
       unawaited(streakController?.recordActivity(xp: 15));
       return this.memory.capture(StudyMemory(
@@ -82,6 +88,7 @@ class TeacherServices {
     for (final store in <LocalFirstStore<dynamic>>[scans, homework, memory]) {
       await store.purgeAccount(owner);
     }
+    await shelf.purgeAccount(owner);
   }
 
   Future<void> recoverAccountCleanup() async {
@@ -123,6 +130,7 @@ class TeacherServices {
   final ScanStore scans;
   final HomeworkStore homework;
   final StudyMemoryStore memory;
+  final StudyShelfService shelf;
   final PdfImportService pdf;
   final SmartVoiceController voice;
   final AdminService admin;
@@ -143,6 +151,7 @@ class TeacherServices {
   final HelpFaqController? helpController;
   final SmartAppUpdaterController? updaterController;
   final StreakController? streakController;
+  final SmartNotifyController? notifyController;
 
   /// In-memory wiring used by the offline screenshot harness and widget tests.
   static Future<TeacherServices> forShots({
@@ -152,6 +161,7 @@ class TeacherServices {
     AiTeacherService? ai,
     PdfImportService? pdf,
     ScanStore? scans,
+    StudyShelfService? shelf,
   }) async {
     // In-memory prefs: the screenshot harness runs outside a real plugin host.
     // ignore: invalid_use_of_visible_for_testing_member
@@ -159,6 +169,10 @@ class TeacherServices {
     final prefs = await SharedPreferences.getInstance();
     final helpController = HelpFaqController(items: buildTeacherFaqItems());
     await helpController.init(prefs: prefs);
+    final notifyController = SmartNotifyController(
+      backend: FakeNotificationBackend(),
+    );
+    await notifyController.init();
     final updaterController = SmartAppUpdaterController(
       androidPackageId: AppConfig.packageId,
       mode: UpdateSourceMode.playOnly,
@@ -176,6 +190,7 @@ class TeacherServices {
       scans: scans ?? ScanStore(prefs: prefs),
       homework: HomeworkStore(prefs: prefs),
       memory: StudyMemoryStore(prefs: prefs),
+      shelf: shelf ?? StudyShelfService.inMemory(prefs: prefs),
       pdf: pdf ?? PdfImportService(),
       voice: await SmartVoiceController.init(prefs: prefs),
       admin: await AdminService.init(prefs: prefs),
@@ -187,6 +202,7 @@ class TeacherServices {
       helpController: helpController,
       updaterController: updaterController,
       streakController: await StreakController.init(prefs: prefs),
+      notifyController: notifyController,
     );
   }
 

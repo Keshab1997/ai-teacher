@@ -8,6 +8,7 @@ import 'package:smart_app_updater_kit/smart_app_updater_kit.dart';
 import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
 import 'package:smart_help_faq_kit/smart_help_faq_kit.dart';
 import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
+import 'package:smart_notify_kit/smart_notify_kit.dart';
 import 'package:smart_onboarding_kit/smart_onboarding_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
 import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
@@ -27,6 +28,7 @@ import 'services/remote_config_service.dart';
 import 'services/scan_store.dart';
 import 'services/homework_store.dart';
 import 'services/study_memory_store.dart';
+import 'services/study_shelf_service.dart';
 import 'services/local_study_database.dart';
 import 'services/supabase_session.dart';
 import 'services/teacher_faq_catalog.dart';
@@ -113,9 +115,15 @@ Future<void> main() async {
   }
 
   final studyDatabase = await LocalStudyDatabase.open(sharedPrefs);
+  final studyShelf = await StudyShelfService.open(
+    prefs: sharedPrefs,
+    database: studyDatabase,
+  );
   final helpController = HelpFaqController(items: buildTeacherFaqItems());
   await helpController.init(prefs: sharedPrefs);
   final streakController = await StreakController.init(prefs: sharedPrefs);
+  final notifyController = SmartNotifyController();
+  unawaited(notifyController.init());
   final updaterController = SmartAppUpdaterController(
     androidPackageId: AppConfig.packageId,
     githubRepo: 'Keshab1997/ai-teacher',
@@ -138,6 +146,7 @@ Future<void> main() async {
     helpController: helpController,
     updaterController: updaterController,
     streakController: streakController,
+    notifyController: notifyController,
     entitlement: results[5] as EntitlementService,
     voice: results[6] as SmartVoiceController,
     admin: results[7] as AdminService,
@@ -147,6 +156,7 @@ Future<void> main() async {
     scans: ScanStore(prefs: sharedPrefs, database: studyDatabase),
     homework: HomeworkStore(prefs: sharedPrefs, database: studyDatabase),
     memory: StudyMemoryStore(prefs: sharedPrefs, database: studyDatabase),
+    shelf: studyShelf,
     pdf: PdfImportService(),
   );
 

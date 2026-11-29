@@ -17,9 +17,14 @@ import 'explain_screen.dart';
 /// Import and select locally in Warm Study Studio style.
 /// Only the explicit bottom button starts AI study.
 class PdfReaderScreen extends StatefulWidget {
-  const PdfReaderScreen({super.key, this.subject = ''});
+  const PdfReaderScreen({
+    super.key,
+    this.subject = '',
+    this.initialBookId,
+  });
 
   final String subject;
+  final String? initialBookId;
   static const int kFreePages = 3;
 
   @override

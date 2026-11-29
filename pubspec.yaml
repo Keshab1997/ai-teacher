@@ -107,6 +107,7 @@ dependencies:
   app_links: ^7.2.2
   url_launcher: ^6.3.3
   crypto: ^3.0.8
+  path_provider: ^2.1.4
   pdfrx: ^3.2.0
   flutter_markdown_plus: ^1.0.12
   flutter_math_fork: ^0.7.4

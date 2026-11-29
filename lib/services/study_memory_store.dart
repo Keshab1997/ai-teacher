@@ -64,6 +64,40 @@ class StudyMemoryStore extends LocalFirstStore<StudyMemory> {
     return result.length > budget ? result.substring(0, budget) : result;
   }
 
+  /// Compact, token-bounded continuity summary of the student's latest lessons
+  /// and homework attempts in [subject], used when the student enables
+  /// "Include previous study context" in classroom chat.
+  String recentContinuitySummary({
+    String subject = '',
+    int maxItems = 4,
+    int maxChars = 900,
+  }) {
+    final normalizedSubject = subject.trim().toLowerCase();
+    final matching = records.where((r) {
+      if (normalizedSubject.isEmpty) return true;
+      return r.subject.trim().toLowerCase() == normalizedSubject;
+    }).toList()
+      ..sort((a, b) => b.createdAtIso.compareTo(a.createdAtIso));
+
+    final chosen = matching.isNotEmpty ? matching : records.toList()
+      ..sort((a, b) => b.createdAtIso.compareTo(a.createdAtIso));
+    if (chosen.isEmpty) return '';
+
+    final lines = <String>[];
+    var totalLen = 0;
+    for (final item in chosen.take(maxItems)) {
+      final snippet = item.content.replaceAll(RegExp(r'\s+'), ' ').trim();
+      final clipped =
+          snippet.length > 180 ? '${snippet.substring(0, 180)}…' : snippet;
+      final entry =
+          '- [${item.kind == 'homework' ? 'Homework' : 'Lesson'} · ${item.subject}] ${item.title}: $clipped';
+      if (totalLen + entry.length > maxChars) break;
+      lines.add(entry);
+      totalLen += entry.length + 1;
+    }
+    return lines.join('\n');
+  }
+
   Future<void> capture(StudyMemory record) async {
     final owner = ownerIdentity;
     try {
