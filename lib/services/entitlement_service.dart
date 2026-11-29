@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'supabase_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
@@ -20,6 +24,69 @@ class EntitlementService extends ChangeNotifier {
     paywall.addListener(_onPaywallChanged);
   }
 
+  SupabaseSessionService? _gateSession;
+  http.Client? _gateClient;
+  String? _gateOwner;
+  bool _serverMode = false, _serverAdmin = false, _serverPremium = false;
+  int _serverScans = 0, _serverDoubts = 0;
+  bool get isServerAdmin => _serverMode && _serverAdmin;
+  void bindServerGate(SupabaseSessionService session, {http.Client? client}) {
+    _gateSession?.removeListener(_gateAccountChanged);
+    _gateClient?.close();
+    _gateSession = session;
+    _gateClient = client ?? http.Client();
+    _serverMode = true;
+    _gateOwner = session.userId;
+    _serverAdmin = false;
+    _serverPremium = false;
+    _serverScans = 0;
+    _serverDoubts = 0;
+    session.addListener(_gateAccountChanged);
+    unawaited(refreshServerGate());
+  }
+
+  void _gateAccountChanged() {
+    if (_gateOwner == _gateSession?.userId) return;
+    _gateOwner = _gateSession?.userId;
+    _serverAdmin = false;
+    _serverPremium = false;
+    _serverScans = 0;
+    _serverDoubts = 0;
+    _freeScansPerDay = AppConfig.freeScansPerDay;
+    _freeDoubtsPerDay = AppConfig.freeDoubtsPerDay;
+    notifyListeners();
+    unawaited(refreshServerGate());
+  }
+
+  Future<void> refreshServerGate() async {
+    final s = _gateSession;
+    if (!_serverMode || s == null || s.userId == null) return;
+    final owner = s.userId;
+    try {
+      if (!await s.ensureSession() || owner != s.userId) return;
+      final response = await _gateClient!
+          .post(Uri.parse('${s.supabaseUrl}/rest/v1/rpc/teacher_gate_status'),
+              headers: {
+                'apikey': s.anonKey,
+                'Authorization': 'Bearer ${s.accessToken}',
+                'Content-Type': 'application/json'
+              },
+              body: '{}')
+          .timeout(const Duration(seconds: 15));
+      if (owner != s.userId || response.statusCode != 200) return;
+      final row = jsonDecode(response.body) as Map<String, dynamic>;
+      _serverAdmin = row['admin'] == true;
+      _serverPremium = row['premium'] == true;
+      _serverScans = row['scans_used'] as int;
+      _serverDoubts = row['doubts_used'] as int;
+      _freeScansPerDay = row['scan_limit'] as int;
+      _freeDoubtsPerDay = row['doubt_limit'] as int;
+      notifyListeners();
+    } catch (_) {
+      /* Informational cache only. Each AI request rechecks on server. */
+    }
+  }
+
   final SmartPaywallController paywall;
   final SharedPreferences? _prefs;
   final DateTime Function() _clock;
@@ -35,6 +102,10 @@ class EntitlementService extends ChangeNotifier {
   /// remote config changes, so a limit edited in the console takes effect on the
   /// next app start without a release.
   void applyRemoteLimits({required int scans, required int doubts}) {
+    if (_serverMode) {
+      unawaited(refreshServerGate());
+      return;
+    }
     if (_freeScansPerDay == scans && _freeDoubtsPerDay == doubts) return;
     _freeScansPerDay = scans;
     _freeDoubtsPerDay = doubts;
@@ -72,15 +143,18 @@ class EntitlementService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _gateSession?.removeListener(_gateAccountChanged);
+    _gateClient?.close();
     paywall.removeListener(_onPaywallChanged);
     super.dispose();
   }
 
   /// Permanent Play Billing entitlement.
-  bool get isPremium => paywall.isPermanentPro;
+  bool get isPremium => _serverMode ? _serverPremium : paywall.isPermanentPro;
 
   /// Premium or a 24-hour rewarded pass.
-  bool get hasAiAccess => paywall.isProOrAdFree;
+  bool get hasAiAccess =>
+      _serverMode ? (_serverAdmin || _serverPremium) : paywall.isProOrAdFree;
 
   String? get activePlanId => paywall.activePlanId;
 
@@ -117,8 +191,9 @@ class EntitlementService extends ChangeNotifier {
     notifyListeners();
   }
 
-  int get scansUsedToday => _count(_scanCountKey);
-  int get doubtsUsedToday => _count(_doubtCountKey);
+  int get scansUsedToday => _serverMode ? _serverScans : _count(_scanCountKey);
+  int get doubtsUsedToday =>
+      _serverMode ? _serverDoubts : _count(_doubtCountKey);
 
   int get scansLeftToday => _isUnlimited(_freeScansPerDay)
       ? _freeScansPerDay
@@ -141,6 +216,9 @@ class EntitlementService extends ChangeNotifier {
   /// Spends one unit of the meter. Returns `false` when the student is blocked,
   /// so the caller can open the paywall instead of calling the AI.
   Future<bool> consume(MeteredFeature feature) async {
+    // The server atomically reserves each real request. No client debit or
+    // stale local counter may block an administrator or grant extra access.
+    if (_serverMode) return true;
     if (!canUse(feature)) return false;
     if (hasAiAccess) return true;
     await _increment(

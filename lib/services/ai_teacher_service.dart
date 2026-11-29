@@ -11,6 +11,7 @@ import '../models/page_understanding.dart';
 import '../models/homework_task.dart';
 import 'supabase_session.dart';
 import 'usage_reporter.dart';
+import 'server_ai_transport.dart';
 
 String _imageMime(Uint8List bytes) => bytes.length >= 4 &&
         bytes[0] == 137 &&
@@ -232,45 +233,17 @@ class EdgeTeacherBackend extends TeacherBackend {
   }
 }
 
-/// AI Key Hub backend. Provider keys stay server-side in the central hub;
-/// the app only carries a revocable per-app token and can send either page
-/// images or extracted text through the shared, failover-enabled gateway.
+/// Hub response adapter. Production uses [transport]; a direct client may
+/// only be explicitly injected by tests. No embedded credential is read.
 class HubTeacherBackend extends TeacherBackend {
-  HubTeacherBackend({AiHubClient? client})
-      : _client = client ?? _configuredClient();
+  HubTeacherBackend({AiHubClient? client, this.transport})
+      : _client = transport == null ? client : null;
+  final ServerAiTransport? transport;
 
   final AiHubClient? _client;
 
-  static AiHubClient? _configuredClient() {
-    if (!AppConfig.aiHubConfigured) return null;
-    // Guard the mistake that costs an afternoon: AI_HUB_TOKEN is the Hub's
-    // revocable per-app token, NOT a provider key. A Gemini/OpenRouter key in
-    // this slot gets a flat 401 from the Hub and every scan fails with a
-    // "not configured"-shaped error that points at the wrong thing.
-    final String token = AppConfig.aiHubToken.trim();
-    final bool looksLikeProviderKey = token.startsWith('sk-') ||
-        token.startsWith('AIza') ||
-        token.startsWith('AQ.');
-    if (looksLikeProviderKey) {
-      debugPrint(
-        'HubTeacherBackend: AI_HUB_TOKEN looks like a provider API key '
-        '(sk-…/AIza…/AQ.…). Use the Hub app token from Connected Apps instead. '
-        'Provider keys belong in the Hub dashboard, not in the build.',
-      );
-      return null;
-    }
-    return AiHubClient(
-      supabaseUrl: AppConfig.aiHubUrl,
-      appId: AppConfig.aiHubAppId,
-      appToken: AppConfig.aiHubToken,
-      defaultEcoMode: false,
-      enableServerCache: true,
-      enableLocalCache: true,
-    );
-  }
-
   @override
-  bool get isConfigured => _client != null;
+  bool get isConfigured => transport?.isConfigured ?? (_client != null);
 
   @override
   Future<TeacherAnswer> explainImage({
@@ -296,6 +269,7 @@ class HubTeacherBackend extends TeacherBackend {
         ),
       ],
       feature: 'ai_teacher_page',
+      action: mode == ExplainMode.doubt ? 'doubt' : 'scan',
     );
     return _answer(response);
   }
@@ -316,6 +290,7 @@ class HubTeacherBackend extends TeacherBackend {
         ),
       ],
       feature: 'ai_teacher_text',
+      action: mode == ExplainMode.doubt ? 'doubt' : 'scan',
     );
     return _answer(response, extractedText: text);
   }
@@ -323,9 +298,11 @@ class HubTeacherBackend extends TeacherBackend {
   Future<String> completeConversation({
     required List<AiMessage> messages,
     required String feature,
+    String action = 'doubt',
+    String? studyId,
   }) async {
-    final AiChatResponse response =
-        await _complete(messages: messages, feature: feature);
+    final AiChatResponse response = await _complete(
+        messages: messages, feature: feature, action: action, studyId: studyId);
     final String answer = response.text.trim();
     if (answer.isEmpty) {
       throw const AiTeacherException(
@@ -337,11 +314,17 @@ class HubTeacherBackend extends TeacherBackend {
   Future<AiChatResponse> _complete({
     required List<AiMessage> messages,
     required String feature,
+    String action = 'doubt',
+    String? studyId,
   }) async {
+    if (transport != null) {
+      return transport!
+          .complete(messages: messages, action: action, studyId: studyId);
+    }
     final AiHubClient? client = _client;
     if (client == null) {
       throw const AiTeacherException(
-        'AI Key Hub is not configured. Add AI_HUB_TOKEN to the build.',
+        'Server AI is not configured. Configure Supabase and the teacher-ai secrets.',
         needsConfiguration: true,
       );
     }
@@ -472,24 +455,17 @@ class AiTeacherService {
       : _session = session,
         backend = backend ?? _defaultChain(session);
 
-  /// AI Key Hub is the primary model gateway; the legacy server-gated
-  /// `explain` endpoint remains an optional fallback. Hub per-app quotas and
-  /// kill switches are enforced centrally. `AI_BACKEND=server` pins the legacy
-  /// endpoint only; `AI_BACKEND=hub` disables fallback.
-  static TeacherBackend _defaultChain(SupabaseSessionService? session) {
-    final TeacherBackend hub = HubTeacherBackend();
-    final TeacherBackend edge = EdgeTeacherBackend(session: session);
-    switch (AppConfig.aiBackendMode) {
-      case 'server':
-        return ChainedTeacherBackend(<TeacherBackend>[edge]);
-      case 'hub':
-        return ChainedTeacherBackend(<TeacherBackend>[hub]);
-      default:
-        return ChainedTeacherBackend(<TeacherBackend>[hub, edge]);
-    }
-  }
+  /// Production uses the trusted JWT gate only. Explicitly injected backends
+  /// are test seams, not a runtime fallback around server quota policy.
+  static TeacherBackend _defaultChain(SupabaseSessionService? session) =>
+      HubTeacherBackend(transport: ServerAiTransport(session: session));
 
   final TeacherBackend backend;
+  set onServerUsage(Future<void> Function() callback) {
+    if (backend is HubTeacherBackend) {
+      (backend as HubTeacherBackend).transport?.onUsage = callback;
+    }
+  }
 
   /// Anonymous Supabase session used by [EdgeTeacherBackend]; `null` in tests.
   final SupabaseSessionService? _session;
@@ -513,6 +489,8 @@ class AiTeacherService {
 
   /// True when the server checks entitlement (the patch-resistant path).
   bool get isServerGated =>
+      (backend is HubTeacherBackend &&
+          (backend as HubTeacherBackend).transport != null) ||
       backend is EdgeTeacherBackend ||
       (backend is ChainedTeacherBackend &&
           (backend as ChainedTeacherBackend)
@@ -523,7 +501,12 @@ class AiTeacherService {
   /// `public.ai_usage` itself; the Edge path is metered server-side.
   Future<void> _reportHubCall(String kind) async {
     final SupabaseSessionService? session = _session;
-    if (!_servedByHub || session == null) return;
+    if (!_servedByHub ||
+        session == null ||
+        (backend is HubTeacherBackend &&
+            (backend as HubTeacherBackend).transport != null)) {
+      return;
+    }
     await UsageReporter(session: session).logCall(kind: kind);
   }
 
@@ -585,10 +568,8 @@ class AiTeacherService {
     return answer;
   }
 
-  /// Sends one chat turn directly to AI Key Hub, with the scanned page and the
-  /// full visible conversation as context. This path intentionally does not
-  /// use the legacy Edge fallback; the screen's EntitlementService owns the
-  /// student-facing scan/doubt limits.
+  /// Uses the same authenticated gate for page context, conversation,
+  /// homework and explicit memory retrieval. No legacy fallback is selected.
   HubTeacherBackend _conversationHub() {
     HubTeacherBackend? configuredHub;
     if (backend is HubTeacherBackend) {
@@ -602,10 +583,11 @@ class AiTeacherService {
         }
       }
     }
-    final HubTeacherBackend hub = configuredHub ?? HubTeacherBackend();
+    final HubTeacherBackend hub = configuredHub ??
+        HubTeacherBackend(transport: ServerAiTransport(session: _session));
     if (!hub.isConfigured) {
       throw const AiTeacherException(
-        'AI Key Hub is not configured. Add AI_HUB_TOKEN to the build.',
+        'Server AI is not configured. Configure Supabase and the teacher-ai secrets.',
         needsConfiguration: true,
       );
     }
@@ -617,7 +599,8 @@ class AiTeacherService {
       {Uint8List? imageBytes,
       String? pageText,
       required String language,
-      String? studentContext}) async {
+      String? studentContext,
+      String? studySessionId}) async {
     if (imageBytes == null && (pageText == null || pageText.trim().isEmpty)) {
       throw const AiTeacherException('No readable page was supplied.');
     }
@@ -630,16 +613,20 @@ class AiTeacherService {
         'If blurry, blank, mixed subjects or uncertain, lower confidence below 0.7; '
         'do not guess based only on the student profile. For unreadable pages use readable=false. '
         'Profile context, if available: ${studentContext ?? 'not supplied'}';
-    final answer = await hub.completeConversation(messages: <AiMessage>[
-      AiMessage.system(instruction),
-      if (imageBytes != null)
-        AiMessage.userWithImage(
-            imageBytes: imageBytes,
-            mimeType: _imageMime(imageBytes),
-            prompt: 'Read and identify this page.')
-      else
-        AiMessage.user('PAGE TEXT:\n$pageText'),
-    ], feature: imageBytes != null ? 'ai_teacher_page' : 'ai_teacher_text');
+    final answer = await hub.completeConversation(
+        messages: <AiMessage>[
+          AiMessage.system(instruction),
+          if (imageBytes != null)
+            AiMessage.userWithImage(
+                imageBytes: imageBytes,
+                mimeType: _imageMime(imageBytes),
+                prompt: 'Read and identify this page.')
+          else
+            AiMessage.user('PAGE TEXT:\n$pageText'),
+        ],
+        feature: imageBytes != null ? 'ai_teacher_page' : 'ai_teacher_text',
+        action: 'inspect',
+        studyId: studySessionId);
     _servedByHub = true;
     // Hub tracks this extra request. The app's scan ledger is recorded once
     // by the subsequent explanation, rather than double-counting one page.
@@ -758,6 +745,7 @@ class AiTeacherService {
     required String subject,
     required String language,
     String? studentContext,
+    String? studySessionId,
     String? pageText,
     Uint8List? imageBytes,
   }) async {
@@ -796,6 +784,8 @@ class AiTeacherService {
       final String answer = await hub.completeConversation(
         messages: messages,
         feature: imageBytes != null ? 'ai_teacher_page' : 'ai_teacher_text',
+        action: history.isEmpty && studySessionId != null ? 'scan' : 'doubt',
+        studyId: history.isEmpty ? studySessionId : null,
       );
       _servedByHub = true;
       await _reportHubCall(history.isEmpty ? 'scan' : 'doubt');

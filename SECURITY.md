@@ -1,24 +1,56 @@
 # AI Teacher — security & anti-patch notes
 
-AI Teacher uses the central AI Key Hub as its primary model gateway. Provider
-API keys stay in Hub-side storage and Edge Functions. The client sends a
-per-app Hub token, which is revocable but **extractable from the APK**. Hub
-quotas, provider allowlists and the connected-app kill switch are therefore
-important controls; the token itself is not a secret once shipped.
+New builds send every AI operation through Supabase `teacher-ai`. The function
+validates the JWT with Auth, derives the user ID, atomically reserves quota, then
+calls Hub with server-only credentials. No direct-client/legacy fallback is
+selected by production configuration. An explicitly injected Hub client remains
+a test seam, not a build option.
 
-## What is implemented
+## Server quota policy (0017)
 
-| Layer | Where | What it helps protect |
-|---|---|---|
-| **Central provider keys** | AI Key Hub dashboard + server-side Supabase functions | Raw Gemini/OpenRouter/provider keys are not stored in this app or shipped in its APK. |
-| **Hub app limits** | AI Key Hub connected-app quota, provider allowlist and kill switch | Caps usage from a copied/rebuilt client and lets the app token be revoked. |
-| **Hub token** | `AI_HUB_TOKEN` build define | A revocable client credential, **not** a provider key; assume it can be extracted and set conservative Hub limits. |
-| **Legacy server entitlement** | `public.subscriptions` + `public.is_premium()` inside the old `explain` Edge Function | The Edge route checks entitlement server-side. It is a fallback, not the default route when Hub is configured. |
-| **Purchase verification** | `supabase/functions/verify-purchase` (Play Developer API `subscriptionsv2`) | A fake purchase callback; entitlement is written only after Google confirms the token. |
-| **Play Billing only** | `in_app_purchase` + `PlayBillingBackend` | Keeps the subscription flow on Google Play Billing. |
-| **Admin RPCs** | `is_admin()` + `admin-config` Edge Function | Re-checks the JWT for admin-only settings and subscription operations. |
-| **R8 / minify / shrinkResources** | `android/app/build.gradle.kts` release block | Raises the cost of basic string patching; it is not a security boundary. |
-| **Local cache** | `SmartPaywallController` preferences | Offline convenience only, not proof of entitlement. |
+- `teacher_ai_requests` is a separate RLS-protected, server-owned ledger.
+  Client-writable `ai_usage` is analytics only and never grants quota.
+- Per-user advisory transaction locks prevent concurrent overspending; unique
+  request/session-action IDs and payload hashes prevent duplicate dispatch.
+- Daily limits use Asia/Kolkata. `is_admin(user)` and `is_premium(user)` are
+  evaluated in trusted SQL. Admins/premium have unlimited app-level quota.
+  All users still obey maintenance/AI shutdown and Hub/provider ceilings.
+- Inspection and its first explanation share one scan credit within 30 minutes
+  (at most two bounded calls). Manual subject selection without inspection uses
+  one scan. Follow-ups, homework generation and explicit memory retrieval use
+  one doubt. Ordinary chats do not retrieve memories.
+- Dispatched/unknown/failed upstream attempts retain their reservation; this
+  prevents unlimited free upstream retries. Local reading, recording, free
+  grading and local retry loops never invoke or debit this gate.
+- Successful response replay is limited to one day. Older cached response text
+  is cleared opportunistically on that user's next reservation, not by a TTL
+  deletion scheduler. Usage rows remain until account deletion cascades.
+- Clients cannot choose model, tools, provider or token budget. Requests are
+  bounded to 6 MiB / 80 messages / one inline JPEG or PNG / 120k text characters;
+  output is capped at 2048 tokens. External image URLs are rejected.
+- `verify_jwt=false` at the Edge gateway is intentional for signing-key
+  compatibility: the handler itself validates every JWT via Auth `getUser`.
+  Missing credentials/auth/database failures are fail-closed.
+
+## Rollout status — do not claim the old bypass is closed
+
+The new gate and migration are deployed, but a fresh **server-only** Hub app
+credential must be installed as `TEACHER_HUB_APP_ID` / `TEACHER_HUB_TOKEN` in
+Supabase secrets. The new function fails closed until then. New build routing
+requires publishing and validating that build. Only then revoke the old
+APK-embedded Hub token and retire the legacy `explain` route. Until that
+transition is complete, existing clients/old credentials can use old paths;
+this deployment does not retroactively secure those paths. Purchase verification
+hardening is a separate audit item; the gate trusts server subscription records.
+
+Tests (isolated, never use the fixture in a live application DB):
+
+```bash
+PGLITE_MODULE=file:///var/tmp/profile-security/node_modules/@electric-sql/pglite/dist/index.js node tool/test_teacher_gate.mjs
+# npm install --prefix /var/tmp/teacher-gate-tests tsx
+/var/tmp/teacher-gate-tests/node_modules/.bin/tsx supabase/tests/teacher_gate_handler_test.ts
+flutter test test/server_ai_transport_test.dart
+```
 
 ## Learning-profile permissions
 
@@ -50,44 +82,12 @@ RLS isolation, stale column grants, admin gating and trusted provisioning. Never
 run its fixture against an application database. Live verification should read
 privilege/policy/trigger metadata, not attempt privilege changes on real users.
 
-## Important routing consequence
-
-With Hub-first routing, calls answered by AI Key Hub **do not pass through the
-legacy `explain` Edge Function's per-student premium check**. Hub quotas and the
-app kill switch limit central spend, but they are not a substitute for checking
-Play entitlement for each student. This was an intentional routing choice for
-this integration. If strict server-side subscription enforcement is required
-for every AI call, route the app through a trusted backend that verifies the
-student and then proxies to AI Key Hub; do not expose a provider key or rely on a
-client-only premium check.
-
-AI Key Hub quota exhaustion and a disabled app are treated as terminal; the
-client does not fall through to another backend and bypass those Hub controls.
-Transient Hub/network errors may use the legacy Edge fallback when it is
-configured. `AI_BACKEND=hub` disables that fallback; `AI_BACKEND=server` selects
-the legacy route only.
-
 ## Ship checklist
 
-1. Register `ai-teacher` in the AI Key Hub dashboard. Add provider keys there,
-   restrict allowed providers/models, set a conservative daily quota, and keep
-   the kill switch available.
-2. Provide the generated per-app token to the approved build workflow as a
-   secret. Do not commit it or put it in a tracked define file. Rotate/revoke it
-   from the dashboard if a build is leaked.
-3. Keep `PLAY_SERVICE_ACCOUNT_JSON` only in Supabase secrets; never in the repo.
-4. Obfuscate release builds and keep `--split-debug-info` symbols out of git.
-5. If strict per-student entitlement is required, make the Hub call from a
-   trusted server path that validates the caller before proxying.
-
-## Public repository
-
-`Keshab1997/ai-teacher` is public. Assume all client code and any build-time
-`--dart-define` value can be recovered from a compiled app. Keep provider API
-keys and other long-lived secrets out of Dart, git and logs. The app token is
-revocable and quota-limited, but should still be handled as sensitive build
-configuration. `tool/preflight.py` and the repository secret guard help prevent
-accidental commits; they cannot make an embedded client token secret.
+See [server credential setup and staged rollout](docs/AI_KEY_HUB_SETUP.md).
+Never commit credentials, service-role keys, Play service account JSON or build
+signing keys. This repository is public. All client configuration is recoverable.
+Obfuscation is not an entitlement boundary.
 
 ## Reporting
 

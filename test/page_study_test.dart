@@ -28,7 +28,8 @@ class PageTeacher extends AiTeacherService {
       {Uint8List? imageBytes,
       String? pageText,
       required String language,
-      String? studentContext}) async {
+      String? studentContext,
+      String? studySessionId}) async {
     inspections++;
     return PageUnderstanding(
         subject: 'Science',
@@ -44,6 +45,7 @@ class PageTeacher extends AiTeacherService {
       required String subject,
       required String language,
       String? studentContext,
+      String? studySessionId,
       String? pageText,
       Uint8List? imageBytes}) async {
     subjects.add(subject);

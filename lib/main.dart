@@ -128,6 +128,11 @@ Future<void> main() async {
     pdf: PdfImportService(),
   );
 
+  services.ai.onServerUsage = services.entitlement.refreshServerGate;
+  if (supabaseSession.isConfigured) {
+    services.entitlement.bindServerGate(supabaseSession);
+  }
+
   // Pull the admin-controlled switches before the first frame, so a limit or a
   // kill switch changed in the console applies to this launch. Failure is
   // non-fatal: the cached copy (or the built-in defaults) stays in place.

@@ -83,7 +83,8 @@ class _MemoryTeacher extends AiTeacherService {
           {Uint8List? imageBytes,
           String? pageText,
           required String language,
-          String? studentContext}) async =>
+          String? studentContext,
+          String? studySessionId}) async =>
       const PageUnderstanding(
           subject: 'Science', topic: 'Plants', confidence: .95, readable: true);
 
@@ -94,6 +95,7 @@ class _MemoryTeacher extends AiTeacherService {
       required String subject,
       required String language,
       String? studentContext,
+      String? studySessionId,
       String? pageText,
       Uint8List? imageBytes}) async {
     calls++;

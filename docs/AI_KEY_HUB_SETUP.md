@@ -1,77 +1,56 @@
-# AI Key Hub setup for AI Teacher
+# AI Key Hub — trusted server setup
 
-AI Teacher now sends page images and OCR text to the central AI Key Hub. Provider
-API keys stay in the Hub; the Flutter app only needs a revocable per-app token.
-Manage provider keys, failover, provider allowlists, app quotas, kill switches and
-usage in the [AI Key Hub dashboard](https://ai-key-hub-pi.vercel.app).
+## Credentials (dashboard only, never paste them into chat)
 
-## 1. Register AI Teacher in the Hub
+1. Sign in to the [Hub dashboard](https://ai-key-hub-pi.vercel.app).
+2. Register a **new backend-only** Connected App; do not reuse the old client
+   app's exposed token. Restrict providers/models and keep central spend limits.
+3. In Supabase Edge Function Secrets for the app project, set
+   `TEACHER_HUB_APP_ID` and `TEACHER_HUB_TOKEN` to this new credential.
+4. Provider API keys stay in Hub, never in Flutter or this repository.
 
-1. Open the dashboard and sign in as an authorized admin.
-2. Add provider API keys under **API Keys** and test them there.
-3. Under **Connected Apps**, register an app with id `ai-teacher`.
-4. Set a daily request quota and restrict allowed providers/models as needed.
-5. Copy the generated app token once; rotate it from the dashboard if it is
-   exposed.
+## Deploy
 
-The app id and token authenticate AI Teacher to the Hub. They are not provider
-API keys. The token is still embedded in a client build and can be extracted by
-a determined user; rely on Hub quotas, provider restrictions and the kill switch,
-not token secrecy. Never commit a real token.
+Apply migration `0017_teacher_ai_gate.sql`, then deploy `teacher-ai` with
+`verify_jwt=false`. The handler validates the bearer JWT using Auth `getUser`
+itself (do not remove that validation). `index.ts` imports `handler.ts`; when
+using a deployment API accepting one source string, bundle these two modules.
+Missing Hub secrets cause `server_not_configured` without an upstream call.
 
-## 2. Configure builds
+The proxy uses the permanent Hub URL and forwards only messages and server-owned
+budget/feature options. `reserve_teacher_ai` is service-role-only. Admin identity
+comes from `is_admin(user_id)` in the database, never from the app's admin unlock.
 
-The defaults are `AI_HUB_URL=https://ai-key-hub-pi.vercel.app` and
-`AI_HUB_APP_ID=ai-teacher`. Supply the app token as a build-time define:
+## Client configuration
+
+Only public Supabase configuration belongs in a new build:
 
 ```bash
 flutter run \
-  --dart-define=AI_HUB_APP_ID=ai-teacher \
-  --dart-define=AI_HUB_TOKEN='<revocable app token>' \
   --dart-define=SUPABASE_URL='https://<app-project>.supabase.co' \
   --dart-define=SUPABASE_ANON_KEY='<public anon key>'
 ```
 
-Never commit a real token. Use an ignored local define file for personal builds.
-For the manual Android build, configure the repository Actions variable described
-below; it is compiled into the APK/AAB and must be a fresh, revocable app token.
+`AI_HUB_TOKEN`, `AI_HUB_APP_ID`, `AI_BACKEND` and `AI_EXPLAIN_ENDPOINT` no longer
+select production AI routing. The manual Android workflow no longer forwards a
+Hub token. No app build should contain the backend credential.
 
-When `AI_HUB_TOKEN` is absent, the Hub backend is skipped. `AI_BACKEND=auto`
-tries the Hub first and can fall back to the legacy `AI_EXPLAIN_ENDPOINT` when the
-Hub is unavailable; `AI_BACKEND=hub` makes the standard explanation path Hub-only;
-and `AI_BACKEND=server` uses only the legacy Edge Function. Hub quota exhaustion
-or an app kill switch is terminal and is not bypassed by the fallback.
+## Staged rollout — incomplete until validated
 
-The scan-to-answer conversation uses `smart_ai_chat_kit` for chat state and
-message bubbles, but sends every turn directly to AI Key Hub so the scanned
-image/page text and conversation history stay together. This chat path does not
-fall back to the legacy Edge Function, even when `AI_BACKEND=auto` or `server` is
-selected. Existing app-side scan/doubt entitlement checks remain in front of the
-chat; Hub app quotas and kill switches also apply.
+1. Deploy gate/schema and install the new backend credential.
+2. Human runs the manual CI workflow, builds and distributes the new app.
+3. Verify a normal account's daily scan/doubt rejection, two concurrent requests
+   near its limit, a verified admin beyond those limits, kill switch denial for
+   that admin, and an explicit memory/homework request. Confirm local reading,
+   recording, MCQ grading and grading retries work without AI/network.
+4. Verify account switching clears quota display and refuses stale answers.
+5. **After the new build is effective**, revoke the old embedded app token in
+   Hub. Old app versions may lose AI access; communicate the required upgrade.
+6. Retire the legacy Supabase `explain` route once no supported client needs it.
+   Do not report complete bypass closure while that independent path remains.
+7. Remove obsolete repository token variables/settings in a separately approved
+   cleanup. Do not put the backend token into GitHub client-build variables.
 
-For **Manual Android Build**, add a fresh token as a repository Actions variable
-named `AI_HUB_TOKEN` (Settings → Secrets and variables → Actions → Variables →
-New repository variable). The reusable builder accepts compile-time defines
-through `with:` but cannot read the caller's `secrets` context there. The
-workflow passes this value as `--dart-define`, so it is extractable from the
-APK/AAB. Use only a revocable Hub app token—never a provider key—and rely on
-Hub quotas and revocation. Do not reuse a token that was shared in chat.
-
-The private Dart client package also needs a separate GitHub read token during
-CI dependency resolution. Create a fine-grained PAT limited to the `ai_key_hub`
-repository with **Contents: Read-only**, then save it in this repository as the
-Actions secret `AI_HUB_GIT_READ_TOKEN`. The CI, manual-build and widget-test
-callers forward it to Flutter Builder, which uses it only for `flutter pub get`
-and deletes its temporary credential file afterward. It is not passed to the
-app build or embedded in the APK/AAB.
-
-## 3. Where to manage keys
-
-In the AI Teacher admin console, open **API keys** → **Open AI Key Hub dashboard**. Add provider keys only in the Hub dashboard. The old in-app
-Firestore/Supabase key editors and `admin_api_key_manager` are removed from the
-runtime app; existing Firebase/Supabase pool data and migration history are not
-automatically deleted by this client migration.
-
-The Hub usage dashboard is the source of truth for provider key health and Hub
-quotas. Calls answered by Hub are also mirrored into AI Teacher's Supabase usage
-ledger when that backend is configured.
+Unlimited admin quota means no app-level daily ceiling. It never bypasses
+maintenance, the global AI switch, Hub request quotas, provider budgets or
+provider failures. Purchase verification hardening remains a separate task.

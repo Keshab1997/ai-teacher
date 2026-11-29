@@ -24,9 +24,9 @@ Full design board: [`docs/design/design_board.html`](docs/design/design_board.ht
    page by page. First 3 pages free, the rest with premium.
 4. **Doubts by voice** — hold the mic, ask, get an answer in the same thread.
 5. **My study** — saved pages and explanations, offline-first.
-6. **Premium** — ₹99/month or ₹799/year through Google Play Billing. Hub-first
-   calls use Hub app quotas; see [SECURITY.md](SECURITY.md) for the routing and
-   entitlement trade-off.
+6. **Premium** — ₹99/month or ₹799/year through Google Play Billing. AI calls
+   use a server-owned quota ledger; verified admins have unlimited app quota.
+   See [SECURITY.md](SECURITY.md) for rollout prerequisites.
 7. **Welcome video** — the madam greets students on first launch.
 
 ## Run
@@ -34,16 +34,13 @@ Full design board: [`docs/design/design_board.html`](docs/design/design_board.ht
 ```bash
 flutter pub get
 flutter run \
-  --dart-define=AI_HUB_APP_ID=ai-teacher \
-  --dart-define=AI_HUB_TOKEN=<revocable app token> \
   --dart-define=SUPABASE_URL=https://<project>.supabase.co \
   --dart-define=SUPABASE_ANON_KEY=<anon key>
 ```
 
-AI Key Hub is the **only** provider gateway. Provider API keys stay in the Hub — there
-is no key pool in the Supabase project (see `supabase/migrations/0010`);
-the app uses a revocable per-app token, which is still extractable from a client
-build. Set Hub quotas and allowed providers. See
+AI Key Hub remains the provider gateway, reached only through the authenticated
+Supabase `teacher-ai` proxy. No Hub token belongs in the app build.
+Configure server credentials and finish the staged token transition using
 [`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md).
 
 ## Backend (Supabase)

@@ -92,6 +92,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
           imageBytes: widget.imageBytes,
           pageText: widget.pageText,
           language: services.languageCode,
+          studySessionId: _recordId,
           studentContext: services.studentProfile.profile?.aiContext);
       if (!mounted) return;
       if (owner != services.supabase?.userId) {
@@ -204,6 +205,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
           final answer = await services.ai.chatAboutPage(
             prompt: prompt,
             history: history,
+            studySessionId: _recordId,
             subject: _activeSubject,
             language: _services.languageCode,
             studentContext: _services.studentProfile.profile?.aiContext,

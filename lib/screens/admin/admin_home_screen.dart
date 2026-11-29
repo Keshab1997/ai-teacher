@@ -217,12 +217,12 @@ class _KeysTab extends StatelessWidget {
         _Banner(
           color: configured ? AppColors.mint : AppColors.marigold,
           icon: configured ? Icons.hub_rounded : Icons.hub_outlined,
-          title: configured ? 'AI Key Hub configured' : 'Configure AI Key Hub',
+          title: configured ? 'AI proxy configured' : 'Configure AI proxy',
           body: configured
-              ? 'AI Teacher is registered as ${AppConfig.aiHubAppId}. Provider '
-                  'keys stay in the Hub; this app uses a revocable app token.'
-              : 'Register AI Teacher in the Hub dashboard, create its app token, '
-                  'and supply AI_HUB_TOKEN when building the app.',
+              ? 'Requests use the authenticated teacher-ai server gate. Hub '
+                  'credentials stay in Supabase secrets; check server health separately.'
+              : 'Configure SUPABASE_URL and SUPABASE_ANON_KEY. Set '
+                  'TEACHER_HUB_APP_ID and TEACHER_HUB_TOKEN only in Supabase secrets.',
         ),
         const SizedBox(height: 12),
         _AdminTile(
@@ -707,8 +707,8 @@ class _ServerTab extends StatelessWidget {
         'AI Key Hub',
         AppConfig.aiHubConfigured,
         AppConfig.aiHubConfigured
-            ? 'Connected — provider keys and quotas are managed centrally.'
-            : 'Register AI Teacher in the dashboard and build with AI_HUB_TOKEN.',
+            ? 'Proxy configured — server credentials must be checked separately.'
+            : 'Configure Supabase and the teacher-ai server secrets.',
       ),
       (
         'Supabase (app backend)',
@@ -719,9 +719,9 @@ class _ServerTab extends StatelessWidget {
       ),
       (
         'Server-gated AI',
-        AppConfig.aiExplainEndpoint.trim().isNotEmpty,
-        'Optional fallback only; AI Key Hub is the default primary route. '
-            'See SECURITY.md for the Hub token/quota model.',
+        AppConfig.aiHubConfigured,
+        'Authenticated teacher-ai proxy; no client fallback. '
+            'Verified admins have unlimited app quota, not unlimited provider budget.',
       ),
       (
         'Play Billing products',
