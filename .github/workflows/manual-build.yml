@@ -26,25 +26,17 @@ jobs:
       build-apk: ${{ inputs.format == 'apk' }}
       build-aab: ${{ inputs.format == 'aab' }}
       artifact-retention-days: 14
-      # Client configuration and Firebase identifiers compile into the APK.
-      # AI requests use the authenticated Supabase gate; Hub credentials
-      # belong only in Supabase secrets, never in this client artifact.
+      # Public Supabase project endpoint/anon key and optional welcome video URL
+      # compile into the APK/AAB. AI requests use the authenticated Supabase
+      # gate; Hub credentials belong only in Supabase secrets, never here.
       dart-defines: |
-        FIREBASE_API_KEY=${{ vars.FIREBASE_API_KEY }}
-        FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }}
-        FIREBASE_APP_ID=${{ vars.FIREBASE_APP_ID }}
-        FIREBASE_MESSAGING_SENDER_ID=${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
-        FIREBASE_STORAGE_BUCKET=${{ vars.FIREBASE_STORAGE_BUCKET }}
         SUPABASE_URL=${{ vars.SUPABASE_URL }}
         SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }}
-        AI_EXPLAIN_ENDPOINT=${{ vars.AI_EXPLAIN_ENDPOINT }}
         WELCOME_VIDEO_URL=${{ vars.WELCOME_VIDEO_URL }}
     secrets:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-      # Optional for apps using ImgBB; extractable from the built APK/AAB.
-      IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
       # Read-only access used only to fetch the private Dart client dependency.
       AI_HUB_GIT_READ_TOKEN: ${{ secrets.AI_HUB_GIT_READ_TOKEN }}

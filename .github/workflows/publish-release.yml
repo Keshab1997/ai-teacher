@@ -44,4 +44,11 @@ jobs:
       play-package-name: ${{ inputs.package_name }}
       play-whats-new-directory: ${{ inputs.upload_to_play_internal && 'distribution/whatsnew' || '' }}
       play-status: completed
+      # Public Supabase project endpoint/anon key and optional welcome video URL
+      # compile into the signed client. Server AI Hub credentials stay in
+      # Supabase Edge Function secrets, never in dart-defines.
+      dart-defines: |
+        SUPABASE_URL=${{ vars.SUPABASE_URL }}
+        SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }}
+        WELCOME_VIDEO_URL=${{ vars.WELCOME_VIDEO_URL }}
     secrets: inherit
