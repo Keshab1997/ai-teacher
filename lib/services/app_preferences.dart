@@ -3,6 +3,7 @@ import 'package:local_vault_backup/local_vault_backup.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_config.dart';
+import '../models/ai_language.dart';
 
 /// The languages the UI is actually written in.
 ///
@@ -15,40 +16,59 @@ const List<Locale> kTeacherLocales = <Locale>[
   Locale('en'),
 ];
 
-/// Persists user UI preferences (ThemeMode & EN/বাংলা language) locally via
-/// [SharedPreferences], with an in-memory constructor for fast offline tests
-/// and a ready-made [VaultBackupEngine] adapter for encrypted backups.
+/// Persists user UI preferences (ThemeMode, EN/বাংলা UI language, and independent
+/// AI Teaching & Voice language) locally via [SharedPreferences], with an
+/// in-memory constructor for fast offline tests and a [VaultBackupEngine] adapter.
 class AppPreferences extends ChangeNotifier {
   AppPreferences._({
     required SharedPreferences? prefs,
     required ThemeMode themeMode,
     required bool isBangla,
+    String aiLanguage = AiLanguages.autoCode,
   })  : _prefs = prefs,
         _themeMode = themeMode,
-        _isBangla = isBangla;
+        _isBangla = isBangla,
+        _aiLanguage = AiLanguages.byCode(aiLanguage).code;
 
   /// Ephemeral preferences for widget tests and local screenshot rendering.
   factory AppPreferences.inMemory({
     ThemeMode themeMode = ThemeMode.system,
     bool isBangla = AppConfig.defaultBangla,
+    String aiLanguage = AiLanguages.autoCode,
   }) {
     return AppPreferences._(
       prefs: null,
       themeMode: themeMode,
       isBangla: isBangla,
+      aiLanguage: aiLanguage,
     );
   }
 
   static const String _themeKey = 'app_theme_mode';
   static const String _banglaKey = 'app_is_bangla';
+  static const String _aiLanguageKey = 'app_ai_language';
   static const String _accountPromptKey = 'app_account_prompt_seen';
 
   final SharedPreferences? _prefs;
   ThemeMode _themeMode;
   bool _isBangla;
+  String _aiLanguage;
 
   ThemeMode get themeMode => _themeMode;
   bool get isBangla => _isBangla;
+
+  /// Stored preference (`'auto'` or explicit language code such as `'bn'`, `'hi'`, `'es'`).
+  String get aiLanguage => _aiLanguage;
+
+  /// Concrete AI language option Deepa Madam uses right now.
+  AiLanguageOption get resolvedAiLanguage =>
+      AiLanguages.resolve(_aiLanguage, uiIsBangla: _isBangla);
+
+  /// Concrete ISO-639-1 code (`'bn'`, `'en'`, `'hi'`, `'es'`, `'ar'`, …) for AI prompts.
+  String get resolvedAiLanguageCode => resolvedAiLanguage.code;
+
+  /// Concrete BCP-47 TTS/STT locale (`'bn-IN'`, `'hi-IN'`, `'es-ES'`, …).
+  String get resolvedAiVoiceLocale => resolvedAiLanguage.ttsLocale;
 
   /// The language the UI should render in right now.
   Locale get locale => Locale(_isBangla ? 'bn' : 'en');
@@ -62,11 +82,6 @@ class AppPreferences extends ChangeNotifier {
   }
 
   /// Loads persisted preferences from [SharedPreferences].
-  ///
-  /// When the student has never picked a language, the **device locale** decides,
-  /// not a hardcoded default: a phone set to English should open in English even
-  /// though this app ships Bangla-first. [deviceLocales] is only used for that
-  /// first-run decision and is ignored once a choice is stored.
   static Future<AppPreferences> load({List<Locale>? deviceLocales}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -75,24 +90,23 @@ class AppPreferences extends ChangeNotifier {
       final isBangla = prefs.getBool(_banglaKey) ??
           _localeSuggestsBangla(deviceLocales) ??
           AppConfig.defaultBangla;
+      final aiLanguage =
+          AiLanguages.byCode(prefs.getString(_aiLanguageKey)).code;
       return AppPreferences._(
         prefs: prefs,
         themeMode: themeMode,
         isBangla: isBangla,
+        aiLanguage: aiLanguage,
       );
     } catch (_) {
       return AppPreferences.inMemory();
     }
   }
 
-  /// `null` when the device locale says nothing about Bangla vs English, so the
-  /// caller can fall back to the build default.
   static bool? _localeSuggestsBangla(List<Locale>? deviceLocales) {
     if (deviceLocales == null || deviceLocales.isEmpty) return null;
     for (final Locale locale in deviceLocales) {
       if (locale.languageCode == 'bn') return true;
-      // A device set to English (or any non-Bangla language) is served English,
-      // because English is the app's other complete locale.
       if (locale.languageCode == 'en') return false;
     }
     return false;
@@ -112,6 +126,15 @@ class AppPreferences extends ChangeNotifier {
     await _prefs?.setBool(_banglaKey, value);
   }
 
+  /// Sets the independent language in which Deepa Madam explains & speaks.
+  Future<void> setAiLanguage(String code) async {
+    final normalized = AiLanguages.byCode(code).code;
+    if (_aiLanguage == normalized) return;
+    _aiLanguage = normalized;
+    notifyListeners();
+    await _prefs?.setString(_aiLanguageKey, normalized);
+  }
+
   Future<void> toggleBangla() => setBangla(!_isBangla);
 
   Future<void> cycleTheme() {
@@ -127,7 +150,11 @@ class AppPreferences extends ChangeNotifier {
 
   /// Exports local preferences (extend with app database tables in new apps).
   Future<Map<String, dynamic>> exportVaultData() async {
-    return <String, dynamic>{_themeKey: _themeMode.name, _banglaKey: _isBangla};
+    return <String, dynamic>{
+      _themeKey: _themeMode.name,
+      _banglaKey: _isBangla,
+      _aiLanguageKey: _aiLanguage,
+    };
   }
 
   /// Restores preferences from a verified [local_vault_backup] payload.
@@ -138,12 +165,11 @@ class AppPreferences extends ChangeNotifier {
     if (payload[_banglaKey] is bool) {
       await setBangla(payload[_banglaKey] as bool);
     }
+    if (payload[_aiLanguageKey] is String) {
+      await setAiLanguage(payload[_aiLanguageKey] as String);
+    }
   }
 
-  /// Ready-to-use offline encrypted backup & restore engine for
-  /// preferences-only callers (schema v1). The full study vault — preferences
-  /// plus owner-scoped Hive study records — uses `StudyVaultBackup` (schema
-  /// v2), which migrates these v1 backups on restore.
   VaultBackupEngine createVaultEngine() {
     return VaultBackupEngine(
       appId: AppConfig.packageId,

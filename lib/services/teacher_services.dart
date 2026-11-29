@@ -15,6 +15,7 @@ import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import '../app_config.dart';
+import '../models/ai_language.dart';
 import 'local_first_store.dart';
 import 'admin_service.dart';
 import 'ai_teacher_service.dart';
@@ -31,6 +32,7 @@ import 'supabase_session.dart';
 import 'teacher_faq_catalog.dart';
 import 'teacher_strings.dart';
 import 'student_profile_service.dart';
+import 'voice_service.dart';
 
 /// Everything a screen may need, in one object, so the widget tree stays
 /// constructor-light and every screen is trivially testable with fakes.
@@ -192,7 +194,10 @@ class TeacherServices {
       memory: StudyMemoryStore(prefs: prefs),
       shelf: shelf ?? StudyShelfService.inMemory(prefs: prefs),
       pdf: pdf ?? PdfImportService(),
-      voice: await SmartVoiceController.init(prefs: prefs),
+      voice: TeacherVoiceController(
+        prefs: prefs,
+        preferences: preferences,
+      ),
       admin: await AdminService.init(prefs: prefs),
       remoteConfig: await RemoteConfigService.init(prefs: prefs),
       supabase: await SupabaseSessionService.init(prefs: prefs),
@@ -208,7 +213,11 @@ class TeacherServices {
 
   bool get isBangla => preferences.isBangla;
 
-  String get languageCode => preferences.isBangla ? 'bn' : 'en';
+  /// Resolved language code in which Deepa Madam explains, generates homework,
+  /// answers memory doubts, and speaks — independent of [isBangla] UI locale!
+  String get languageCode => preferences.resolvedAiLanguageCode;
+
+  AiLanguageOption get aiLanguage => preferences.resolvedAiLanguage;
 
   TeacherStrings get strings =>
       preferences.isBangla ? TeacherStrings.bn : TeacherStrings.en;

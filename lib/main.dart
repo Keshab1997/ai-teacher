@@ -100,7 +100,7 @@ Future<void> main() async {
       billingBackend: PlayBillingBackend(),
       prefs: sharedPrefs,
     ),
-    buildVoiceController(),
+    buildVoiceController(preferences: preferences, prefs: sharedPrefs),
     AdminService.init(prefs: sharedPrefs),
     SupabaseSessionService.init(prefs: sharedPrefs),
     RemoteConfigService.init(prefs: sharedPrefs),

@@ -2,13 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
-/// Real TTS + STT adapter for `smart_voice_speech_kit`, so the Madam can read an
-/// explanation aloud in বাংলা or English and the student can ask a doubt by
-/// voice instead of typing.
+import '../models/ai_language.dart';
+import 'app_preferences.dart';
+
+/// Real TTS + STT adapter for `smart_voice_speech_kit`, supporting বাংলা,
+/// English, Hindi, Tamil, Telugu, Marathi, Gujarati, Urdu, Arabic, Spanish,
+/// Portuguese, Indonesian, and French locales.
 class NativeVoiceBackend extends VoiceBackend {
   NativeVoiceBackend({FlutterTts? tts, SpeechToText? speech})
       : _tts = tts ?? FlutterTts(),
@@ -87,7 +91,61 @@ class NativeVoiceBackend extends VoiceBackend {
   }
 }
 
+/// Multi-language voice controller that honours the student's chosen AI
+/// Teaching & Voice language (`preferences.resolvedAiLanguageCode`) even when
+/// the app UI is in another language.
+class TeacherVoiceController extends SmartVoiceController {
+  TeacherVoiceController({
+    required super.prefs,
+    super.backend = const NoopVoiceBackend(),
+    this.preferences,
+  });
+
+  final AppPreferences? preferences;
+  bool _customListening = false;
+
+  @override
+  bool get isListening => _customListening || super.isListening;
+
+  @override
+  Future<void> speak(String text, {String? localeOverride}) {
+    final resolvedOverride = localeOverride ??
+        AiLanguages.detectSpeechLocale(
+          text,
+          fallbackLanguageCode: preferences?.resolvedAiLanguageCode ?? 'en',
+        );
+    return super.speak(text, localeOverride: resolvedOverride);
+  }
+
+  @override
+  Future<String?> listenOnce({bool bangla = false}) async {
+    if (preferences == null) {
+      return super.listenOnce(bangla: bangla);
+    }
+    if (isListening) return null;
+    _customListening = true;
+    notifyListeners();
+    try {
+      return await backend.listenOnce(
+        localeId: preferences!.resolvedAiVoiceLocale,
+      );
+    } finally {
+      _customListening = false;
+      notifyListeners();
+    }
+  }
+}
+
 /// Builds the shared voice controller once at startup.
-Future<SmartVoiceController> buildVoiceController() {
-  return SmartVoiceController.init(backend: NativeVoiceBackend());
+Future<SmartVoiceController> buildVoiceController({
+  AppPreferences? preferences,
+  VoiceBackend? backend,
+  SharedPreferences? prefs,
+}) async {
+  final resolvedPrefs = prefs ?? await SharedPreferences.getInstance();
+  return TeacherVoiceController(
+    prefs: resolvedPrefs,
+    backend: backend ?? NativeVoiceBackend(),
+    preferences: preferences,
+  );
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:smart_charts_stats_kit/smart_charts_stats_kit.dart';
 import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
 
+import '../models/ai_language.dart';
 import '../models/scan_record.dart';
 import '../services/student_profile_service.dart';
 import '../services/subject_catalog.dart';
@@ -170,6 +171,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 14),
                     _streakBannerSection(context, streakController, bn),
                   ],
+                  const SizedBox(height: 20),
+                  StudySectionHeader(
+                    title: bn
+                        ? 'দীপা ম্যাডামের বোঝানোর ভাষা'
+                        : 'AI teaching & voice language',
+                    subtitle: bn
+                        ? 'অ্যাপের UI যে ভাষায় থাকুক, ম্যাডাম এই ভাষাতেই পড়া বোঝাবেন ও কথা বলবেন'
+                        : 'Deepa Madam explains & speaks in this language, independent of app UI',
+                    icon: Icons.translate_rounded,
+                    accentColor: AppColors.indigo,
+                    trailing: TextButton(
+                      key: const ValueKey<String>('open-ai-language-sheet'),
+                      onPressed: () => _openAiLanguageSheet(context, services),
+                      child: Text(bn ? 'সব ভাষা' : 'All languages'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _aiLanguageCard(context, services: services, bn: bn),
                   if (subjectSlices.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 20),
                     StudySectionHeader(
@@ -1093,6 +1112,117 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Future<void> _openAiLanguageSheet(
+    BuildContext context,
+    TeacherServices services,
+  ) async {
+    final String? chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _AiLanguagePickerSheet(
+        selectedCode: services.preferences.aiLanguage,
+        uiIsBangla: services.isBangla,
+      ),
+    );
+    if (chosen != null) {
+      await services.preferences.setAiLanguage(chosen);
+    }
+  }
+
+  Widget _aiLanguageCard(
+    BuildContext context, {
+    required TeacherServices services,
+    required bool bn,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final storedCode = services.preferences.aiLanguage;
+    final active = services.aiLanguage;
+    final quickCodes = <String>{
+      ...AiLanguages.quickChipCodes,
+      storedCode,
+    }.toList();
+
+    return StudySurfaceCard(
+      key: const ValueKey<String>('profile-ai-language-card'),
+      accentColor: AppColors.indigo,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const StudyIconBadge(
+                icon: Icons.record_voice_over_rounded,
+                color: AppColors.indigo,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      bn
+                          ? 'এখন কথা ও ব্যাখ্যা হচ্ছে:'
+                          : 'Currently teaching in:',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      storedCode == AiLanguages.autoCode
+                          ? '${active.displayLabel(isBangla: bn)} (${bn ? 'স্বয়ংক্রিয়' : 'Auto'})'
+                          : active.displayLabel(isBangla: bn),
+                      key: const ValueKey<String>('profile-active-ai-language'),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: bn ? 'সব ভাষা দেখো' : 'Browse all languages',
+                onPressed: () => _openAiLanguageSheet(context, services),
+                icon: const Icon(Icons.public_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final code in quickCodes)
+                Builder(
+                  builder: (context) {
+                    final opt = AiLanguages.byCode(code);
+                    final isSelected = storedCode == opt.code;
+                    return ChoiceChip(
+                      key: ValueKey<String>('ai-lang-chip-${opt.code}'),
+                      selected: isSelected,
+                      label: Text(
+                        opt.code == AiLanguages.autoCode
+                            ? (bn ? 'UI ভাষা (Auto)' : 'Match UI (Auto)')
+                            : opt.nativeName,
+                      ),
+                      onSelected: (_) =>
+                          services.preferences.setAiLanguage(opt.code),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _privacyNoteCard(
     BuildContext context, {
     required bool signedIn,
@@ -1653,4 +1783,149 @@ class _ProfileEditorState extends State<StudentProfileEditor> {
               : null,
         ),
       );
+}
+
+class _AiLanguagePickerSheet extends StatefulWidget {
+  const _AiLanguagePickerSheet({
+    required this.selectedCode,
+    required this.uiIsBangla,
+  });
+
+  final String selectedCode;
+  final bool uiIsBangla;
+
+  @override
+  State<_AiLanguagePickerSheet> createState() => _AiLanguagePickerSheetState();
+}
+
+class _AiLanguagePickerSheetState extends State<_AiLanguagePickerSheet> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final bn = widget.uiIsBangla;
+    final cs = Theme.of(context).colorScheme;
+    final q = _query.trim().toLowerCase();
+    final filtered = AiLanguages.supported.where((opt) {
+      if (q.isEmpty) return true;
+      return opt.nativeName.toLowerCase().contains(q) ||
+          opt.englishName.toLowerCase().contains(q) ||
+          opt.banglaName.toLowerCase().contains(q) ||
+          opt.code.toLowerCase().contains(q);
+    }).toList();
+
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.78,
+      minChildSize: 0.5,
+      maxChildSize: 0.94,
+      builder: (context, scrollController) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              bn
+                  ? 'দীপা ম্যাডাম কোন ভাষায় বোঝাবেন?'
+                  : 'Choose AI teaching & voice language',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                color: cs.onSurface,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              bn
+                  ? 'অ্যাপের UI ইংরেজি বা বাংলা যাই হোক, ম্যাডাম তোমার বেছে নেওয়া ভাষায় পড়া বোঝাবেন, হোমওয়ার্ক দেবেন এবং ভয়েসে কথা বলবেন।'
+                  : 'App menus stay in your UI language while Deepa Madam teaches, writes homework, and speaks in this language.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: cs.onSurfaceVariant,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey<String>('ai-language-search'),
+              onChanged: (value) => setState(() => _query = value),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search_rounded),
+                hintText: bn
+                    ? 'ভাষা খুঁজুন (বাংলা, Hindi, Español...)'
+                    : 'Search language (বাংলা, Hindi, Español...)',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: ListView.separated(
+                controller: scrollController,
+                itemCount: filtered.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final opt = filtered[index];
+                  final selected = opt.code == widget.selectedCode;
+                  return StudySurfaceCard(
+                    key: ValueKey<String>('ai-lang-option-${opt.code}'),
+                    accentColor: selected ? AppColors.mint : null,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 11,
+                    ),
+                    onTap: () => Navigator.of(context).pop(opt.code),
+                    child: Row(
+                      children: <Widget>[
+                        StudyIconBadge(
+                          icon: opt.code == AiLanguages.autoCode
+                              ? Icons.auto_awesome_rounded
+                              : Icons.translate_rounded,
+                          color: selected ? AppColors.mint : AppColors.indigo,
+                          size: 38,
+                          iconSize: 18,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                opt.displayLabel(isBangla: bn),
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: cs.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                bn ? opt.regionLabelBn : opt.regionLabelEn,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (selected)
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: AppColors.mint,
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
