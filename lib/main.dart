@@ -128,6 +128,8 @@ Future<void> main() async {
     pdf: PdfImportService(),
   );
 
+  final billing = services.entitlement.paywall.billingBackend;
+  if (billing is PlayBillingBackend) billing.bindSession(supabaseSession);
   services.ai.onServerUsage = services.entitlement.refreshServerGate;
   if (supabaseSession.isConfigured) {
     services.entitlement.bindServerGate(supabaseSession);

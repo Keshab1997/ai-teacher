@@ -46,7 +46,7 @@ class ServerAiTransport {
               'action': action,
               'messages': messages.map((m) => m.toJson()).toList()
             }))
-        .timeout(const Duration(seconds: 85))
+        .timeout(const Duration(seconds: 140))
         .whenComplete(() {
       unawaited(onUsage?.call() ?? Future<void>.value());
     });

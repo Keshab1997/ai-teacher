@@ -44,8 +44,12 @@ database or upstream/provider calls. Its source is also replaced so an ordinary
 redeploy cannot reopen the old route. `verify_jwt=false` on this tombstone only
 allows all callers to receive the upgrade notice; it grants no AI access.
 Old app versions must upgrade. The supported route remains `teacher-ai`.
-Purchase verification hardening remains a separate audit item; the gate trusts
-server subscription records. Automated quota/admin/kill-switch tests do not
+Purchase verification hardening is implemented in migration 0018 and the
+verifier/client wiring. Play credentials and real-store acceptance remain
+pending; see [Play setup and lifecycle](docs/PLAY_BILLING_SETUP.md). Play premium
+is a 15-minute verified lease, refreshed on activity after five minutes; refunds
+are not instant RTDN notifications. Trusted non-Play/admin grants retain their
+previous policy. Automated quota/admin/kill-switch tests do not
 replace full real-account acceptance testing of those boundaries.
 
 Tests (isolated, never use the fixture in a live application DB):

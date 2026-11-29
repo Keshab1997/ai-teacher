@@ -64,6 +64,18 @@ class EntitlementService extends ChangeNotifier {
     final owner = s.userId;
     try {
       if (!await s.ensureSession() || owner != s.userId) return;
+      if (!s.isAnonymous) {
+        await _gateClient!
+            .post(Uri.parse('${s.supabaseUrl}/functions/v1/verify-purchase'),
+                headers: {
+                  'apikey': s.anonKey,
+                  'Authorization': 'Bearer ${s.accessToken}',
+                  'Content-Type': 'application/json'
+                },
+                body: '{"action":"sync"}')
+            .timeout(const Duration(seconds: 65));
+        if (owner != s.userId) return;
+      }
       final response = await _gateClient!
           .post(Uri.parse('${s.supabaseUrl}/rest/v1/rpc/teacher_gate_status'),
               headers: {
@@ -83,7 +95,11 @@ class EntitlementService extends ChangeNotifier {
       _freeDoubtsPerDay = row['doubt_limit'] as int;
       notifyListeners();
     } catch (_) {
-      /* Informational cache only. Each AI request rechecks on server. */
+      // A failed refresh must not present cached Play access as permanent.
+      if (owner == s.userId) {
+        _serverPremium = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -139,7 +155,10 @@ class EntitlementService extends ChangeNotifier {
     );
   }
 
-  void _onPaywallChanged() => notifyListeners();
+  void _onPaywallChanged() {
+    notifyListeners();
+    if (_serverMode) unawaited(refreshServerGate());
+  }
 
   @override
   void dispose() {
@@ -156,7 +175,8 @@ class EntitlementService extends ChangeNotifier {
   bool get hasAiAccess =>
       _serverMode ? (_serverAdmin || _serverPremium) : paywall.isProOrAdFree;
 
-  String? get activePlanId => paywall.activePlanId;
+  String? get activePlanId =>
+      _serverMode && !_serverPremium ? null : paywall.activePlanId;
 
   Duration get passRemaining => paywall.temporaryPassRemaining;
 
@@ -229,14 +249,16 @@ class EntitlementService extends ChangeNotifier {
 
   Future<bool> purchase(String planId) async {
     final ok = await paywall.purchasePlan(planId);
+    if (_serverMode) await refreshServerGate();
     if (ok) notifyListeners();
-    return ok;
+    return _serverMode ? ok && _serverPremium : ok;
   }
 
   Future<bool> restore() async {
     final ok = await paywall.restorePurchases();
+    if (_serverMode) await refreshServerGate();
     if (ok) notifyListeners();
-    return ok;
+    return _serverMode ? ok && _serverPremium : ok;
   }
 
   Future<void> redeemPromo(String code) async {
