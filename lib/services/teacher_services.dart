@@ -37,7 +37,9 @@ class TeacherServices {
     this.diagnosticsController,
     this.onboardingController,
     this.legalController,
-  });
+  }) {
+    scans.bindSession(supabase);
+  }
 
   late final StudentProfileService studentProfile =
       StudentProfileService(session: supabase);

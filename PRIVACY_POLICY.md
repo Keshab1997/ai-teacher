@@ -46,3 +46,19 @@ https://github.com/Keshab1997/ai-teacher
 - Row-level access controls restrict students to their own profile and attendance.
   Records are retained until account deletion; deleting the auth account also
   deletes its profile and attendance records.
+
+## Explicitly saved lessons
+
+- Opening a page or chatting does not automatically add it to study history.
+  A lesson is saved only after the student selects **Save lesson** and confirms.
+- The saved snapshot contains its title, subject, page number (when available),
+  extracted page text, AI explanations and the successful user/assistant turns
+  visible at the time of saving. Saving again updates the same snapshot.
+- In a cloud-configured build these records belong to the current Supabase
+  account and can be searched, read and individually deleted from Saved lessons.
+  Opening a saved snapshot does not itself request a new AI response.
+- Original PDF/photo files are not backed up by this feature. Unsaved later
+  messages are not added unless the student saves again. AI processing and
+  attendance/usage records remain separate from saved study history.
+- Builds without cloud configuration save notes on the device only and say so.
+  Existing device-only notes are not automatically uploaded to a new account.

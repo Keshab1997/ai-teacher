@@ -43,7 +43,9 @@ final ShotEnv env = ShotEnv(
   app: (Shot shot, Widget home) => TeacherScope(
     // A Bangla shot gets the Bangla preferences scope; everything else uses the
     // shared English one, so a shot never lies about the language it renders.
-    services: (shot.name == 'home_returning' || shot.name == 'profile_demo')
+    services: (shot.name == 'home_returning' ||
+            shot.name == 'profile_demo' ||
+            shot.name.startsWith('saved_'))
         ? _returningServices!
         : (shot.name.endsWith('_bangla') ? _servicesBn! : _services!),
     child: MaterialApp(
@@ -73,7 +75,27 @@ final ShotEnv env = ShotEnv(
             extractedText: 'Plants use sunlight to make food.',
             explanation: 'Plants turn sunlight into food.',
             createdAtIso: '2026-11-29T12:00:00Z',
-            pageNumber: 24),
+            pageNumber: 24,
+            messages: <Map<String, String>>[
+              <String, String>{
+                'role': 'user',
+                'text': 'Why do plants need sunlight?'
+              },
+              <String, String>{
+                'role': 'assistant',
+                'text':
+                    'Plants use sunlight as energy to turn water and carbon dioxide into food. This process is called photosynthesis.'
+              },
+              <String, String>{
+                'role': 'user',
+                'text': 'Can you give me an easy example?'
+              },
+              <String, String>{
+                'role': 'assistant',
+                'text':
+                    'Think of a leaf as a tiny kitchen. Sunlight powers that kitchen, helping the plant prepare its own food.'
+              },
+            ]),
         ScanRecord(
             id: 'demo-fractions',
             title: 'Understanding Fractions',
@@ -125,6 +147,15 @@ TeacherServices? _servicesBn;
 TeacherServices? _returningServices;
 
 final List<Shot> shots = <Shot>[
+  Shot(
+      name: 'saved_lessons',
+      dark: false,
+      build: () => const AppShell(initialIndex: 1)),
+  Shot(
+      name: 'saved_lesson',
+      dark: false,
+      build: () =>
+          SavedLessonScreen(record: _returningServices!.scans.records.first)),
   Shot(
       name: 'profile_demo',
       dark: false,

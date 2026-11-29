@@ -4,200 +4,316 @@ import 'package:flutter/material.dart';
 
 import '../models/scan_record.dart';
 import '../services/teacher_services.dart';
-import '../theme/app_theme.dart';
+import '../widgets/clay_icon.dart';
 
-/// Everything the student saved, newest first.
-class HistoryScreen extends StatelessWidget {
+/// Only lessons explicitly saved from chat appear here.
+class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
+  @override
+  State<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends State<HistoryScreen> {
+  String _query = '';
+  String? _subject;
+
+  Future<void> _delete(ScanRecord record) async {
+    final services = TeacherScope.of(context);
+    final bn = services.isBangla;
+    final yes = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: Text(bn ? 'সেভ করা পাঠ মুছবে?' : 'Delete saved lesson?'),
+              content: Text(record.title),
+              actions: <Widget>[
+                TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: Text(bn ? 'না' : 'Cancel')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text(bn ? 'মুছে দাও' : 'Delete')),
+              ],
+            ));
+    if (yes != true) return;
+    try {
+      await services.scans.remove(record.id);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(bn
+                ? 'মোছা হয়নি। সংযোগ দেখে আবার চেষ্টা করো।'
+                : 'Could not delete. Check your connection and retry.')));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
-    final strings = services.strings;
-
+    final store = services.scans;
+    final bn = services.isBangla;
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(strings.history)),
+      appBar: AppBar(title: Text(bn ? 'সেভ করা পড়াশোনা' : 'Saved lessons')),
       body: ListenableBuilder(
-        listenable: services.scans,
-        builder: (BuildContext context, Widget? _) {
-          final records = services.scans.records;
-          if (records.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    const Icon(Icons.menu_book_rounded,
-                        size: 56, color: AppColors.indigo),
-                    const SizedBox(height: 14),
-                    Text(
-                      strings.emptyHistory,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.inkSoft),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
-            itemCount: records.length,
-            separatorBuilder: (BuildContext _, int __) =>
-                const SizedBox(height: 10),
-            itemBuilder: (BuildContext context, int index) {
-              final record = records[index];
-              return _RecordCard(
-                record: record,
-                onOpen: () => unawaited(
-                  showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    showDragHandle: true,
-                    builder: (BuildContext _) => _RecordSheet(record: record),
-                  ),
-                ),
-                onDelete: () => unawaited(services.scans.remove(record.id)),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _RecordCard extends StatelessWidget {
-  const _RecordCard({
-    required this.record,
-    required this.onOpen,
-    required this.onDelete,
-  });
-
-  final ScanRecord record;
-  final VoidCallback onOpen;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onOpen,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Container(
-                width: 42,
-                height: 42,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.mint.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  record.source == 'pdf'
-                      ? Icons.picture_as_pdf_rounded
-                      : Icons.photo_camera_rounded,
-                  color: AppColors.mint,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
+          listenable: store,
+          builder: (context, _) {
+            final subjects = store.records
+                .map((r) => r.subject)
+                .where((s) => s.isNotEmpty)
+                .toSet()
+                .toList()
+              ..sort();
+            final selected = subjects.contains(_subject) ? _subject : null;
+            final query = _query.trim().toLowerCase();
+            final records = store.records
+                .where((r) =>
+                    (selected == null || r.subject == selected) &&
+                    <String>[
+                      r.title,
+                      r.subject,
+                      r.extractedText,
+                      r.explanation,
+                      ...r.messages.map((m) => m['text'] ?? '')
+                    ].join(' ').toLowerCase().contains(query))
+                .toList();
+            return Column(children: <Widget>[
+              Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                            bn
+                                ? 'তুমি যেগুলো সেভ করেছ, শুধু সেগুলোই এখানে।'
+                                : 'Only the lessons you choose to save live here.',
+                            style: TextStyle(
+                                color: colors.onSurfaceVariant, height: 1.5)),
+                        const SizedBox(height: 14),
+                        TextField(
+                            key: const ValueKey<String>('saved-lesson-search'),
+                            onChanged: (value) =>
+                                setState(() => _query = value),
+                            decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.search_rounded),
+                                hintText: bn
+                                    ? 'বই, পাঠ বা প্রশ্ন খোঁজো…'
+                                    : 'Search books, lessons or questions…',
+                                filled: true,
+                                fillColor: colors.surface,
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                    borderSide: BorderSide.none))),
+                        const SizedBox(height: 10),
+                        SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(children: <Widget>[
+                              ChoiceChip(
+                                  label: Text(bn ? 'সব বিষয়' : 'All subjects'),
+                                  selected: selected == null,
+                                  onSelected: (_) =>
+                                      setState(() => _subject = null)),
+                              ...subjects.map((subject) => Padding(
+                                  padding: const EdgeInsets.only(left: 8),
+                                  child: ChoiceChip(
+                                      label: Text(subject),
+                                      selected: selected == subject,
+                                      onSelected: (_) =>
+                                          setState(() => _subject = subject)))),
+                            ])),
+                      ])),
+              if (store.busy) const LinearProgressIndicator(),
+              if (store.error != null)
+                ListTile(
+                    title: Text(bn
+                        ? 'Cloud sync হয়নি। আবার চেষ্টা করো।'
+                        : 'Cloud sync failed. Please retry.'),
+                    trailing: IconButton(
+                        tooltip: bn ? 'আবার চেষ্টা' : 'Retry',
+                        onPressed: () => unawaited(store.refresh()),
+                        icon: const Icon(Icons.refresh))),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      record.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      record.explanation.trim().replaceAll(RegExp(r'\s+'), ' '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: AppColors.inkSoft,
-                      ),
-                    ),
-                  ],
-                ),
+                child: RefreshIndicator(
+                    onRefresh: store.refresh,
+                    child: records.isEmpty
+                        ? ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(32),
+                            children: <Widget>[
+                                const SizedBox(height: 32),
+                                const Center(
+                                    child: ClayIcon('books', size: 80)),
+                                const SizedBox(height: 18),
+                                Text(
+                                    query.isNotEmpty || selected != null
+                                        ? (bn
+                                            ? 'মেলানো পাঠ পাওয়া যায়নি।'
+                                            : 'No matching lessons.')
+                                        : (bn
+                                            ? 'প্রথম পাঠটি সেভ করো'
+                                            : 'Your saved learning starts here'),
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                            fontWeight: FontWeight.w800)),
+                                const SizedBox(height: 8),
+                                Text(
+                                    bn
+                                        ? 'AI chat-এ “পাঠ সেভ করো” চাপলে ব্যাখ্যা ও প্রশ্নোত্তর এখানে থাকবে।'
+                                        : 'Tap “Save lesson” in AI chat to keep the explanation and conversation here.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                        color: colors.onSurfaceVariant,
+                                        height: 1.5)),
+                              ])
+                        : ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                            itemCount: records.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final record = records[index];
+                              return Card(
+                                  child: ListTile(
+                                contentPadding:
+                                    const EdgeInsets.fromLTRB(14, 8, 6, 8),
+                                leading: ClayIcon(
+                                    record.source == 'pdf' ? 'pdf' : 'books',
+                                    size: 44),
+                                title: Text(record.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14)),
+                                subtitle: Text(lessonMetadata(record, bn),
+                                    style: const TextStyle(
+                                        fontSize: 11, height: 1.6)),
+                                onTap: () => unawaited(Navigator.of(context)
+                                    .push<void>(MaterialPageRoute<void>(
+                                        builder: (_) => SavedLessonScreen(
+                                            record: record)))),
+                                trailing: IconButton(
+                                    tooltip: bn ? 'পাঠ মুছবে' : 'Delete lesson',
+                                    onPressed: store.busy
+                                        ? null
+                                        : () => unawaited(_delete(record)),
+                                    icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 21)),
+                              ));
+                            },
+                          )),
               ),
-              IconButton(
-                tooltip: 'Delete',
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline_rounded, size: 20),
-              ),
-            ],
-          ),
-        ),
-      ),
+            ]);
+          }),
     );
   }
 }
 
-class _RecordSheet extends StatelessWidget {
-  const _RecordSheet({required this.record});
+String lessonMetadata(ScanRecord record, bool bn) {
+  final date = record.createdAt;
+  return <String>[
+    if (record.subject.isNotEmpty) record.subject,
+    if (record.pageNumber != null)
+      '${bn ? 'পাতা' : 'Page'} ${record.pageNumber}',
+    '${date.day}/${date.month}/${date.year}',
+  ].join(' · ');
+}
 
+/// A read-only snapshot. Opening it never generates AI or saves another copy.
+class SavedLessonScreen extends StatelessWidget {
+  const SavedLessonScreen({super.key, required this.record});
   final ScanRecord record;
-
   @override
   Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.7,
-      maxChildSize: 0.95,
-      builder: (BuildContext context, ScrollController controller) {
-        return ListView(
-          controller: controller,
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-          children: <Widget>[
-            Text(
-              record.title,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              record.subject,
-              style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              record.explanation,
-              style: const TextStyle(fontSize: 14.5, height: 1.6),
-            ),
-            if (record.extractedText.trim().isNotEmpty) ...<Widget>[
-              const SizedBox(height: 22),
-              const Text(
-                'Original page text',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.cream,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  record.extractedText,
-                  style: const TextStyle(fontSize: 12.5, height: 1.5),
-                ),
-              ),
-            ],
-          ],
-        );
-      },
-    );
+    final services = TeacherScope.of(context);
+    return ListenableBuilder(
+        listenable: services.scans,
+        builder: (context, _) {
+          // Do not retain a previous account's content on an open detail route.
+          final available =
+              services.scans.records.any((r) => r.id == record.id);
+          final bn = services.isBangla;
+          final colors = Theme.of(context).colorScheme;
+          return Scaffold(
+            appBar: AppBar(title: Text(bn ? 'সেভ করা পাঠ' : 'Saved lesson')),
+            body: !available
+                ? Center(
+                    child: Text(bn
+                        ? 'এই পাঠ আর পাওয়া যাচ্ছে না।'
+                        : 'This lesson is no longer available.'))
+                : ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: <Widget>[
+                        Text(record.title,
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 8),
+                        Text(lessonMetadata(record, bn),
+                            style: TextStyle(color: colors.onSurfaceVariant)),
+                        const SizedBox(height: 10),
+                        Text(
+                            bn
+                                ? 'তোমার সেভ করা কপি · এখানে খুললে নতুন AI request হয় না।'
+                                : 'Your saved snapshot · Opening this does not make a new AI request.',
+                            style: TextStyle(
+                                color: colors.onSurfaceVariant, fontSize: 11)),
+                        const SizedBox(height: 18),
+                        if (record.extractedText.isNotEmpty)
+                          ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              title: Text(
+                                  bn ? 'মূল পাতার লেখা' : 'Original page text'),
+                              children: <Widget>[
+                                Padding(
+                                    padding: const EdgeInsets.only(bottom: 16),
+                                    child: SelectableText(record.extractedText))
+                              ]),
+                        if (record.messages.isEmpty)
+                          SelectableText(record.explanation,
+                              style: const TextStyle(height: 1.6))
+                        else
+                          ...record.messages.map((message) {
+                            final student = message['role'] == 'user';
+                            return Container(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                    color: student
+                                        ? colors.primaryContainer
+                                        : colors.surface,
+                                    borderRadius: BorderRadius.circular(20)),
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Text(
+                                          student
+                                              ? (bn ? 'তুমি' : 'You')
+                                              : 'Deepa Sarkar',
+                                          style: TextStyle(
+                                              color: student
+                                                  ? colors.onPrimaryContainer
+                                                  : colors.primary,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800)),
+                                      const SizedBox(height: 8),
+                                      SelectableText(message['text'] ?? '',
+                                          style: TextStyle(
+                                              height: 1.6,
+                                              color: student
+                                                  ? colors.onPrimaryContainer
+                                                  : colors.onSurface)),
+                                    ]));
+                          }),
+                      ]),
+          );
+        });
   }
 }

@@ -8,6 +8,7 @@ import '../models/scan_record.dart';
 import '../models/teacher_answer.dart';
 import '../services/entitlement_service.dart';
 import '../services/teacher_services.dart';
+import '../services/scan_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/premium_gate.dart';
 
@@ -38,6 +39,11 @@ class _ExplainScreenState extends State<ExplainScreen> {
   AiChatController? _chat;
   AiQuotaController? _packageQuota;
   bool _saved = false;
+  bool _saving = false;
+  final String _recordId = ScanStore.newId();
+  String? _conversationOwner;
+  String? _recordTitle;
+  String? _recordSubject;
 
   TeacherServices get _services => TeacherScope.of(context);
 
@@ -71,6 +77,11 @@ class _ExplainScreenState extends State<ExplainScreen> {
           if (_services.studentProfile.configured &&
               _services.studentProfile.profile == null) {
             await _services.studentProfile.refresh();
+          }
+          _conversationOwner ??= _services.supabase?.userId;
+          if (_conversationOwner != null &&
+              _conversationOwner != _services.supabase?.userId) {
+            throw StateError('Account changed. Please open a new lesson.');
           }
           return await _services.ai.chatAboutPage(
             prompt: prompt,
@@ -122,6 +133,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
       await showUpgradeSheet(context);
       return;
     }
+    setState(() => _saved = false);
     await chat.sendMessage(text);
   }
 
@@ -159,34 +171,130 @@ class _ExplainScreenState extends State<ExplainScreen> {
   }
 
   Future<void> _save() async {
-    final AiChatController? chat = _chat;
-    if (chat == null) return;
-    final String answer = chat.messages
-        .where((AiChatMessage message) =>
-            message.role == AiMessageRole.assistant && !message.isError)
-        .map((AiChatMessage message) => message.text)
+    final chat = _chat;
+    if (chat == null || chat.isGenerating || _saving) return;
+    final services = _services;
+    final messages = chat.messages
+        .where((m) =>
+            !m.isError &&
+            (m.role == AiMessageRole.user || m.role == AiMessageRole.assistant))
+        .toList();
+    final answer = messages
+        .where((m) => m.role == AiMessageRole.assistant)
+        .map((m) => m.text)
         .join('\n\n');
     if (answer.isEmpty) return;
-    await _services.scans.add(
-      ScanRecord(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        title: widget.title ??
-            (widget.pageNumber != null
-                ? '${_services.strings.pageOf} ${widget.pageNumber}'
-                : _services.strings.explanation),
-        subject: widget.subject,
+    setState(() => _saving = true);
+    if (_recordTitle == null) {
+      final title = TextEditingController(
+          text: widget.title ?? services.strings.explanation);
+      final subject = TextEditingController(text: widget.subject);
+      final metadata = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+                title: Text(services.isBangla ? 'পাঠ সেভ করো' : 'Save lesson'),
+                content: SingleChildScrollView(
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                      TextField(
+                          controller: title,
+                          maxLength: 160,
+                          decoration: InputDecoration(
+                              labelText: services.isBangla
+                                  ? 'বই / পাঠের নাম'
+                                  : 'Book / lesson title')),
+                      TextField(
+                          controller: subject,
+                          maxLength: 80,
+                          decoration: InputDecoration(
+                              labelText:
+                                  services.isBangla ? 'বিষয়' : 'Subject')),
+                      Wrap(
+                          spacing: 6,
+                          children:
+                              (services.studentProfile.profile?.subjects ??
+                                      <String>[])
+                                  .map((s) => ActionChip(
+                                      label: Text(s),
+                                      onPressed: () => subject.text = s))
+                                  .toList()),
+                      const SizedBox(height: 10),
+                      Text(
+                          services.isBangla
+                              ? 'ব্যাখ্যা ও প্রশ্নোত্তর সেভ হবে। মূল PDF বা ছবির ফাইল সেভ হবে না।'
+                              : 'Saves the explanation and conversation, not the original PDF or photo file.',
+                          style: const TextStyle(fontSize: 12)),
+                    ])),
+                actions: <Widget>[
+                  TextButton(
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                      child: Text(services.isBangla ? 'বাতিল' : 'Cancel')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                      child: Text(services.isBangla ? 'সেভ করো' : 'Save')),
+                ],
+              ));
+      if (metadata == true) {
+        _recordTitle = title.text.trim().isEmpty
+            ? services.strings.explanation
+            : title.text.trim();
+        _recordSubject = subject.text.trim().isEmpty
+            ? (services.isBangla ? 'সাধারণ' : 'General')
+            : subject.text.trim();
+      }
+      // Keep the controllers alive until the dialog's exit transition ends.
+      Future<void>.delayed(const Duration(milliseconds: 400), () {
+        title.dispose();
+        subject.dispose();
+      });
+      if (metadata != true || !mounted) {
+        if (mounted) setState(() => _saving = false);
+        return;
+      }
+    }
+    try {
+      if (_conversationOwner != null &&
+          _conversationOwner != services.supabase?.userId) {
+        throw StateError('Account changed');
+      }
+      await services.scans.add(ScanRecord(
+        id: _recordId,
+        title: _recordTitle!,
+        subject: _recordSubject!,
         source: widget.pageText != null ? 'pdf' : 'scan',
         extractedText: widget.pageText ?? '',
         explanation: answer,
-        createdAtIso: DateTime.now().toIso8601String(),
+        createdAtIso: DateTime.now().toUtc().toIso8601String(),
         pageNumber: widget.pageNumber,
-      ),
-    );
-    if (!mounted) return;
-    setState(() => _saved = true);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(_services.strings.saved)),
-    );
+        messages: messages
+            .map((m) => <String, String>{
+                  'role': m.role == AiMessageRole.user ? 'user' : 'assistant',
+                  'text': m.text,
+                })
+            .toList(),
+      ));
+      if (!mounted) return;
+      setState(() => _saved =
+          chat.messages.length == messages.length && !chat.isGenerating);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(services.scans.isCloud
+              ? (services.isBangla
+                  ? 'তোমার account-এ পাঠ ও প্রশ্নোত্তর সেভ হয়েছে।'
+                  : 'Lesson and conversation saved to your account.')
+              : (services.isBangla
+                  ? 'শুধু এই ডিভাইসে সেভ হয়েছে; cloud সংযোগ নেই।'
+                  : 'Saved on this device only; cloud is not configured.'))));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(services.isBangla
+                ? 'সেভ হয়নি। সংযোগ ও account দেখে আবার Save চাপো।'
+                : 'Not saved. Check your connection and account, then tap Save again.')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   AiChatStrings _chatStrings(bool isBangla) => isBangla
@@ -219,9 +327,18 @@ class _ExplainScreenState extends State<ExplainScreen> {
                         !message.isError,
                   ) ??
                   false;
-              return IconButton(
-                tooltip: services.strings.saveNotes,
-                onPressed: hasAnswer ? () => unawaited(_save()) : null,
+              return TextButton.icon(
+                label: Text(_saving
+                    ? (services.isBangla ? 'সেভ হচ্ছে…' : 'Saving…')
+                    : _saved
+                        ? (services.isBangla ? 'সেভ হয়েছে' : 'Saved')
+                        : (services.isBangla ? 'পাঠ সেভ করো' : 'Save lesson')),
+                onPressed: hasAnswer &&
+                        !_saving &&
+                        !_saved &&
+                        !(chat?.isGenerating ?? false)
+                    ? () => unawaited(_save())
+                    : null,
                 icon: Icon(
                   _saved
                       ? Icons.bookmark_added_rounded

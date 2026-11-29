@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:async';
 
 import 'package:ai_teacher/main.dart';
@@ -16,6 +17,7 @@ import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:app_pulse_kit/app_pulse_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
 import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
@@ -24,7 +26,7 @@ import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
-Future<TeacherServices> _buildServices() async {
+Future<TeacherServices> _buildServices({AiTeacherService? ai}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   final prefs = await SharedPreferences.getInstance();
 
@@ -56,7 +58,7 @@ Future<TeacherServices> _buildServices() async {
   return TeacherServices(
     preferences: AppPreferences.inMemory(isBangla: false),
     entitlement: entitlement,
-    ai: AiTeacherService(),
+    ai: ai ?? AiTeacherService(),
     scans: ScanStore(prefs: prefs),
     pdf: PdfImportService(),
     voice: await SmartVoiceController.init(prefs: prefs),
@@ -71,6 +73,22 @@ Future<TeacherServices> _buildServices() async {
     onboardingController: OnboardingController(),
     legalController: await LegalConsentController.create(),
   );
+}
+
+class _MemoryTeacher extends AiTeacherService {
+  int calls = 0;
+  @override
+  Future<String> chatAboutPage(
+      {required String prompt,
+      required List<AiChatMessage> history,
+      required String subject,
+      required String language,
+      String? studentContext,
+      String? pageText,
+      Uint8List? imageBytes}) async {
+    calls++;
+    return 'Plants use sunlight to make food.';
+  }
 }
 
 void main() {
@@ -221,6 +239,94 @@ void main() {
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
     expect(find.text('My profile'), findsNothing);
+  });
+
+  testWidgets(
+      'chat only saves after explicit confirmation and includes questions',
+      (tester) async {
+    final ai = _MemoryTeacher();
+    final services = await _buildServices(ai: ai);
+    await tester.pumpWidget(
+        TeacherApp(services: services, initialShowOnboarding: false));
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).last);
+    unawaited(navigator.push<void>(MaterialPageRoute<void>(
+        builder: (_) => const ExplainScreen(
+            subject: 'Science',
+            pageText: 'Plants need sunlight.',
+            title: 'Plants',
+            pageNumber: 4))));
+    await tester.pumpAndSettle();
+    expect(ai.calls, 1);
+    expect(services.scans.records, isEmpty);
+    await tester.tap(find.text('Save lesson'));
+    await tester.pumpAndSettle();
+    expect(services.scans.records, isEmpty);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(services.scans.records, isEmpty);
+    await tester.tap(find.text('Save lesson'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(services.scans.records.length, 1);
+    final saved = services.scans.records.single;
+    expect(saved.messages.map((m) => m['role']), <String>['user', 'assistant']);
+    expect(saved.messages.first['text'], 'Explain this page.');
+    expect(saved.pageNumber, 4);
+    expect(find.text('Saved'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'Why sunlight?');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(services.scans.records.single.messages.length, 2);
+    await tester.tap(find.text('Save lesson'));
+    await tester.pumpAndSettle();
+    expect(services.scans.records.length, 1);
+    expect(services.scans.records.single.messages.length, 4);
+  });
+
+  testWidgets('saved search filters by question and reading never calls AI',
+      (tester) async {
+    final ai = _MemoryTeacher();
+    final services = await _buildServices(ai: ai);
+    await services.scans.add(const ScanRecord(
+        id: 'saved-1',
+        title: 'Plants',
+        subject: 'Science',
+        source: 'pdf',
+        extractedText: '',
+        explanation: 'Plants make food.',
+        createdAtIso: '2026-11-29T12:00:00Z',
+        messages: <Map<String, String>>[
+          <String, String>{'role': 'user', 'text': 'Why chlorophyll?'},
+          <String, String>{'role': 'assistant', 'text': 'It absorbs light.'},
+        ]));
+    await services.scans.add(const ScanRecord(
+        id: 'saved-2',
+        title: 'Fractions',
+        subject: 'Maths',
+        source: 'pdf',
+        extractedText: '',
+        explanation: 'Equal parts.',
+        createdAtIso: '2026-11-28T12:00:00Z'));
+    await tester.pumpWidget(
+        TeacherApp(services: services, initialShowOnboarding: false));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('My study'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Science'));
+    await tester.pumpAndSettle();
+    expect(find.text('Plants'), findsOneWidget);
+    expect(find.text('Fractions'), findsNothing);
+    await tester.enterText(
+        find.byKey(const ValueKey<String>('saved-lesson-search')),
+        'chlorophyll');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plants'));
+    await tester.pumpAndSettle();
+    expect(find.text('Why chlorophyll?'), findsOneWidget);
+    expect(find.text('It absorbs light.'), findsOneWidget);
+    expect(ai.calls, 0);
   });
 
   testWidgets('home switches to বাংলা copy', (WidgetTester tester) async {

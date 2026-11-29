@@ -6,6 +6,8 @@ import '../services/student_profile_service.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import 'auth_screen.dart';
+import 'history_screen.dart';
+import '../widgets/clay_icon.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -50,7 +52,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
       body: ListenableBuilder(
-          listenable: store,
+          listenable: Listenable.merge(<Listenable>[store, services.scans]),
           builder: (context, _) {
             final profile = store.profile;
             final now = StudentProfileService.indiaNow();
@@ -62,7 +64,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 store.attendance.contains(StudentProfileService.dayKey(now));
             final hasName = profile?.name.isNotEmpty ?? false;
             return RefreshIndicator(
-                onRefresh: store.refresh,
+                onRefresh: () async {
+                  await Future.wait(<Future<void>>[
+                    store.refresh(),
+                    services.scans.refresh()
+                  ]);
+                },
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 30),
@@ -273,6 +280,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       const SizedBox(height: 12),
                       const LinearProgressIndicator()
                     ],
+                    const SizedBox(height: 24),
+                    _heading(context, bn ? 'সেভ করা পড়াশোনা' : 'Saved learning',
+                        Icons.bookmarks_rounded),
+                    const SizedBox(height: 12),
+                    Card(
+                        child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  Text(
+                                      bn
+                                          ? 'AI chat-এ নিজে Save করলে শুধু সেই পাঠগুলোই এখানে থাকবে।'
+                                          : 'Only lessons you explicitly save from AI chat appear here.',
+                                      style: TextStyle(
+                                          color: colors.onSurfaceVariant,
+                                          fontSize: 12,
+                                          height: 1.5)),
+                                  const SizedBox(height: 10),
+                                  if (services.scans.busy)
+                                    const LinearProgressIndicator(),
+                                  if (services.scans.records.isEmpty)
+                                    Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 16),
+                                        child: Text(
+                                            bn
+                                                ? 'এখনও কোনো পাঠ সেভ করোনি।'
+                                                : 'No saved lessons yet.',
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w700))),
+                                  ...services.scans.records
+                                      .take(2)
+                                      .map((record) => ListTile(
+                                            contentPadding: EdgeInsets.zero,
+                                            leading: const ClayIcon('books',
+                                                size: 36),
+                                            title: Text(record.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 13)),
+                                            subtitle: Text(
+                                                lessonMetadata(record, bn),
+                                                style: const TextStyle(
+                                                    fontSize: 11)),
+                                            trailing:
+                                                const Icon(Icons.chevron_right),
+                                            onTap: () => unawaited(Navigator.of(
+                                                    context)
+                                                .push<void>(
+                                                    MaterialPageRoute<void>(
+                                                        builder: (_) =>
+                                                            SavedLessonScreen(
+                                                                record:
+                                                                    record)))),
+                                          )),
+                                  OutlinedButton.icon(
+                                      onPressed: () => unawaited(
+                                          Navigator.of(context).push<void>(
+                                              MaterialPageRoute<void>(
+                                                  builder: (_) =>
+                                                      const HistoryScreen()))),
+                                      icon: const Icon(Icons.search_rounded,
+                                          size: 18),
+                                      label: Text(bn
+                                          ? 'সব পাঠ দেখো / খোঁজো'
+                                          : 'Browse & search lessons')),
+                                ]))),
                     const SizedBox(height: 24),
                     _heading(
                         context,

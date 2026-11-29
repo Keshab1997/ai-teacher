@@ -1,5 +1,5 @@
-/// A saved page the student studied — local-first, synced to Supabase when a
-/// session exists.
+/// A student-approved lesson snapshot, including the selected conversation.
+/// Cloud builds scope records to the authenticated account.
 class ScanRecord {
   const ScanRecord({
     required this.id,
@@ -10,6 +10,7 @@ class ScanRecord {
     required this.explanation,
     required this.createdAtIso,
     this.pageNumber,
+    this.messages = const <Map<String, String>>[],
   });
 
   final String id;
@@ -22,6 +23,7 @@ class ScanRecord {
   final String explanation;
   final String createdAtIso;
   final int? pageNumber;
+  final List<Map<String, String>> messages;
 
   factory ScanRecord.fromJson(Map<String, dynamic> json) {
     return ScanRecord(
@@ -33,6 +35,14 @@ class ScanRecord {
       explanation: json['explanation'] as String? ?? '',
       createdAtIso: json['created_at'] as String? ?? '',
       pageNumber: (json['page_number'] as num?)?.toInt(),
+      messages: (json['messages'] as List? ?? const <dynamic>[])
+          .map((dynamic item) => <String, String>{
+                'role': '${item['role']}',
+                'text': '${item['text'] ?? ''}',
+              })
+          .where(
+              (item) => item['role'] == 'user' || item['role'] == 'assistant')
+          .toList(),
     );
   }
 
@@ -45,6 +55,7 @@ class ScanRecord {
         'explanation': explanation,
         'created_at': createdAtIso,
         'page_number': pageNumber,
+        'messages': messages,
       };
 
   DateTime get createdAt =>
