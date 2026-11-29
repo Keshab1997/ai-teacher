@@ -32,16 +32,21 @@ a test seam, not a build option.
   compatibility: the handler itself validates every JWT via Auth `getUser`.
   Missing credentials/auth/database failures are fail-closed.
 
-## Rollout status — do not claim the old bypass is closed
+## Rollout status
 
-The new gate and migration are deployed, but a fresh **server-only** Hub app
-credential must be installed as `TEACHER_HUB_APP_ID` / `TEACHER_HUB_TOKEN` in
-Supabase secrets. The new function fails closed until then. New build routing
-requires publishing and validating that build. Only then revoke the old
-APK-embedded Hub token and retire the legacy `explain` route. Until that
-transition is complete, existing clients/old credentials can use old paths;
-this deployment does not retroactively secure those paths. Purchase verification
-hardening is a separate audit item; the gate trusts server subscription records.
+The gate and migration are deployed. Both backend Hub secret names have been
+confirmed present (values were not retrieved). The owner reports that the new
+app/setup works and the old client token has been revoked; Hub-side revocation
+is owner-reported, not independently verified by this repository's tooling.
+
+The legacy `explain` route is now a deployed HTTP 410 tombstone, with no Auth,
+database or upstream/provider calls. Its source is also replaced so an ordinary
+redeploy cannot reopen the old route. `verify_jwt=false` on this tombstone only
+allows all callers to receive the upgrade notice; it grants no AI access.
+Old app versions must upgrade. The supported route remains `teacher-ai`.
+Purchase verification hardening remains a separate audit item; the gate trusts
+server subscription records. Automated quota/admin/kill-switch tests do not
+replace full real-account acceptance testing of those boundaries.
 
 Tests (isolated, never use the fixture in a live application DB):
 

@@ -35,7 +35,14 @@ flutter run \
 select production AI routing. The manual Android workflow no longer forwards a
 Hub token. No app build should contain the backend credential.
 
-## Staged rollout — incomplete until validated
+## Rollout record
+
+- Backend secret names confirmed present; owner reports new app working.
+- Owner reports old client token revoked (not independently Hub-verified).
+- Legacy `explain` deployed as a no-upstream HTTP 410 tombstone; matching source
+  prevents accidental restoration on redeploy. `teacher-ai` was not changed.
+
+## Staged rollout checklist
 
 1. Deploy gate/schema and install the new backend credential.
 2. Human runs the manual CI workflow, builds and distributes the new app.
