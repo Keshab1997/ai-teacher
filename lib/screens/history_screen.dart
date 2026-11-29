@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:smart_pdf_export_kit/smart_pdf_export_kit.dart';
+import 'package:smart_search_filter_kit/smart_search_filter_kit.dart';
 
 import '../models/scan_record.dart';
 import '../services/teacher_services.dart';
@@ -17,6 +20,7 @@ class HistoryScreen extends StatefulWidget {
 class _HistoryScreenState extends State<HistoryScreen> {
   String _query = '';
   String? _subject;
+  bool _newestFirst = true;
 
   Future<void> _delete(ScanRecord record) async {
     final services = TeacherScope.of(context);
@@ -66,18 +70,25 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 .toList()
               ..sort();
             final selected = subjects.contains(_subject) ? _subject : null;
-            final query = _query.trim().toLowerCase();
-            final records = store.records
-                .where((r) =>
-                    (selected == null || r.subject == selected) &&
-                    <String>[
-                      r.title,
-                      r.subject,
-                      r.extractedText,
-                      r.explanation,
-                      ...r.messages.map((m) => m['text'] ?? '')
-                    ].join(' ').toLowerCase().contains(query))
-                .toList();
+            final subjectFiltered = store.records
+                .where((r) => selected == null || r.subject == selected)
+                .toList()
+              ..sort((a, b) => _newestFirst
+                  ? b.createdAt.compareTo(a.createdAt)
+                  : a.createdAt.compareTo(b.createdAt));
+            final records = SmartQueryMatcher.filterAndRank<ScanRecord>(
+              items: subjectFiltered,
+              query: _query,
+              fieldsOf: (ScanRecord r) => <String>[
+                r.title,
+                r.subject,
+                r.pageNumber?.toString() ?? '',
+                r.extractedText,
+                r.explanation,
+                ...r.messages.map((m) => m['text'] ?? ''),
+              ],
+            );
+            final hasQuery = _query.trim().isNotEmpty;
             return Column(children: <Widget>[
               Padding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
@@ -98,8 +109,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             decoration: InputDecoration(
                                 prefixIcon: const Icon(Icons.search_rounded),
                                 hintText: bn
-                                    ? 'বই, পাঠ বা প্রশ্ন খোঁজো…'
-                                    : 'Search books, lessons or questions…',
+                                    ? 'বই, পাঠ, পাতা বা প্রশ্ন খোঁজো…'
+                                    : 'Search books, lessons, pages or questions…',
                                 filled: true,
                                 fillColor: colors.surface,
                                 border: OutlineInputBorder(
@@ -109,6 +120,23 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             child: Row(children: <Widget>[
+                              ActionChip(
+                                key:
+                                    const ValueKey<String>('saved-lesson-sort'),
+                                avatar: Icon(
+                                  _newestFirst
+                                      ? Icons.arrow_downward_rounded
+                                      : Icons.arrow_upward_rounded,
+                                  size: 16,
+                                ),
+                                label: Text(_newestFirst
+                                    ? (bn ? 'নতুন আগে' : 'Newest')
+                                    : (bn ? 'পুরোনো আগে' : 'Oldest')),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => setState(
+                                    () => _newestFirst = !_newestFirst),
+                              ),
+                              const SizedBox(width: 8),
                               ChoiceChip(
                                   label: Text(bn ? 'সব বিষয়' : 'All subjects'),
                                   selected: selected == null,
@@ -152,7 +180,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     child: ClayIcon('books', size: 80)),
                                 const SizedBox(height: 18),
                                 Text(
-                                    query.isNotEmpty || selected != null
+                                    hasQuery || selected != null
                                         ? (bn
                                             ? 'মেলানো পাঠ পাওয়া যায়নি।'
                                             : 'No matching lessons.')
@@ -229,10 +257,125 @@ String lessonMetadata(ScanRecord record, bool bn) {
   ].join(' · ');
 }
 
-/// A read-only snapshot. Opening it never generates AI or saves another copy.
+/// Formats a saved lesson snapshot as clean plain-text/Markdown study notes.
+String formatSavedLessonNotes(ScanRecord record, {required bool bangla}) {
+  final buffer = StringBuffer()..writeln('# ${record.title}');
+  final meta = lessonMetadata(record, bangla);
+  if (meta.isNotEmpty) {
+    buffer.writeln(meta);
+  }
+  buffer.writeln();
+  if (record.extractedText.trim().isNotEmpty) {
+    buffer
+      ..writeln('## ${bangla ? 'মূল পাতার লেখা' : 'Original page text'}')
+      ..writeln(record.extractedText.trim())
+      ..writeln();
+  }
+  if (record.messages.isEmpty) {
+    if (record.explanation.trim().isNotEmpty) {
+      buffer
+        ..writeln('## Deepa Sarkar')
+        ..writeln(record.explanation.trim());
+    }
+  } else {
+    for (final message in record.messages) {
+      final text = (message['text'] ?? '').trim();
+      if (text.isEmpty) continue;
+      final speaker = message['role'] == 'user'
+          ? (bangla ? 'তুমি' : 'You')
+          : 'Deepa Sarkar';
+      buffer
+        ..writeln('### $speaker')
+        ..writeln(text)
+        ..writeln();
+    }
+  }
+  return buffer.toString().trim();
+}
+
+List<List<String>> _chunkPdfEntry(String speaker, String text) {
+  final normalized = text.replaceAll('\r\n', '\n').trim();
+  if (normalized.isEmpty) return const <List<String>>[];
+  final rows = <List<String>>[];
+  var first = true;
+  for (final paragraph in normalized.split(RegExp(r'\n{2,}'))) {
+    final clean = paragraph.trim();
+    if (clean.isEmpty) continue;
+    for (var start = 0; start < clean.length; start += 420) {
+      final end = (start + 420) < clean.length ? start + 420 : clean.length;
+      rows.add(<String>[first ? speaker : '', clean.substring(start, end)]);
+      first = false;
+    }
+  }
+  return rows;
+}
+
+PdfLedgerReportSpec _savedLessonPdfSpec(ScanRecord record) {
+  final date = record.createdAt;
+  final dateText = '${date.day}/${date.month}/${date.year}';
+  final rows = <List<String>>[
+    if (record.extractedText.trim().isNotEmpty)
+      ..._chunkPdfEntry('Page text', record.extractedText),
+    if (record.messages.isEmpty)
+      ..._chunkPdfEntry('Deepa Sarkar', record.explanation)
+    else
+      for (final message in record.messages)
+        ..._chunkPdfEntry(
+          message['role'] == 'user' ? 'Student' : 'Deepa Sarkar',
+          message['text'] ?? '',
+        ),
+  ];
+  if (rows.isEmpty) {
+    rows.add(<String>['Notes', record.title]);
+  }
+  return PdfLedgerReportSpec(
+    title: record.title.isEmpty ? 'Saved Lesson' : record.title,
+    subtitle: lessonMetadata(record, false),
+    appName: 'AI Teacher',
+    generatedAtText: 'Saved study sheet · $dateText',
+    summaryMetrics: <PdfSummaryMetric>[
+      if (record.subject.isNotEmpty)
+        PdfSummaryMetric(label: 'Subject', value: record.subject),
+      if (record.pageNumber != null)
+        PdfSummaryMetric(label: 'Page', value: '${record.pageNumber}'),
+      PdfSummaryMetric(
+        label: 'Entries',
+        value: '${record.messages.isEmpty ? 1 : record.messages.length}',
+      ),
+    ],
+    headers: const <String>['Section', 'Study Notes'],
+    rows: rows,
+  );
+}
+
+String _safePdfFileName(String raw) {
+  final slug = raw
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+      .replaceAll(RegExp(r'^_+|_+$'), '');
+  return '${slug.isEmpty ? 'study_notes' : slug}.pdf';
+}
+
+/// A read-only snapshot. Opening or exporting never calls AI or saves a copy.
 class SavedLessonScreen extends StatelessWidget {
-  const SavedLessonScreen({super.key, required this.record});
+  const SavedLessonScreen({
+    super.key,
+    required this.record,
+    this.onPdfExported,
+  });
+
   final ScanRecord record;
+  final Future<void> Function(Uint8List bytes, String fileName)? onPdfExported;
+
+  Future<void> _copyNotes(BuildContext context, bool bn) async {
+    final notes = formatSavedLessonNotes(record, bangla: bn);
+    await Clipboard.setData(ClipboardData(text: notes));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(bn ? 'পড়ার নোট কপি হয়েছে।' : 'Study notes copied.'),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
@@ -245,7 +388,18 @@ class SavedLessonScreen extends StatelessWidget {
           final bn = services.isBangla;
           final colors = Theme.of(context).colorScheme;
           return Scaffold(
-            appBar: AppBar(title: Text(bn ? 'সেভ করা পাঠ' : 'Saved lesson')),
+            appBar: AppBar(
+              title: Text(bn ? 'সেভ করা পাঠ' : 'Saved lesson'),
+              actions: <Widget>[
+                if (available)
+                  IconButton(
+                    key: const ValueKey<String>('saved-lesson-copy-notes'),
+                    tooltip: bn ? 'নোট কপি করো' : 'Copy study notes',
+                    onPressed: () => unawaited(_copyNotes(context, bn)),
+                    icon: const Icon(Icons.copy_all_rounded),
+                  ),
+              ],
+            ),
             body: !available
                 ? Center(
                     child: Text(bn
@@ -265,10 +419,68 @@ class SavedLessonScreen extends StatelessWidget {
                         const SizedBox(height: 10),
                         Text(
                             bn
-                                ? 'তোমার সেভ করা কপি · এখানে খুললে নতুন AI request হয় না।'
-                                : 'Your saved snapshot · Opening this does not make a new AI request.',
+                                ? 'তোমার সেভ করা কপি · এখানে খুললে বা PDF তৈরি করলে নতুন AI request হয় না।'
+                                : 'Your saved snapshot · Opening or exporting does not make a new AI request.',
                             style: TextStyle(
                                 color: colors.onSurfaceVariant, fontSize: 11)),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: <Widget>[
+                            FilledButtonTheme(
+                              data: FilledButtonThemeData(
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, 40),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              child: PdfExportButton(
+                                key: const ValueKey<String>(
+                                  'saved-lesson-export-pdf',
+                                ),
+                                fileName: _safePdfFileName(record.title),
+                                buildPdfBytes: () =>
+                                    SmartPdfExporter.buildLedgerReport(
+                                  _savedLessonPdfSpec(record),
+                                ),
+                                onExported:
+                                    (Uint8List bytes, String fileName) async {
+                                  final kb =
+                                      (bytes.length / 1024).toStringAsFixed(1);
+                                  final summary =
+                                      '${formatSavedLessonNotes(record, bangla: bn)}\n\n[PDF: $fileName ($kb KB)]';
+                                  await Clipboard.setData(
+                                    ClipboardData(text: summary),
+                                  );
+                                  if (onPdfExported != null) {
+                                    await onPdfExported!(bytes, fileName);
+                                  }
+                                },
+                                strings: bn
+                                    ? const PdfStrings.bn()
+                                    : const PdfStrings.en(),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  unawaited(_copyNotes(context, bn)),
+                              icon: const Icon(Icons.copy_rounded, size: 17),
+                              label: Text(bn ? 'নোট কপি' : 'Copy notes'),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 18),
                         if (record.extractedText.isNotEmpty)
                           ExpansionTile(

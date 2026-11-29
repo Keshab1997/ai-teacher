@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:smart_charts_stats_kit/smart_charts_stats_kit.dart';
+import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
 
 import '../services/student_profile_service.dart';
 import '../services/subject_catalog.dart';
@@ -55,8 +57,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
       body: ListenableBuilder(
-          listenable: Listenable.merge(
-              <Listenable>[store, services.scans, services.homework]),
+          listenable: Listenable.merge(<Listenable>[
+            store,
+            services.scans,
+            services.homework,
+            if (services.streakController != null) services.streakController!,
+          ]),
           builder: (context, _) {
             final profile = store.profile;
             final now = StudentProfileService.indiaNow();
@@ -139,24 +145,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                     size: 32,
                                                     color:
                                                         AppColors.indigoDeep)),
-                                        const Spacer(),
-                                        Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 10, vertical: 6),
-                                            decoration: BoxDecoration(
-                                                color: Colors.white
-                                                    .withValues(alpha: 0.12),
-                                                borderRadius:
-                                                    BorderRadius.circular(20)),
-                                            child: Text(
-                                                bn
-                                                    ? 'আমার পড়ার জগৎ'
-                                                    : 'MY LEARNING SPACE',
-                                                style: const TextStyle(
-                                                    color: Color(0xFFFFE6A0),
-                                                    fontSize: 9,
-                                                    fontWeight: FontWeight.w800,
-                                                    letterSpacing: 0.8))),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Align(
+                                            alignment: Alignment.topRight,
+                                            child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 6),
+                                                decoration: BoxDecoration(
+                                                    color: Colors.white
+                                                        .withValues(
+                                                            alpha: 0.12),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            20)),
+                                                child: Text(
+                                                    bn
+                                                        ? 'আমার পড়ার জগৎ'
+                                                        : 'MY LEARNING SPACE',
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    textAlign: TextAlign.right,
+                                                    style: const TextStyle(
+                                                        color:
+                                                            Color(0xFFFFE6A0),
+                                                        fontSize: 9,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        letterSpacing: 0.8))),
+                                          ),
+                                        ),
                                       ]),
                                   const SizedBox(height: 18),
                                   Text(
@@ -226,6 +247,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               const Color(0xFFFFEDBA),
                               AppColors.indigoDeep)),
                     ]),
+                    if (services.streakController != null) ...<Widget>[
+                      const SizedBox(height: 18),
+                      LayoutBuilder(
+                        builder:
+                            (BuildContext context, BoxConstraints constraints) {
+                          final scale =
+                              MediaQuery.textScalerOf(context).scale(14) / 14;
+                          final minNeeded = 320 * scale;
+                          final card = StreakBannerCard(
+                            controller: services.streakController!,
+                            strings: bn
+                                ? const StreakStrings.bn()
+                                : const StreakStrings.en(),
+                          );
+                          if (constraints.maxWidth >= minNeeded) return card;
+                          return FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.topCenter,
+                            child: SizedBox(width: minNeeded, child: card),
+                          );
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    _heading(
+                        context,
+                        bn ? 'বিষয়ভিত্তিক পড়াশোনা' : 'Study by subject',
+                        Icons.pie_chart_rounded),
+                    const SizedBox(height: 12),
+                    _subjectBreakdownCard(context, services, bn),
                     const SizedBox(height: 24),
                     _heading(context, bn ? 'আমার পড়াশোনা' : 'My study details',
                         Icons.auto_stories_rounded),
@@ -694,6 +745,159 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     .titleMedium
                     ?.copyWith(fontWeight: FontWeight.w800))),
       ]);
+
+  static const List<Color> _subjectPalette = <Color>[
+    AppColors.indigo,
+    AppColors.marigold,
+    AppColors.mint,
+    AppColors.coral,
+    AppColors.plum,
+    Color(0xFF2B8CBE),
+    Color(0xFFE67E22),
+    Color(0xFF4CAF50),
+  ];
+
+  String _shortChartLabel(String text, int maxChars) {
+    final chars = text.characters;
+    if (chars.length <= maxChars) return text;
+    return '${chars.take(maxChars - 1)}…';
+  }
+
+  Widget _subjectBreakdownCard(
+      BuildContext context, TeacherServices services, bool bn) {
+    final colors = Theme.of(context).colorScheme;
+    final counts = <String, int>{};
+    void addSubject(String raw) {
+      final trimmed = raw.trim();
+      final key =
+          trimmed.isEmpty ? '__other__' : SubjectCatalog.canonical(trimmed);
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+
+    for (final record in services.scans.records) {
+      addSubject(record.subject);
+    }
+    for (final task in services.homework.records) {
+      addSubject(task.subject);
+    }
+
+    final entries = counts.entries.toList()
+      ..sort((a, b) {
+        final cmp = b.value.compareTo(a.value);
+        return cmp != 0 ? cmp : a.key.compareTo(b.key);
+      });
+
+    String displayName(String key) => key == '__other__'
+        ? (bn ? 'অন্যান্য' : 'Other')
+        : SubjectCatalog.label(key, bn);
+
+    final slices = <ChartSliceDatum>[
+      for (var i = 0; i < entries.length; i++)
+        ChartSliceDatum(
+          label: _shortChartLabel(displayName(entries[i].key), 12),
+          value: entries[i].value.toDouble(),
+          color: _subjectPalette[i % _subjectPalette.length],
+        ),
+    ];
+
+    return Card(
+      key: const ValueKey<String>('profile-subject-breakdown'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              bn
+                  ? 'সেভ করা পাঠ ও Homework মিলিয়ে বিষয়ভিত্তিক হিসাব।'
+                  : 'Combined breakdown of your saved lessons and homework.',
+              style: TextStyle(
+                color: colors.onSurfaceVariant,
+                fontSize: 12,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 14),
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                final maxUnits = slices.fold<int>(
+                  0,
+                  (int prev, ChartSliceDatum s) =>
+                      s.label.length > prev ? s.label.length : prev,
+                );
+                final estimatedLabelWidth = (maxUnits + 6) * 13.0 + 32;
+                final baseNeeded =
+                    estimatedLabelWidth > 280 ? estimatedLabelWidth : 280.0;
+                final minNeeded = baseNeeded * scale;
+                final chart = SmartDonutChart(
+                  slices: slices,
+                  size: 148,
+                  strokeWidth: 20,
+                  currencySymbol: '',
+                  bangla: bn,
+                  strings: bn ? const ChartStrings.bn() : const ChartStrings(),
+                );
+                if (constraints.maxWidth >= minNeeded) return chart;
+                return FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: SizedBox(width: minNeeded, child: chart),
+                );
+              },
+            ),
+            if (entries.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (var i = 0; i < entries.length; i++)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color:
+                                  _subjectPalette[i % _subjectPalette.length],
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              '${displayName(entries[i].key)}: '
+                              '${ChartValueFormatter.compactCurrency(entries[i].value.toDouble(), symbol: '', bangla: bn)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _legend(Color color, String label) =>
       Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
