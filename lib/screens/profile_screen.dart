@@ -181,10 +181,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         : 'Deepa Madam explains & speaks in this language, independent of app UI',
                     icon: Icons.translate_rounded,
                     accentColor: AppColors.indigo,
-                    trailing: TextButton(
-                      onPressed: () => _openAiLanguageSheet(context, services),
-                      child: Text(bn ? 'সব ভাষা' : 'All languages'),
-                    ),
                   ),
                   const SizedBox(height: 10),
                   _aiLanguageCard(context, services: services, bn: bn),
@@ -1208,8 +1204,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       selected: isSelected,
                       label: Text(
                         opt.code == AiLanguages.autoCode
-                            ? (bn ? 'UI ভাষা (Auto)' : 'Match UI (Auto)')
+                            ? (bn ? 'অটো (UI)' : 'Auto (UI)')
                             : opt.nativeName,
+                        overflow: TextOverflow.ellipsis,
                       ),
                       onSelected: (_) =>
                           services.preferences.setAiLanguage(opt.code),
@@ -1217,6 +1214,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   },
                 ),
             ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => _openAiLanguageSheet(context, services),
+              icon: const Icon(Icons.language_rounded, size: 18),
+              label: Text(
+                bn ? 'সব ১৩টি ভাষা দেখো' : 'Browse all 13 languages',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ),
         ],
       ),
