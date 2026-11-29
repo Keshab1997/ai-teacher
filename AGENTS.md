@@ -391,10 +391,12 @@ Everything above the end marker is maintained by
 `scripts/install-agent-pack.sh` (re-run the one-liner to update it; your text
 down here is never touched).
 
-- **App:** AI Teacher — one line about what it does.
-- **App directory:** `.` (change this line if the Flutter app lives in a
-  subdirectory).
-- **Extra project rules:** _(fill in: invariants, store metadata that must stay
-  in sync, screenshots that must be regenerated, …)_
-- **Extra verification:** _(fill in: anything CI cannot see — copy changes,
-  Play Console steps, manual checks …)_
+- **App:** AI Teacher — bilingual (বাংলা + English) textbook page scanner, PDF page-by-page reader, voice-doubt study companion, MCQ homework coach, and owner-scoped Deepa Memory.
+- **App directory:** `.`
+- **Extra project rules:**
+  - Never ship AI Hub credentials in client `dart-defines`; production AI calls go exclusively through authenticated Supabase Edge Functions (`teacher-ai`).
+  - Importing a photo or PDF never invokes AI automatically — only an explicit student study action spends a metered credit or sends page content.
+  - Saved Lessons (`ScanStore`) store only conversations explicitly saved by the student; `LessonReadingScreen` and `SavedLessonScreen` are read-only snapshots (zero AI calls).
+  - Local Hive stores (`scans`, `homework`, `study_memories`) are strictly owner-scoped; never leak or merge records across accounts or into `account:signed_out`.
+  - Every AI-generated output surface must expose Google Play Generative AI reporting (`AiReportFlagButton` / `DomainDisclaimerBanner` via `smart_legal_consent_kit`).
+- **Extra verification:** Run narrow-viewport Bangla enlarged-text widget tests (`MediaQueryData(textScaler: TextScaler.linear(1.3))`) when changing primary study screens so soft-keyboard or compact phones never overflow.

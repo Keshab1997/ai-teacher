@@ -1,13 +1,19 @@
+import 'dart:async';
+
 import 'package:app_pulse_kit/app_pulse_kit.dart';
 import 'package:flutter/widgets.dart';
+import 'package:smart_app_updater_kit/smart_app_updater_kit.dart';
 import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
+import 'package:smart_help_faq_kit/smart_help_faq_kit.dart';
 import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 import 'package:smart_onboarding_kit/smart_onboarding_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
+import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
+import '../app_config.dart';
 import 'local_first_store.dart';
 import 'admin_service.dart';
 import 'ai_teacher_service.dart';
@@ -20,6 +26,7 @@ import 'homework_store.dart';
 import 'study_memory_store.dart';
 import '../models/study_memory.dart';
 import 'supabase_session.dart';
+import 'teacher_faq_catalog.dart';
 import 'teacher_strings.dart';
 import 'student_profile_service.dart';
 
@@ -43,24 +50,30 @@ class TeacherServices {
     this.diagnosticsController,
     this.onboardingController,
     this.legalController,
+    this.helpController,
+    this.updaterController,
+    this.streakController,
   })  : homework = homework ?? HomeworkStore(),
         memory = memory ?? StudyMemoryStore() {
     scans.bindSession(supabase);
     this.homework.bindSession(supabase);
     this.memory.bindSession(supabase);
-    this.homework.onRecorded = (task) => this.memory.capture(StudyMemory(
-          id: ScanStore.newId(),
-          subject: task.subject,
-          title: task.title,
-          kind: 'homework',
-          createdAtIso: DateTime.now().toUtc().toIso8601String(),
-          content:
-              'Profile at activity: ${task.studentContext}\nLesson: ${task.lessonContext}\nStatus: ${task.status}\n'
-              '${task.questions.map((q) => '${q.id}. ${q.prompt} ${q.options.isEmpty ? '' : q.options.asMap()}').join('\n')}\n'
-              '${task.isMcq && task.status == 'reviewed' ? 'Practice score: ${task.score}/5. Selected answers (zero-based): ${task.answers}. AI-generated practice key; not a school grade.\n${task.questions.map((q) => '${q.id}: correct index ${q.correctIndex}; ${q.explanation}').join('\n')}' : ''}'
-              '${task.review?.toJson() ?? ''}\n${task.submission}\n'
-              '${task.suggestions.map((s) => '${s.question}: ${s.keyPoints.join('; ')}; ${s.revise}').join('\n')}',
-        ));
+    this.homework.onRecorded = (task) {
+      unawaited(streakController?.recordActivity(xp: 15));
+      return this.memory.capture(StudyMemory(
+            id: ScanStore.newId(),
+            subject: task.subject,
+            title: task.title,
+            kind: 'homework',
+            createdAtIso: DateTime.now().toUtc().toIso8601String(),
+            content:
+                'Profile at activity: ${task.studentContext}\nLesson: ${task.lessonContext}\nStatus: ${task.status}\n'
+                '${task.questions.map((q) => '${q.id}. ${q.prompt} ${q.options.isEmpty ? '' : q.options.asMap()}').join('\n')}\n'
+                '${task.isMcq && task.status == 'reviewed' ? 'Practice score: ${task.score}/5. Selected answers (zero-based): ${task.answers}. AI-generated practice key; not a school grade.\n${task.questions.map((q) => '${q.id}: correct index ${q.correctIndex}; ${q.explanation}').join('\n')}' : ''}'
+                '${task.review?.toJson() ?? ''}\n${task.submission}\n'
+                '${task.suggestions.map((s) => '${s.question}: ${s.keyPoints.join('; ')}; ${s.revise}').join('\n')}',
+          ));
+    };
   }
 
   /// Local cleanup never emits cloud DELETE operations or clears device-only
@@ -127,6 +140,9 @@ class TeacherServices {
   final CrashDiagnosticsController? diagnosticsController;
   final OnboardingController? onboardingController;
   final LegalConsentController? legalController;
+  final HelpFaqController? helpController;
+  final SmartAppUpdaterController? updaterController;
+  final StreakController? streakController;
 
   /// In-memory wiring used by the offline screenshot harness and widget tests.
   static Future<TeacherServices> forShots({
@@ -141,6 +157,15 @@ class TeacherServices {
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues(const <String, Object>{});
     final prefs = await SharedPreferences.getInstance();
+    final helpController = HelpFaqController(items: buildTeacherFaqItems());
+    await helpController.init(prefs: prefs);
+    final updaterController = SmartAppUpdaterController(
+      androidPackageId: AppConfig.packageId,
+      mode: UpdateSourceMode.playOnly,
+      playAdapter: FakePlayStoreUpdateAdapter(),
+      installedVersionOverride: '1.0.0',
+      installedBuildOverride: 1,
+    );
     return TeacherServices(
       preferences: preferences,
       entitlement: await EntitlementService.init(
@@ -159,6 +184,9 @@ class TeacherServices {
       pulseController: pulseController,
       reviewController: reviewController,
       legalController: await LegalConsentController.create(prefs: prefs),
+      helpController: helpController,
+      updaterController: updaterController,
+      streakController: await StreakController.init(prefs: prefs),
     );
   }
 

@@ -4,10 +4,13 @@ import 'package:app_pulse_kit/app_pulse_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smart_app_updater_kit/smart_app_updater_kit.dart';
 import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
+import 'package:smart_help_faq_kit/smart_help_faq_kit.dart';
 import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 import 'package:smart_onboarding_kit/smart_onboarding_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
+import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import 'app_config.dart';
@@ -26,6 +29,7 @@ import 'services/homework_store.dart';
 import 'services/study_memory_store.dart';
 import 'services/local_study_database.dart';
 import 'services/supabase_session.dart';
+import 'services/teacher_faq_catalog.dart';
 import 'services/teacher_services.dart';
 import 'services/voice_service.dart';
 import 'theme/app_theme.dart';
@@ -109,6 +113,21 @@ Future<void> main() async {
   }
 
   final studyDatabase = await LocalStudyDatabase.open(sharedPrefs);
+  final helpController = HelpFaqController(items: buildTeacherFaqItems());
+  await helpController.init(prefs: sharedPrefs);
+  final streakController = await StreakController.init(prefs: sharedPrefs);
+  final updaterController = SmartAppUpdaterController(
+    androidPackageId: AppConfig.packageId,
+    githubRepo: 'Keshab1997/ai-teacher',
+    mode: UpdateSourceMode.playThenGitHub,
+    bundledChangelog: const <String, List<String>>{
+      '1.0.0': <String>[
+        'Scan any textbook page or import PDFs page by page with Deepa Madam',
+        'Voice doubts, Homework MCQ practice & owner-scoped Deepa Memory',
+        'Encrypted Study Vault backup, offline Help/FAQ & AI safety reporting',
+      ],
+    },
+  );
   final services = TeacherServices(
     preferences: preferences,
     pulseController: results[0] as AppPulseController,
@@ -116,6 +135,9 @@ Future<void> main() async {
     diagnosticsController: results[2] as CrashDiagnosticsController,
     onboardingController: onboardingController,
     legalController: results[4] as LegalConsentController,
+    helpController: helpController,
+    updaterController: updaterController,
+    streakController: streakController,
     entitlement: results[5] as EntitlementService,
     voice: results[6] as SmartVoiceController,
     admin: results[7] as AdminService,
@@ -135,7 +157,11 @@ Future<void> main() async {
   }
   final billing = services.entitlement.paywall.billingBackend;
   if (billing is PlayBillingBackend) billing.bindSession(supabaseSession);
-  services.ai.onServerUsage = services.entitlement.refreshServerGate;
+  services.ai.onServerUsage = () {
+    unawaited(streakController.recordActivity(xp: 10));
+    return services.entitlement.refreshServerGate();
+  };
+  unawaited(updaterController.checkForUpdates(prefs: sharedPrefs));
   if (supabaseSession.isConfigured) {
     services.entitlement.bindServerGate(supabaseSession);
   }
