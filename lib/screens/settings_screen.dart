@@ -13,25 +13,23 @@ import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 import 'package:smart_onboarding_kit/smart_onboarding_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
 import 'package:smart_share_card/smart_share_card.dart';
+import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import '../app_config.dart';
-import '../services/teacher_services.dart';
-import 'admin/admin_gate_screen.dart';
-import 'auth_screen.dart';
-import '../widgets/account_data_actions.dart';
 import '../main.dart';
 import '../services/app_preferences.dart';
 import '../services/study_vault_backup.dart';
 import '../services/teacher_faq_catalog.dart';
+import '../services/teacher_services.dart';
 import '../services/teacher_strings.dart';
+import '../theme/app_theme.dart';
+import '../widgets/account_data_actions.dart';
+import '../widgets/study_surfaces.dart';
+import 'admin/admin_gate_screen.dart';
+import 'auth_screen.dart';
 
-/// Ready-made Material 3 Settings screen with persistent ThemeMode,
-/// EN / বাংলা toggle (`bangla_kit`), encrypted Backup & Restore
-/// (`local_vault_backup`), Share Card preview (`smart_share_card`), App Tour
-/// (`smart_onboarding_kit`), offline Crash Diagnostics
-/// (`smart_crash_diagnostics_kit`), remote update check (`app_pulse_kit`),
-/// Rate & Feedback (`smart_review_feedback`), Privacy Policy link, and a
-/// hidden 5-tap version card opening `PulseDebugSheet` for QA.
+/// Studio-styled Settings screen organized into grouped surface cards for
+/// Study & Appearance, Help/Updates/Feedback, and Privacy/Backup/Account.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -118,7 +116,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 strings: bn ? const VaultStrings.bn() : const VaultStrings.en(),
                 onSaveBackup: (Uint8List bytes, String fileName) async {
                   await Clipboard.setData(
-                      ClipboardData(text: utf8.decode(bytes)));
+                    ClipboardData(text: utf8.decode(bytes)),
+                  );
                   if (sheetContext.mounted) {
                     ScaffoldMessenger.of(sheetContext).showSnackBar(
                       SnackBar(
@@ -217,6 +216,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _segmentLabel(String text) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, maxLines: 1),
+    );
+  }
+
+  Widget _divider(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Divider(
+      height: 1,
+      indent: 68,
+      endIndent: 16,
+      color: dark ? AppColors.darkBorder : AppColors.borderWarm,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -236,352 +252,561 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
         return Scaffold(
           appBar: AppBar(title: Text(strings.navSettings)),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: <Widget>[
-              Text(
-                strings.appearance,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w700,
+          body: StudyPageBackground(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+              children: <Widget>[
+                // ── 1. Study & Appearance ─────────────────────────────────
+                StudySectionHeader(
+                  title: strings.appearance,
+                  subtitle: bn
+                      ? 'থিম, ভাষা এবং পড়ার গতির পছন্দ'
+                      : 'Theme, language, and voice reading pace',
+                  icon: Icons.palette_outlined,
+                  accentColor: AppColors.indigo,
                 ),
-              ),
-              const SizedBox(height: 10),
-              SegmentedButton<ThemeMode>(
-                segments: <ButtonSegment<ThemeMode>>[
-                  ButtonSegment<ThemeMode>(
-                    value: ThemeMode.system,
-                    icon: const Icon(Icons.brightness_auto_rounded, size: 18),
-                    label: Text(strings.themeSystem),
-                  ),
-                  ButtonSegment<ThemeMode>(
-                    value: ThemeMode.light,
-                    icon: const Icon(Icons.light_mode_rounded, size: 18),
-                    label: Text(strings.themeLight),
-                  ),
-                  ButtonSegment<ThemeMode>(
-                    value: ThemeMode.dark,
-                    icon: const Icon(Icons.dark_mode_rounded, size: 18),
-                    label: Text(strings.themeDark),
-                  ),
-                ],
-                selected: <ThemeMode>{widget.preferences.themeMode},
-                onSelectionChanged: (Set<ThemeMode> next) {
-                  if (next.isNotEmpty) {
-                    unawaited(widget.preferences.setThemeMode(next.first));
-                  }
-                },
-              ),
-              const SizedBox(height: 16),
-              Card(
-                elevation: 0,
-                color: colors.surfaceContainerLow,
-                child: SwitchListTile(
-                  secondary: const Icon(Icons.translate_rounded),
-                  title: Text(strings.banglaLanguage),
-                  subtitle: Text(
-                    bn
-                        ? 'ইংরেজিতে ফিরে যেতে বন্ধ করুন'
-                        : 'Switch UI & update dialogs to বাংলা',
-                  ),
-                  value: bn,
-                  onChanged: (bool value) {
-                    unawaited(widget.preferences.setBangla(value));
-                  },
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                strings.myAccount,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Card(
-                elevation: 0,
-                color: colors.surfaceContainerLow,
-                child: ListenableBuilder(
-                  listenable: TeacherScope.of(context).supabase ??
-                      const AlwaysStoppedAnimation<double>(0),
-                  builder: (BuildContext context, Widget? _) {
-                    final session = TeacherScope.of(context).supabase;
-                    final String email = session?.email ?? '';
-                    final bool guest = email.isEmpty;
-                    return ListTile(
-                      leading: Icon(
-                        guest
-                            ? Icons.person_outline_rounded
-                            : Icons.verified_user_rounded,
-                        color: colors.primary,
-                      ),
-                      title: Text(guest ? (strings.guest) : email),
-                      subtitle: Text(
-                        guest
-                            ? (bn
-                                ? 'সাইন ইন বা অ্যাকাউন্ট খুলুন — পড়া ও প্ল্যান সেভ থাকবে'
-                                : 'Sign in or create an account to keep your pages & plan')
-                            : (bn
-                                ? 'আপনার পড়া, প্ল্যান ও ব্যবহার এই অ্যাকাউন্টে জমা হচ্ছে'
-                                : 'Pages, plan and usage are saved to this account'),
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () {
-                        unawaited(
-                          Navigator.of(context).push<void>(
-                            MaterialPageRoute<void>(
-                              builder: (BuildContext _) => const AuthScreen(),
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-              const AccountDataActions(),
-              const SizedBox(height: 20),
-              Text(
-                strings.admin,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Card(
-                elevation: 0,
-                color: colors.surfaceContainerLow,
-                child: ListTile(
-                  leading: Icon(
-                    Icons.admin_panel_settings_rounded,
-                    color: colors.primary,
-                  ),
-                  title: Text(strings.adminConsole),
-                  subtitle: Text(
-                    bn
-                        ? 'AI Key Hub, ফ্রি-টিয়ার সীমা, নোটিশ, প্রোমো কোড'
-                        : 'AI Key Hub, free-tier meters, notices, promo codes',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    unawaited(
-                      Navigator.of(context).push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (BuildContext _) => const AdminGateScreen(),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                strings.dataAndTools,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Card(
-                elevation: 0,
-                color: colors.surfaceContainerLow,
-                child: Column(
-                  children: <Widget>[
-                    ListTile(
-                      leading: const Icon(Icons.backup_outlined),
-                      title: Text(
-                        strings.backupRestore,
-                      ),
-                      subtitle: Text(
-                        bn
-                            ? 'পাসওয়ার্ডসহ অফলাইন JSON — পাঠ, হোমওয়ার্ক, মেমোরি ও সেটিংস'
-                            : 'Encrypted offline JSON backup & restore',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => unawaited(_openVaultSheet(context, bn)),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.ios_share_rounded),
-                      title: Text(strings.shareAppCard),
-                      subtitle: Text(
-                        bn
-                            ? 'বন্ধুদের সাথে ব্র্যান্ডেড কার্ড শেয়ার করুন'
-                            : 'Preview branded status card & copy caption',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => unawaited(_openShareCardSheet(context, bn)),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.auto_stories_outlined),
-                      title: Text(strings.appTour),
-                      subtitle: Text(
-                        bn
-                            ? 'শুরুর গাইড আবার দেখুন'
-                            : 'Replay the welcome walkthrough',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () {
-                        unawaited(
-                          Navigator.of(context).push<void>(
-                            MaterialPageRoute<void>(
-                              builder: (BuildContext routeCtx) =>
-                                  SmartOnboardingFlow(
-                                controller: widget.onboardingController,
-                                initialBangla: bn,
-                                slides: kTeacherOnboardingSlides,
-                                onCompleted: (bool choseBangla) {
-                                  unawaited(
-                                    widget.preferences.setBangla(
-                                      choseBangla,
+                const SizedBox(height: 10),
+                StudySurfaceCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                const StudyIconBadge(
+                                  icon: Icons.contrast_rounded,
+                                  color: AppColors.indigo,
+                                  size: 36,
+                                  iconSize: 18,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    bn ? 'রঙের মোড' : 'Theme mode',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
                                     ),
-                                  );
-                                  Navigator.of(routeCtx).pop();
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: SegmentedButton<ThemeMode>(
+                                showSelectedIcon: false,
+                                segments: <ButtonSegment<ThemeMode>>[
+                                  ButtonSegment<ThemeMode>(
+                                    value: ThemeMode.system,
+                                    icon: const Icon(
+                                      Icons.brightness_auto_rounded,
+                                      size: 16,
+                                    ),
+                                    label: _segmentLabel(strings.themeSystem),
+                                  ),
+                                  ButtonSegment<ThemeMode>(
+                                    value: ThemeMode.light,
+                                    icon: const Icon(
+                                      Icons.light_mode_rounded,
+                                      size: 16,
+                                    ),
+                                    label: _segmentLabel(strings.themeLight),
+                                  ),
+                                  ButtonSegment<ThemeMode>(
+                                    value: ThemeMode.dark,
+                                    icon: const Icon(
+                                      Icons.dark_mode_rounded,
+                                      size: 16,
+                                    ),
+                                    label: _segmentLabel(strings.themeDark),
+                                  ),
+                                ],
+                                selected: <ThemeMode>{
+                                  widget.preferences.themeMode,
+                                },
+                                onSelectionChanged: (Set<ThemeMode> next) {
+                                  if (next.isNotEmpty) {
+                                    unawaited(
+                                      widget.preferences
+                                          .setThemeMode(next.first),
+                                    );
+                                  }
                                 },
                               ),
                             ),
-                          ),
-                        );
-                      },
-                    ),
-                    if (services.helpController != null) ...<Widget>[
-                      const Divider(height: 1),
-                      HelpSettingsTile(
-                        controller: services.helpController!,
-                        isBangla: bn,
-                        supportConfig: buildTeacherSupportConfig(
-                          appVersion:
-                              widget.pulseController.currentVersion.toString(),
+                          ],
                         ),
                       ),
-                    ],
-                    if (widget.diagnosticsController != null) ...<Widget>[
-                      const Divider(height: 1),
-                      DiagnosticsSettingsTile(
-                        controller: widget.diagnosticsController!,
-                        strings: bn
-                            ? const DiagnosticsStrings.bn()
-                            : const DiagnosticsStrings.en(),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                strings.appAndUpdates,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Card(
-                elevation: 0,
-                color: colors.surfaceContainerLow,
-                child: Column(
-                  children: <Widget>[
-                    ListTile(
-                      leading: const Icon(Icons.system_update_rounded),
-                      title: Text(strings.checkForUpdates),
-                      subtitle: Text(
-                        widget.pulseController.updateStatus == UpdateStatus.none
-                            ? (bn
-                                ? 'আপনি লেটেস্ট ভার্সনে আছেন'
-                                : 'You are up to date')
-                            : widget.pulseController.updateStatus.name,
-                      ),
-                      trailing: widget.pulseController.isLoading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.refresh_rounded),
-                      onTap: () {
-                        unawaited(widget.pulseController.refresh());
-                      },
-                    ),
-                    if (services.updaterController != null) ...<Widget>[
-                      const Divider(height: 1),
-                      UpdateSettingsTile(
-                        controller: services.updaterController!,
-                        isBangla: bn,
-                      ),
-                    ],
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.star_rate_rounded),
-                      title: Text(strings.rateAndFeedback),
-                      subtitle: Text(
-                        bn
-                            ? 'অ্যাপটি কেমন লাগছে জানান'
-                            : 'Share a rating or report an issue',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () {
-                        unawaited(
-                          widget.reviewController.showNow(
-                            context,
-                            strings: bn
-                                ? const ReviewStrings.bn(
-                                    appName: AppConfig.appName,
-                                  )
-                                : const ReviewStrings.en(
-                                    appName: AppConfig.appName,
-                                  ),
-                            screenName: 'SettingsScreen',
+                      _divider(context),
+                      SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        secondary: const StudyIconBadge(
+                          icon: Icons.translate_rounded,
+                          color: AppColors.indigo,
+                        ),
+                        title: Text(
+                          strings.banglaLanguage,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
-                        );
-                      },
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.privacy_tip_outlined),
-                      title: Text(strings.privacyPolicy),
-                      trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-                      onTap: () {
+                        ),
+                        subtitle: Text(
+                          bn
+                              ? 'ইংরেজিতে ফিরে যেতে বন্ধ করুন'
+                              : 'Switch UI & update dialogs to বাংলা',
+                        ),
+                        value: bn,
+                        onChanged: (bool value) {
+                          unawaited(widget.preferences.setBangla(value));
+                        },
+                      ),
+                      _divider(context),
+                      ListenableBuilder(
+                        listenable: services.voice,
+                        builder: (BuildContext context, Widget? _) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Row(
+                                  children: <Widget>[
+                                    const StudyIconBadge(
+                                      icon: Icons.record_voice_over_rounded,
+                                      color: AppColors.plum,
+                                      size: 36,
+                                      iconSize: 18,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          Text(
+                                            bn
+                                                ? 'পড়ে শোনানোর গতি'
+                                                : 'Read-aloud speed',
+                                            style: theme.textTheme.titleSmall
+                                                ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          Text(
+                                            bn
+                                                ? 'বাংলা ও ইংরেজি ভয়েসের গতি ঠিক করুন'
+                                                : 'Adjust EN & বাংলা voice pace',
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: SegmentedButton<VoiceSpeedPreset>(
+                                    showSelectedIcon: false,
+                                    segments: <ButtonSegment<VoiceSpeedPreset>>[
+                                      ButtonSegment<VoiceSpeedPreset>(
+                                        value: VoiceSpeedPreset.slow,
+                                        label: _segmentLabel(
+                                          bn ? 'ধীরে' : 'Slow',
+                                        ),
+                                      ),
+                                      ButtonSegment<VoiceSpeedPreset>(
+                                        value: VoiceSpeedPreset.normal,
+                                        label: _segmentLabel(
+                                          bn ? 'স্বাভাবিক' : 'Normal',
+                                        ),
+                                      ),
+                                      ButtonSegment<VoiceSpeedPreset>(
+                                        value: VoiceSpeedPreset.fast,
+                                        label: _segmentLabel(
+                                          bn ? 'দ্রুত' : 'Fast',
+                                        ),
+                                      ),
+                                    ],
+                                    selected: <VoiceSpeedPreset>{
+                                      services.voice.speedPreset,
+                                    },
+                                    onSelectionChanged:
+                                        (Set<VoiceSpeedPreset> next) {
+                                      if (next.isNotEmpty) {
+                                        unawaited(
+                                          services.voice
+                                              .setSpeedPreset(next.first),
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+
+                // ── 2. Help, Updates & Feedback ───────────────────────────
+                const SizedBox(height: 22),
+                StudySectionHeader(
+                  title: strings.appAndUpdates,
+                  subtitle: bn
+                      ? 'সাহায্য, আপডেট, অ্যাপ গাইড ও মতামত'
+                      : 'Help center, updates, app tour & feedback',
+                  icon: Icons.support_agent_rounded,
+                  accentColor: AppColors.sky,
+                ),
+                const SizedBox(height: 10),
+                StudySurfaceCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: <Widget>[
+                      if (services.updaterController != null) ...<Widget>[
+                        UpdateSettingsTile(
+                          controller: services.updaterController!,
+                          isBangla: bn,
+                        ),
+                        _divider(context),
+                      ],
+                      if (services.helpController != null) ...<Widget>[
+                        HelpSettingsTile(
+                          controller: services.helpController!,
+                          isBangla: bn,
+                          supportConfig: buildTeacherSupportConfig(
+                            appVersion: widget.pulseController.currentVersion
+                                .toString(),
+                          ),
+                        ),
+                        _divider(context),
+                      ],
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        leading: const StudyIconBadge(
+                          icon: Icons.system_update_rounded,
+                          color: AppColors.sky,
+                        ),
+                        title: Text(strings.checkForUpdates),
+                        subtitle: Text(
+                          widget.pulseController.updateStatus ==
+                                  UpdateStatus.none
+                              ? (bn
+                                  ? 'আপনি লেটেস্ট ভার্সনে আছেন'
+                                  : 'You are up to date')
+                              : widget.pulseController.updateStatus.name,
+                        ),
+                        trailing: widget.pulseController.isLoading
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.refresh_rounded),
+                        onTap: () {
+                          unawaited(widget.pulseController.refresh());
+                        },
+                      ),
+                      _divider(context),
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        leading: const StudyIconBadge(
+                          icon: Icons.auto_stories_outlined,
+                          color: AppColors.plum,
+                        ),
+                        title: Text(strings.appTour),
+                        subtitle: Text(
+                          bn
+                              ? 'শুরুর গাইড আবার দেখুন'
+                              : 'Replay the welcome walkthrough',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          unawaited(
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (BuildContext routeCtx) =>
+                                    SmartOnboardingFlow(
+                                  controller: widget.onboardingController,
+                                  initialBangla: bn,
+                                  slides: kTeacherOnboardingSlides,
+                                  onCompleted: (bool choseBangla) {
+                                    unawaited(
+                                      widget.preferences.setBangla(choseBangla),
+                                    );
+                                    Navigator.of(routeCtx).pop();
+                                  },
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      _divider(context),
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        leading: const StudyIconBadge(
+                          icon: Icons.star_rate_rounded,
+                          color: AppColors.marigoldDeep,
+                        ),
+                        title: Text(strings.rateAndFeedback),
+                        subtitle: Text(
+                          bn
+                              ? 'অ্যাপটি কেমন লাগছে জানান'
+                              : 'Share a rating or report an issue',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          unawaited(
+                            widget.reviewController.showNow(
+                              context,
+                              strings: bn
+                                  ? const ReviewStrings.bn(
+                                      appName: AppConfig.appName,
+                                    )
+                                  : const ReviewStrings.en(
+                                      appName: AppConfig.appName,
+                                    ),
+                              screenName: 'SettingsScreen',
+                            ),
+                          );
+                        },
+                      ),
+                      _divider(context),
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        leading: const StudyIconBadge(
+                          icon: Icons.ios_share_rounded,
+                          color: AppColors.mint,
+                        ),
+                        title: Text(strings.shareAppCard),
+                        subtitle: Text(
+                          bn
+                              ? 'বন্ধুদের সাথে ব্র্যান্ডেড কার্ড শেয়ার করুন'
+                              : 'Preview branded status card & copy caption',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () =>
+                            unawaited(_openShareCardSheet(context, bn)),
+                      ),
+                      _divider(context),
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        leading: const StudyIconBadge(
+                          icon: Icons.info_outline_rounded,
+                          color: AppColors.indigo,
+                        ),
+                        title: const Text(AppConfig.appName),
+                        subtitle: Text(displayVer),
+                        onTap: _handleVersionTap,
+                      ),
+                    ],
+                  ),
+                ),
+
+                // ── 3. Privacy, Backup & Account ──────────────────────────
+                const SizedBox(height: 22),
+                StudySectionHeader(
+                  title: bn
+                      ? 'গোপনীয়তা, ব্যাকআপ ও অ্যাকাউন্ট'
+                      : 'Privacy, backup & account',
+                  subtitle: bn
+                      ? 'অ্যাকাউন্ট, অফলাইন ব্যাকআপ ও ডেটা নিয়ন্ত্রণ'
+                      : 'Account access, encrypted backup & controls',
+                  icon: Icons.shield_outlined,
+                  accentColor: AppColors.mint,
+                ),
+                const SizedBox(height: 10),
+                StudySurfaceCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: <Widget>[
+                      ListenableBuilder(
+                        listenable: services.supabase ??
+                            const AlwaysStoppedAnimation<double>(0),
+                        builder: (BuildContext context, Widget? _) {
+                          final session = services.supabase;
+                          final String email = session?.email ?? '';
+                          final bool guest = email.isEmpty;
+                          return ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 4,
+                            ),
+                            leading: StudyIconBadge(
+                              icon: guest
+                                  ? Icons.person_outline_rounded
+                                  : Icons.verified_user_rounded,
+                              color: guest ? AppColors.indigo : AppColors.mint,
+                            ),
+                            title: Text(
+                              guest ? strings.guest : email,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              guest
+                                  ? (bn
+                                      ? 'সাইন ইন বা অ্যাকাউন্ট খুলুন — পড়া ও প্ল্যান সেভ থাকবে'
+                                      : 'Sign in or create an account to keep your pages & plan')
+                                  : (bn
+                                      ? 'আপনার পড়া, প্ল্যান ও ব্যবহার এই অ্যাকাউন্টে জমা হচ্ছে'
+                                      : 'Pages, plan and usage are saved to this account'),
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () {
+                              unawaited(
+                                Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (BuildContext _) =>
+                                        const AuthScreen(),
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      const AccountDataActions(),
+                      _divider(context),
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        leading: const StudyIconBadge(
+                          icon: Icons.backup_outlined,
+                          color: AppColors.indigo,
+                        ),
+                        title: Text(strings.backupRestore),
+                        subtitle: Text(
+                          bn
+                              ? 'পাসওয়ার্ডসহ অফলাইন JSON — পাঠ, হোমওয়ার্ক, মেমোরি ও সেটিংস'
+                              : 'Encrypted offline JSON backup & restore',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => unawaited(_openVaultSheet(context, bn)),
+                      ),
+                      _divider(context),
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        leading: const StudyIconBadge(
+                          icon: Icons.privacy_tip_outlined,
+                          color: AppColors.mint,
+                        ),
+                        title: Text(strings.privacyPolicy),
+                        trailing: const Icon(
+                          Icons.open_in_new_rounded,
+                          size: 18,
+                        ),
+                        onTap: () {
+                          unawaited(launchPulseUrl(AppConfig.privacyPolicyUrl));
+                        },
+                      ),
+                      if (widget.diagnosticsController != null) ...<Widget>[
+                        _divider(context),
+                        DiagnosticsSettingsTile(
+                          controller: widget.diagnosticsController!,
+                          strings: bn
+                              ? const DiagnosticsStrings.bn()
+                              : const DiagnosticsStrings.en(),
+                        ),
+                      ],
+                      _divider(context),
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        leading: const StudyIconBadge(
+                          icon: Icons.admin_panel_settings_rounded,
+                          color: AppColors.coral,
+                        ),
+                        title: Text(strings.adminConsole),
+                        subtitle: Text(
+                          bn
+                              ? 'AI Key Hub, ফ্রি-টিয়ার সীমা, নোটিশ, প্রোমো কোড'
+                              : 'AI Key Hub, free-tier meters, notices, promo codes',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          unawaited(
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (BuildContext _) =>
+                                    const AdminGateScreen(),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+
+                // ── 4. Legal & Data Controls (when enabled) ───────────────
+                if (widget.legalController != null) ...<Widget>[
+                  const SizedBox(height: 22),
+                  StudySectionHeader(
+                    title: strings.privacyAndData,
+                    icon: Icons.gavel_rounded,
+                    accentColor: AppColors.plum,
+                  ),
+                  const SizedBox(height: 10),
+                  StudySurfaceCard(
+                    padding: EdgeInsets.zero,
+                    child: LegalSettingsSection(
+                      controller: widget.legalController!,
+                      strings:
+                          bn ? const LegalStrings.bn() : const LegalStrings(),
+                      privacyPolicySummary: bn
+                          ? '${AppConfig.appName}-এ পড়ার ব্যাখ্যা, প্রশ্নোত্তর ও Homework activity স্বয়ংক্রিয়ভাবে Deepa Memory-তে জমে। Cloud থাকলে নিজের account-এ sync হয়; না থাকলে এই device-এ থাকে। Profile → Deepa Memory থেকে দেখুন বা মুছুন। মূল photo/PDF ফাইল memory-তে রাখা হয় না।'
+                          : '${AppConfig.appName} automatically records lesson explanations, questions, answers and homework activity in Deepa Memory. Records sync privately to your account when cloud is configured, otherwise they stay on this device. Review or delete them under Profile → Deepa Memory. Original photo/PDF files are not stored in memory.',
+                      onOpenExternalPrivacyUrl: () {
                         unawaited(launchPulseUrl(AppConfig.privacyPolicyUrl));
                       },
                     ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.info_outline_rounded),
-                      title: const Text(AppConfig.appName),
-                      subtitle: Text(displayVer),
-                      onTap: _handleVersionTap,
-                    ),
-                  ],
-                ),
-              ),
-              if (widget.legalController != null) ...<Widget>[
-                const SizedBox(height: 20),
-                Text(
-                  strings.privacyAndData,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w700,
                   ),
-                ),
-                const SizedBox(height: 8),
-                LegalSettingsSection(
-                  controller: widget.legalController!,
-                  strings: bn ? const LegalStrings.bn() : const LegalStrings(),
-                  privacyPolicySummary: bn
-                      ? '${AppConfig.appName}-এ পড়ার ব্যাখ্যা, প্রশ্নোত্তর ও Homework activity স্বয়ংক্রিয়ভাবে Deepa Memory-তে জমে। Cloud থাকলে নিজের account-এ sync হয়; না থাকলে এই device-এ থাকে। Profile → Deepa Memory থেকে দেখুন বা মুছুন। মূল photo/PDF ফাইল memory-তে রাখা হয় না।'
-                      : '${AppConfig.appName} automatically records lesson explanations, questions, answers and homework activity in Deepa Memory. Records sync privately to your account when cloud is configured, otherwise they stay on this device. Review or delete them under Profile → Deepa Memory. Original photo/PDF files are not stored in memory.',
-                  onOpenExternalPrivacyUrl: () {
-                    unawaited(launchPulseUrl(AppConfig.privacyPolicyUrl));
-                  },
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         );
       },
