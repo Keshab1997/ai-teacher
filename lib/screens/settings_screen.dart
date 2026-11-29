@@ -10,6 +10,7 @@ import 'package:smart_app_updater_kit/smart_app_updater_kit.dart';
 import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
 import 'package:smart_help_faq_kit/smart_help_faq_kit.dart';
 import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
+import 'package:smart_notify_kit/smart_notify_kit.dart';
 import 'package:smart_onboarding_kit/smart_onboarding_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
 import 'package:smart_share_card/smart_share_card.dart';
@@ -54,6 +55,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   int _versionTapCount = 0;
+  bool _syncing = false;
 
   void _handleVersionTap() {
     _versionTapCount++;
@@ -65,8 +67,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _openVaultSheet(BuildContext context, bool bn) {
-    final services = TeacherScope.of(context);
+  Future<void> _syncAllStores(TeacherServices services, bool bn) async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    try {
+      await Future.wait<void>(<Future<void>>[
+        services.scans.refresh(),
+        services.homework.refresh(),
+        services.memory.refresh(),
+      ]);
+      if (mounted) {
+        final pending = services.hasUnsyncedAccountData;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              pending
+                  ? (bn
+                      ? 'কিছু তথ্য এখনো অফলাইন কিউতে অপেক্ষমাণ।'
+                      : 'Some items are still queued offline.')
+                  : (bn
+                      ? 'ক্লাউড সিঙ্ক সম্পন্ন হয়েছে।'
+                      : 'Cloud sync completed.'),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  Future<void> _openVaultSheet(
+    BuildContext context,
+    TeacherServices services,
+    bool bn,
+  ) {
     final supabase = services.supabase;
     // Cloud builds must never write restored records into the shared
     // `account:signed_out` scope — require an active session first.
@@ -144,7 +179,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Future<void> _openShareCardSheet(BuildContext context, bool bn) {
+  Future<void> _openShareCardSheet(
+    BuildContext context,
+    TeacherStrings strings,
+    bool bn,
+  ) {
     final cardController = SmartShareCardController();
     const playUrl =
         'https://play.google.com/store/apps/details?id=${AppConfig.packageId}';
@@ -169,7 +208,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : 'Fast, clean & offline-first',
                     playStoreUrl: playUrl,
                   ),
-                  badgeText: TeacherScope.of(context).strings.ready,
+                  badgeText: strings.ready,
                   body: Text(
                     bn
                         ? '${AppConfig.appName} ব্যবহার করে দেখুন — বাংলা ও English সাপোর্টসহ!'
@@ -207,7 +246,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   }
                 },
                 icon: const Icon(Icons.share_rounded, size: 18),
-                label: Text(TeacherScope.of(context).strings.copyShareCaption),
+                label: Text(strings.copyShareCaption),
               ),
             ],
           ),
@@ -233,8 +272,162 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildSyncShelfRow(
+    BuildContext context,
+    TeacherServices services,
+    bool bn,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        services.shelf,
+        services.scans,
+        services.homework,
+        services.memory,
+      ]),
+      builder: (BuildContext context, Widget? _) {
+        final int bookCount = services.shelf.books.length;
+        final int pageCount = services.shelf.scanImages.length;
+        final bool pending = services.hasUnsyncedAccountData;
+        final String shelfSummary = bn
+            ? '${BanglaDigits.toBangla('$bookCount')} বই · ${BanglaDigits.toBangla('$pageCount')} পাতা'
+            : '$bookCount ${bookCount == 1 ? 'book' : 'books'} · $pageCount ${pageCount == 1 ? 'page' : 'pages'}';
+        final String statusLabel = pending
+            ? (bn ? 'অফলাইন কিউতে অপেক্ষমাণ' : 'Queued offline')
+            : (bn ? 'ক্লাউড সিঙ্কড' : 'All synced');
+        final Color statusColor =
+            pending ? AppColors.marigoldDeep : AppColors.mint;
+        final IconData statusIcon =
+            pending ? Icons.cloud_upload_outlined : Icons.cloud_done_rounded;
+
+        return Padding(
+          key: const ValueKey<String>('settings-sync-status'),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  StudyIconBadge(
+                    icon: statusIcon,
+                    color: statusColor,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          bn
+                              ? 'বুকশেল্ফ ও ক্লাউড সিঙ্ক'
+                              : 'Bookshelf & cloud sync',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          shelfSummary,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: <Widget>[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(
+                                  alpha: dark ? 0.24 : 0.14,
+                                ),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: statusColor.withValues(
+                                    alpha: dark ? 0.45 : 0.35,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    statusIcon,
+                                    size: 13.5,
+                                    color: statusColor,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      statusLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: statusColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey<String>('settings-sync-now'),
+                  onPressed: _syncing
+                      ? null
+                      : () => unawaited(_syncAllStores(services, bn)),
+                  icon: _syncing
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync_rounded, size: 17),
+                  label: Text(bn ? 'সিঙ্ক করো' : 'Sync Now'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final TeacherScope? scope =
+        context.dependOnInheritedWidgetOfExactType<TeacherScope>();
+    final TeacherServices? services = scope?.services;
+    final SmartNotifyController? notifyController = services?.notifyController;
+
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[
         widget.preferences,
@@ -242,8 +435,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ]),
       builder: (BuildContext context, Widget? _) {
         final bn = widget.preferences.isBangla;
-        final services = TeacherScope.of(context);
-        final TeacherStrings strings = services.strings;
+        final TeacherStrings strings =
+            services?.strings ?? (bn ? TeacherStrings.bn : TeacherStrings.en);
         final theme = Theme.of(context);
         final colors = theme.colorScheme;
         final rawVer =
@@ -260,8 +453,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 StudySectionHeader(
                   title: strings.appearance,
                   subtitle: bn
-                      ? 'থিম, ভাষা এবং পড়ার গতির পছন্দ'
-                      : 'Theme, language, and voice reading pace',
+                      ? 'থিম, ভাষা, পড়ার গতি এবং রিমাইন্ডার'
+                      : 'Theme, language, voice pace & daily reminders',
                   icon: Icons.palette_outlined,
                   accentColor: AppColors.indigo,
                 ),
@@ -368,96 +561,128 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           unawaited(widget.preferences.setBangla(value));
                         },
                       ),
-                      _divider(context),
-                      ListenableBuilder(
-                        listenable: services.voice,
-                        builder: (BuildContext context, Widget? _) {
-                          return Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Row(
-                                  children: <Widget>[
-                                    const StudyIconBadge(
-                                      icon: Icons.record_voice_over_rounded,
-                                      color: AppColors.plum,
-                                      size: 36,
-                                      iconSize: 18,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: <Widget>[
-                                          Text(
-                                            bn
-                                                ? 'পড়ে শোনানোর গতি'
-                                                : 'Read-aloud speed',
-                                            style: theme.textTheme.titleSmall
-                                                ?.copyWith(
-                                              fontWeight: FontWeight.w700,
+                      if (services != null) ...<Widget>[
+                        _divider(context),
+                        ListenableBuilder(
+                          listenable: services.voice,
+                          builder: (BuildContext context, Widget? _) {
+                            return Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Row(
+                                    children: <Widget>[
+                                      const StudyIconBadge(
+                                        icon: Icons.record_voice_over_rounded,
+                                        color: AppColors.plum,
+                                        size: 36,
+                                        iconSize: 18,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: <Widget>[
+                                            Text(
+                                              bn
+                                                  ? 'পড়ে শোনানোর গতি'
+                                                  : 'Read-aloud speed',
+                                              style: theme.textTheme.titleSmall
+                                                  ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                             ),
-                                          ),
-                                          Text(
-                                            bn
-                                                ? 'বাংলা ও ইংরেজি ভয়েসের গতি ঠিক করুন'
-                                                : 'Adjust EN & বাংলা voice pace',
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                              color: colors.onSurfaceVariant,
+                                            Text(
+                                              bn
+                                                  ? 'বাংলা ও ইংরেজি ভয়েসের গতি ঠিক করুন'
+                                                  : 'Adjust EN & বাংলা voice pace',
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                              ),
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: SegmentedButton<VoiceSpeedPreset>(
-                                    showSelectedIcon: false,
-                                    segments: <ButtonSegment<VoiceSpeedPreset>>[
-                                      ButtonSegment<VoiceSpeedPreset>(
-                                        value: VoiceSpeedPreset.slow,
-                                        label: _segmentLabel(
-                                          bn ? 'ধীরে' : 'Slow',
-                                        ),
-                                      ),
-                                      ButtonSegment<VoiceSpeedPreset>(
-                                        value: VoiceSpeedPreset.normal,
-                                        label: _segmentLabel(
-                                          bn ? 'স্বাভাবিক' : 'Normal',
-                                        ),
-                                      ),
-                                      ButtonSegment<VoiceSpeedPreset>(
-                                        value: VoiceSpeedPreset.fast,
-                                        label: _segmentLabel(
-                                          bn ? 'দ্রুত' : 'Fast',
+                                          ],
                                         ),
                                       ),
                                     ],
-                                    selected: <VoiceSpeedPreset>{
-                                      services.voice.speedPreset,
-                                    },
-                                    onSelectionChanged:
-                                        (Set<VoiceSpeedPreset> next) {
-                                      if (next.isNotEmpty) {
-                                        unawaited(
-                                          services.voice
-                                              .setSpeedPreset(next.first),
-                                        );
-                                      }
-                                    },
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: SegmentedButton<VoiceSpeedPreset>(
+                                      showSelectedIcon: false,
+                                      segments: <ButtonSegment<
+                                          VoiceSpeedPreset>>[
+                                        ButtonSegment<VoiceSpeedPreset>(
+                                          value: VoiceSpeedPreset.slow,
+                                          label: _segmentLabel(
+                                            bn ? 'ধীরে' : 'Slow',
+                                          ),
+                                        ),
+                                        ButtonSegment<VoiceSpeedPreset>(
+                                          value: VoiceSpeedPreset.normal,
+                                          label: _segmentLabel(
+                                            bn ? 'স্বাভাবিক' : 'Normal',
+                                          ),
+                                        ),
+                                        ButtonSegment<VoiceSpeedPreset>(
+                                          value: VoiceSpeedPreset.fast,
+                                          label: _segmentLabel(
+                                            bn ? 'দ্রুত' : 'Fast',
+                                          ),
+                                        ),
+                                      ],
+                                      selected: <VoiceSpeedPreset>{
+                                        services.voice.speedPreset,
+                                      },
+                                      onSelectionChanged:
+                                          (Set<VoiceSpeedPreset> next) {
+                                        if (next.isNotEmpty) {
+                                          unawaited(
+                                            services.voice
+                                                .setSpeedPreset(next.first),
+                                          );
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                      if (notifyController != null) ...<Widget>[
+                        _divider(context),
+                        Theme(
+                          data: theme.copyWith(
+                            cardTheme: const CardThemeData(
+                              elevation: 0,
+                              color: Colors.transparent,
+                              margin: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.zero,
+                              ),
                             ),
-                          );
-                        },
-                      ),
+                          ),
+                          child: ReminderSettingsTile(
+                            key: const Key('settings-daily-reminder'),
+                            controller: notifyController,
+                            strings: bn
+                                ? const NotifyStrings.bn()
+                                : const NotifyStrings.en(),
+                            reminderTitle: bn
+                                ? 'দীপা ম্যাডামের পড়ার রিমাইন্ডার'
+                                : 'Study time with Deepa Madam',
+                            reminderBody: bn
+                                ? 'আজকের এক পাতা পড়া ও স্ট্রিক বজায় রাখো!'
+                                : 'Read one page today and keep your study streak alive!',
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -477,16 +702,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   padding: EdgeInsets.zero,
                   child: Column(
                     children: <Widget>[
-                      if (services.updaterController != null) ...<Widget>[
+                      if (services?.updaterController != null) ...<Widget>[
                         UpdateSettingsTile(
-                          controller: services.updaterController!,
+                          controller: services!.updaterController!,
                           isBangla: bn,
                         ),
                         _divider(context),
                       ],
-                      if (services.helpController != null) ...<Widget>[
+                      if (services?.helpController != null) ...<Widget>[
                         HelpSettingsTile(
-                          controller: services.helpController!,
+                          controller: services!.helpController!,
                           isBangla: bn,
                           supportConfig: buildTeacherSupportConfig(
                             appVersion: widget.pulseController.currentVersion
@@ -614,8 +839,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               : 'Preview branded status card & copy caption',
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () =>
-                            unawaited(_openShareCardSheet(context, bn)),
+                        onTap: () => unawaited(
+                          _openShareCardSheet(context, strings, bn),
+                        ),
                       ),
                       _divider(context),
                       ListTile(
@@ -642,8 +868,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ? 'গোপনীয়তা, ব্যাকআপ ও অ্যাকাউন্ট'
                       : 'Privacy, backup & account',
                   subtitle: bn
-                      ? 'অ্যাকাউন্ট, অফলাইন ব্যাকআপ ও ডেটা নিয়ন্ত্রণ'
-                      : 'Account access, encrypted backup & controls',
+                      ? 'অ্যাকাউন্ট, ক্লাউড সিঙ্ক, ব্যাকআপ ও ডেটা নিয়ন্ত্রণ'
+                      : 'Account access, cloud sync, backup & controls',
                   icon: Icons.shield_outlined,
                   accentColor: AppColors.mint,
                 ),
@@ -652,75 +878,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   padding: EdgeInsets.zero,
                   child: Column(
                     children: <Widget>[
-                      ListenableBuilder(
-                        listenable: services.supabase ??
-                            const AlwaysStoppedAnimation<double>(0),
-                        builder: (BuildContext context, Widget? _) {
-                          final session = services.supabase;
-                          final String email = session?.email ?? '';
-                          final bool guest = email.isEmpty;
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 4,
-                            ),
-                            leading: StudyIconBadge(
-                              icon: guest
-                                  ? Icons.person_outline_rounded
-                                  : Icons.verified_user_rounded,
-                              color: guest ? AppColors.indigo : AppColors.mint,
-                            ),
-                            title: Text(
-                              guest ? strings.guest : email,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
+                      if (services != null) ...<Widget>[
+                        ListenableBuilder(
+                          listenable: services.supabase ??
+                              const AlwaysStoppedAnimation<double>(0),
+                          builder: (BuildContext context, Widget? _) {
+                            final session = services.supabase;
+                            final String email = session?.email ?? '';
+                            final bool guest = email.isEmpty;
+                            return ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 4,
                               ),
-                            ),
-                            subtitle: Text(
-                              guest
-                                  ? (bn
-                                      ? 'সাইন ইন বা অ্যাকাউন্ট খুলুন — পড়া ও প্ল্যান সেভ থাকবে'
-                                      : 'Sign in or create an account to keep your pages & plan')
-                                  : (bn
-                                      ? 'আপনার পড়া, প্ল্যান ও ব্যবহার এই অ্যাকাউন্টে জমা হচ্ছে'
-                                      : 'Pages, plan and usage are saved to this account'),
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: () {
-                              unawaited(
-                                Navigator.of(context).push<void>(
-                                  MaterialPageRoute<void>(
-                                    builder: (BuildContext _) =>
-                                        const AuthScreen(),
-                                  ),
+                              leading: StudyIconBadge(
+                                icon: guest
+                                    ? Icons.person_outline_rounded
+                                    : Icons.verified_user_rounded,
+                                color:
+                                    guest ? AppColors.indigo : AppColors.mint,
+                              ),
+                              title: Text(
+                                guest ? strings.guest : email,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
                                 ),
-                              );
-                            },
-                          );
-                        },
-                      ),
-                      const AccountDataActions(),
-                      _divider(context),
-                      ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
+                              ),
+                              subtitle: Text(
+                                guest
+                                    ? (bn
+                                        ? 'সাইন ইন বা অ্যাকাউন্ট খুলুন — পড়া ও প্ল্যান সেভ থাকবে'
+                                        : 'Sign in or create an account to keep your pages & plan')
+                                    : (bn
+                                        ? 'আপনার পড়া, প্ল্যান ও ব্যবহার এই অ্যাকাউন্টে জমা হচ্ছে'
+                                        : 'Pages, plan and usage are saved to this account'),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () {
+                                unawaited(
+                                  Navigator.of(context).push<void>(
+                                    MaterialPageRoute<void>(
+                                      builder: (BuildContext _) =>
+                                          const AuthScreen(),
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
                         ),
-                        leading: const StudyIconBadge(
-                          icon: Icons.backup_outlined,
-                          color: AppColors.indigo,
+                        const AccountDataActions(),
+                        _divider(context),
+                        _buildSyncShelfRow(context, services, bn),
+                        _divider(context),
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 4,
+                          ),
+                          leading: const StudyIconBadge(
+                            icon: Icons.backup_outlined,
+                            color: AppColors.indigo,
+                          ),
+                          title: Text(strings.backupRestore),
+                          subtitle: Text(
+                            bn
+                                ? 'পাসওয়ার্ডসহ অফলাইন JSON — পাঠ, হোমওয়ার্ক, মেমোরি ও সেটিংস'
+                                : 'Encrypted offline JSON backup & restore',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => unawaited(
+                            _openVaultSheet(context, services, bn),
+                          ),
                         ),
-                        title: Text(strings.backupRestore),
-                        subtitle: Text(
-                          bn
-                              ? 'পাসওয়ার্ডসহ অফলাইন JSON — পাঠ, হোমওয়ার্ক, মেমোরি ও সেটিংস'
-                              : 'Encrypted offline JSON backup & restore',
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => unawaited(_openVaultSheet(context, bn)),
-                      ),
-                      _divider(context),
+                        _divider(context),
+                      ],
                       ListTile(
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -748,35 +981,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               : const DiagnosticsStrings.en(),
                         ),
                       ],
-                      _divider(context),
-                      ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
-                        ),
-                        leading: const StudyIconBadge(
-                          icon: Icons.admin_panel_settings_rounded,
-                          color: AppColors.coral,
-                        ),
-                        title: Text(strings.adminConsole),
-                        subtitle: Text(
-                          bn
-                              ? 'AI Key Hub, ফ্রি-টিয়ার সীমা, নোটিশ, প্রোমো কোড'
-                              : 'AI Key Hub, free-tier meters, notices, promo codes',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () {
-                          unawaited(
-                            Navigator.of(context).push<void>(
-                              MaterialPageRoute<void>(
-                                builder: (BuildContext _) =>
-                                    const AdminGateScreen(),
+                      if (services != null) ...<Widget>[
+                        _divider(context),
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 4,
+                          ),
+                          leading: const StudyIconBadge(
+                            icon: Icons.admin_panel_settings_rounded,
+                            color: AppColors.coral,
+                          ),
+                          title: Text(strings.adminConsole),
+                          subtitle: Text(
+                            bn
+                                ? 'AI Key Hub, ফ্রি-টিয়ার সীমা, নোটিশ, প্রোমো কোড'
+                                : 'AI Key Hub, free-tier meters, notices, promo codes',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () {
+                            unawaited(
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute<void>(
+                                  builder: (BuildContext _) =>
+                                      const AdminGateScreen(),
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
+                            );
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),

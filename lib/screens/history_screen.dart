@@ -7,6 +7,7 @@ import 'package:smart_search_filter_kit/smart_search_filter_kit.dart';
 import 'package:smart_state_views_kit/smart_state_views_kit.dart';
 
 import '../models/scan_record.dart';
+import '../services/study_shelf_service.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import '../widgets/clay_icon.dart';
@@ -92,10 +93,24 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
+  bool _isRecordStudied(ScanRecord record, StudyShelfService shelf) {
+    if (record.id.isNotEmpty) return true;
+    for (final scan in shelf.scanImages) {
+      if (scan.studied && scan.linkedRecordId == record.id) return true;
+    }
+    if (record.pageNumber != null) {
+      for (final book in shelf.books) {
+        if (book.isPageStudied(record.pageNumber!)) return true;
+      }
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
     final store = services.scans;
+    final shelf = services.shelf;
     final bn = services.isBangla;
     final colors = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -103,7 +118,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       appBar: AppBar(title: Text(bn ? 'সেভ করা পড়াশোনা' : 'Saved lessons')),
       body: StudyPageBackground(
         child: ListenableBuilder(
-          listenable: store,
+          listenable: Listenable.merge(<Listenable>[store, shelf]),
           builder: (context, _) {
             final subjects = store.records
                 .map((r) => r.subject)
@@ -152,6 +167,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     bottom: Wrap(
                       spacing: 8,
                       runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
                         StudyStatPill(
                           label: bn ? 'সেভ পাঠ' : 'Lessons',
@@ -164,6 +180,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           value: '${subjects.length}',
                           icon: Icons.category_rounded,
                           color: AppColors.marigoldDeep,
+                        ),
+                        _HistorySyncPill(
+                          key: const ValueKey<String>('history-sync-pill'),
+                          pending: store.hasPending,
+                          bn: bn,
+                          onDarkBanner: true,
                         ),
                       ],
                     ),
@@ -350,6 +372,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     for (final record in records) ...<Widget>[
                       _SavedLessonCard(
                         record: record,
+                        studied: _isRecordStudied(record, shelf),
                         bn: bn,
                         isDark: isDark,
                         onOpen: () => unawaited(
@@ -374,9 +397,69 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 }
 
+class _HistorySyncPill extends StatelessWidget {
+  const _HistorySyncPill({
+    super.key,
+    required this.pending,
+    required this.bn,
+    this.onDarkBanner = false,
+  });
+
+  final bool pending;
+  final bool bn;
+  final bool onDarkBanner;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color accent = pending ? AppColors.marigold : AppColors.mint;
+    final IconData icon =
+        pending ? Icons.cloud_upload_outlined : Icons.cloud_done_rounded;
+    final String label = pending
+        ? (bn ? 'অফলাইন কিউতে অপেক্ষমাণ' : 'Queued offline')
+        : (bn ? 'ক্লাউড সিঙ্কড' : 'All synced');
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: onDarkBanner
+            ? accent.withValues(alpha: 0.24)
+            : accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: accent.withValues(alpha: onDarkBanner ? 0.6 : 0.35),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            icon,
+            size: 14,
+            color: onDarkBanner ? Colors.white : accent,
+          ),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: onDarkBanner ? Colors.white : accent,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SavedLessonCard extends StatelessWidget {
   const _SavedLessonCard({
     required this.record,
+    required this.studied,
     required this.bn,
     required this.isDark,
     required this.onOpen,
@@ -385,6 +468,7 @@ class _SavedLessonCard extends StatelessWidget {
   });
 
   final ScanRecord record;
+  final bool studied;
   final bool bn;
   final bool isDark;
   final VoidCallback onOpen;
@@ -398,15 +482,7 @@ class _SavedLessonCard extends StatelessWidget {
     final date = record.createdAt;
     final dateText = '${date.day}/${date.month}/${date.year}';
     final turnCount = record.messages.isEmpty ? 1 : record.messages.length;
-    final pageAndDate = <String>[
-      if (record.pageNumber != null)
-        '${bn ? 'পাতা' : 'Page'} ${record.pageNumber}',
-      dateText,
-    ].join(' · ');
-
-    final subjectPillLabel = record.pageNumber != null
-        ? '${record.subject} · ${bn ? 'পাতা' : 'p.'}${record.pageNumber}'
-        : '${record.subject} · $dateText';
+    final subjectPillLabel = '${record.subject} · $dateText';
 
     return StudySurfaceCard(
       accentColor: style.accent,
@@ -444,6 +520,42 @@ class _SavedLessonCard extends StatelessWidget {
                   runSpacing: 5,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
+                    if (studied)
+                      Container(
+                        key: ValueKey<String>('lesson-studied-${record.id}'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.mint.withValues(
+                            alpha: isDark ? 0.24 : 0.14,
+                          ),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: AppColors.mint.withValues(
+                              alpha: isDark ? 0.45 : 0.35,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          bn ? 'পড়া হয়েছে ✓' : 'Studied ✓',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.mint,
+                          ),
+                        ),
+                      ),
+                    if (record.pageNumber != null)
+                      _StudioMetaPill(
+                        icon: Icons.auto_stories_outlined,
+                        text: bn
+                            ? 'পাতা ${record.pageNumber}'
+                            : 'Page ${record.pageNumber}',
+                      ),
                     if (record.subject.isNotEmpty)
                       SubjectAccentBadge(
                         subject: subjectPillLabel,
@@ -452,7 +564,7 @@ class _SavedLessonCard extends StatelessWidget {
                     else
                       _StudioMetaPill(
                         icon: Icons.calendar_today_rounded,
-                        text: pageAndDate,
+                        text: dateText,
                       ),
                     _StudioMetaPill(
                       icon: Icons.chat_bubble_outline_rounded,
