@@ -410,13 +410,17 @@ class _ExplainScreenState extends State<ExplainScreen> {
       setState(() => _saved =
           chat.messages.length == messages.length && !chat.isGenerating);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(services.scans.isCloud
+          content: Text(services.scans.hasPending
               ? (services.isBangla
-                  ? 'তোমার account-এ পাঠ ও প্রশ্নোত্তর সেভ হয়েছে।'
-                  : 'Lesson and conversation saved to your account.')
-              : (services.isBangla
-                  ? 'শুধু এই ডিভাইসে সেভ হয়েছে; cloud সংযোগ নেই।'
-                  : 'Saved on this device only; cloud is not configured.'))));
+                  ? 'ফোনে সেভ হয়েছে। Background-এ cloud sync হবে।'
+                  : 'Saved on this device. Cloud sync will continue in the background.')
+              : services.scans.isCloud
+                  ? (services.isBangla
+                      ? 'তোমার account-এ পাঠ ও প্রশ্নোত্তর সেভ হয়েছে।'
+                      : 'Lesson and conversation saved to your account.')
+                  : (services.isBangla
+                      ? 'শুধু এই ডিভাইসে সেভ হয়েছে; cloud সংযোগ নেই।'
+                      : 'Saved on this device only; cloud is not configured.'))));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(

@@ -76,17 +76,20 @@ void main() {
     final saved = lesson();
     await store.add(saved);
     await store.add(saved);
+    await store.sync();
     expect(store.records.length, 1);
     final body = jsonDecode(requests.first.body) as Map;
     expect(body['user_id'], 'student-a');
     expect(body['messages'], saved.messages);
     await store.remove(saved.id);
+    await store.sync();
     expect(requests.last.method, 'DELETE');
     expect(requests.last.url.queryParameters['user_id'], 'eq.student-a');
     expect(store.records, isEmpty);
   });
 
-  test('failed save and failed deletion leave honest local state', () async {
+  test('failed sync keeps saved rows and deletion tombstones locally',
+      () async {
     final auth = SupabaseSessionService(
         supabaseUrl: 'https://example.supabase.co', anonKey: 'public')
       ..adoptSession(session('student-a'));
@@ -98,13 +101,17 @@ void main() {
     addTearDown(store.dispose);
     addTearDown(auth.dispose);
     final saved = lesson();
-    await expectLater(store.add(saved), throwsStateError);
-    expect(store.records, isEmpty);
-    failRequest = false;
     await store.add(saved);
-    failRequest = true;
-    await expectLater(store.remove(saved.id), throwsStateError);
+    await store.sync();
     expect(store.records.single.id, saved.id);
+    expect(store.hasPending, isTrue);
+    failRequest = false;
+    await store.sync();
+    failRequest = true;
+    await store.remove(saved.id);
+    await store.sync();
+    expect(store.records, isEmpty);
+    expect(store.hasPending, isTrue);
   });
 
   test('switching account immediately clears saved content from memory',

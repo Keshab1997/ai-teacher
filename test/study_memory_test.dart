@@ -89,6 +89,7 @@ void main() {
         }))
       ..bindSession(session);
     await store.capture(memory());
+    await store.sync();
     expect(store.records.length, 1);
     expect(store.hasPending, isTrue);
     expect(store.error, isNotNull);
@@ -112,6 +113,7 @@ void main() {
             .map((r) => jsonDecode(r.body)['user_id']),
         everyElement('student-a'));
     await store.clearAll();
+    await store.sync();
     expect(requests.last.url.queryParameters['user_id'], 'eq.student-a');
     store.dispose();
     session.dispose();

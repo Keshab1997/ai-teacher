@@ -24,6 +24,7 @@ import 'services/remote_config_service.dart';
 import 'services/scan_store.dart';
 import 'services/homework_store.dart';
 import 'services/study_memory_store.dart';
+import 'services/local_study_database.dart';
 import 'services/supabase_session.dart';
 import 'services/teacher_services.dart';
 import 'services/voice_service.dart';
@@ -107,6 +108,7 @@ Future<void> main() async {
     unawaited(supabaseSession.ensureSession());
   }
 
+  final studyDatabase = await LocalStudyDatabase.open(sharedPrefs);
   final services = TeacherServices(
     preferences: preferences,
     pulseController: results[0] as AppPulseController,
@@ -120,9 +122,9 @@ Future<void> main() async {
     remoteConfig: remoteConfig,
     supabase: supabaseSession,
     ai: AiTeacherService(session: supabaseSession),
-    scans: ScanStore(prefs: sharedPrefs),
-    homework: HomeworkStore(prefs: sharedPrefs),
-    memory: StudyMemoryStore(prefs: sharedPrefs),
+    scans: ScanStore(prefs: sharedPrefs, database: studyDatabase),
+    homework: HomeworkStore(prefs: sharedPrefs, database: studyDatabase),
+    memory: StudyMemoryStore(prefs: sharedPrefs, database: studyDatabase),
     pdf: PdfImportService(),
   );
 

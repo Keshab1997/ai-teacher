@@ -124,6 +124,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             ])),
                       ])),
               if (store.busy) const LinearProgressIndicator(),
+              if (store.hasPending)
+                Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(bn
+                        ? 'ফোনে সেভ হয়েছে · Cloud sync বাকি'
+                        : 'Saved on device · Cloud sync pending')),
               if (store.error != null)
                 ListTile(
                     title: Text(bn
@@ -199,9 +205,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                             record: record)))),
                                 trailing: IconButton(
                                     tooltip: bn ? 'পাঠ মুছবে' : 'Delete lesson',
-                                    onPressed: store.busy
-                                        ? null
-                                        : () => unawaited(_delete(record)),
+                                    onPressed: () => unawaited(_delete(record)),
                                     icon: const Icon(
                                         Icons.delete_outline_rounded,
                                         size: 21)),

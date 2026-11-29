@@ -114,13 +114,17 @@ class _HomeworkListScreenState extends State<HomeworkListScreen> {
                                       HomeworkScreen(existingId: task.id))),
                         ))),
                   Text(
-                      store.isCloud
+                      store.hasPending
                           ? (bn
-                              ? 'তোমার account-এ সেভ থাকে।'
-                              : 'Saved privately to your account.')
-                          : (bn
-                              ? 'এই ডিভাইসে সেভ থাকে।'
-                              : 'Saved on this device only.'),
+                              ? 'ফোনে সেভ হয়েছে · Cloud sync বাকি'
+                              : 'Saved on device · Cloud sync pending')
+                          : store.isCloud
+                              ? (bn
+                                  ? 'তোমার account-এ সেভ থাকে।'
+                                  : 'Saved privately to your account.')
+                              : (bn
+                                  ? 'এই ডিভাইসে সেভ থাকে।'
+                                  : 'Saved on this device only.'),
                       style: TextStyle(
                           fontSize: 11,
                           color:
@@ -480,13 +484,17 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
                     ],
                   ],
                   const SizedBox(height: 14),
-                  _note(services.homework.isCloud
+                  _note(services.homework.hasPending
                       ? (bn
-                          ? 'তোমার account-এ আলাদা খাতায় সেভ থাকে।'
-                          : 'Saved separately to your account.')
-                      : (bn
-                          ? 'শুধু এই ডিভাইসে সেভ থাকে।'
-                          : 'Saved on this device only.')),
+                          ? 'ফোনে সেভ হয়েছে · Cloud sync বাকি'
+                          : 'Saved on device · Cloud sync pending')
+                      : services.homework.isCloud
+                          ? (bn
+                              ? 'তোমার account-এ আলাদা খাতায় সেভ থাকে।'
+                              : 'Saved separately to your account.')
+                          : (bn
+                              ? 'শুধু এই ডিভাইসে সেভ থাকে।'
+                              : 'Saved on this device only.')),
                 ]);
           }),
     );

@@ -50,7 +50,8 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
       _answerOwner = owner;
     });
     try {
-      await s.memory.refresh();
+      await s.memory.localReady;
+      unawaited(s.memory.refresh());
       if (owner != s.supabase?.userId) throw StateError('Account changed');
       final evidence = s.memory.contextFor(question, subject: _subject);
       if (evidence.isEmpty) {
@@ -141,7 +142,7 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
             actions: [
               IconButton(
                   tooltip: bn ? 'সব memory মুছো' : 'Clear all memory',
-                  onPressed: _asking || s.memory.busy ? null : () => _delete(),
+                  onPressed: _asking ? null : () => _delete(),
                   icon: const Icon(Icons.delete_sweep_outlined))
             ]),
         body: ListenableBuilder(
@@ -262,7 +263,7 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
                                 : 'Which practice questions did I get wrong?')),
                     FilledButton.icon(
                         key: const ValueKey('ask-memory'),
-                        onPressed: _asking || s.memory.busy ? null : _ask,
+                        onPressed: _asking ? null : _ask,
                         icon: const Icon(Icons.psychology_alt_outlined),
                         label: Text(_asking
                             ? (bn ? 'খুঁজে দেখছি…' : 'Looking back…')
@@ -312,9 +313,7 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
                             SelectableText(r.content),
                             const SizedBox(height: 8),
                             TextButton.icon(
-                                onPressed: _asking || s.memory.busy
-                                    ? null
-                                    : () => _delete(r),
+                                onPressed: _asking ? null : () => _delete(r),
                                 icon: const Icon(Icons.delete_outline),
                                 label: Text(bn
                                     ? 'এই memory মুছো'

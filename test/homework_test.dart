@@ -263,7 +263,7 @@ void main() {
     store.dispose();
     reopened.dispose();
   });
-  test('cloud upsert is owner scoped and failed writes retain old state',
+  test('cloud upsert is owner scoped and failed sync retains local changes',
       () async {
     final session = SupabaseSessionService(
         supabaseUrl: 'https://example.supabase.co', anonKey: 'public')
@@ -278,12 +278,15 @@ void main() {
     addTearDown(store.dispose);
     addTearDown(session.dispose);
     await store.add(homeworkTask());
+    await store.sync();
     expect(jsonDecode(requests.single.body)['user_id'], 'student-a');
     expect(requests.single.url.path, '/rest/v1/homework_tasks');
     fail = true;
-    await expectLater(
-        store.add(homeworkTask().submit('answer', false)), throwsStateError);
-    expect(store.records.single.status, 'pending');
+    await store.add(homeworkTask().submit('answer', false));
+    await store.sync();
+    expect(store.records.single.status, 'submitted');
+    expect(store.hasPending, isTrue);
+    expect(store.error, isNotNull);
     session.adoptSession(authSession('student-b'));
     expect(store.records, isEmpty);
   });
@@ -297,12 +300,12 @@ void main() {
             ? gate.future
             : Future.value(http.Response('[]', 200))))
       ..bindSession(session);
-    final save = store.add(homeworkTask());
-    final expectation = expectLater(save, throwsStateError);
+    await store.add(homeworkTask());
+    final sync = store.sync();
     await Future<void>.delayed(Duration.zero);
     session.adoptSession(authSession('student-b'));
     gate.complete(http.Response('', 204));
-    await expectation;
+    await sync;
     expect(store.records, isEmpty);
     await Future<void>.delayed(Duration.zero);
     store.dispose();
