@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   build:
-    uses: Keshab1997/flutter-builder/.github/workflows/flutter-build.yml@v1.19.0
+    uses: Keshab1997/flutter-builder/.github/workflows/flutter-build.yml@v1.19.1
     with:
       flutter-channel: stable
       java-version: "21"
@@ -50,3 +50,5 @@ jobs:
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       # Optional for apps using ImgBB; extractable from the built APK/AAB.
       IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
+      # Read-only access used only to fetch the private Dart client dependency.
+      AI_HUB_GIT_READ_TOKEN: ${{ secrets.AI_HUB_GIT_READ_TOKEN }}

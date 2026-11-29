@@ -57,6 +57,14 @@ workflow passes this value as `--dart-define`, so it is extractable from the
 APK/AAB. Use only a revocable Hub app token—never a provider key—and rely on
 Hub quotas and revocation. Do not reuse a token that was shared in chat.
 
+The private Dart client package also needs a separate GitHub read token during
+CI dependency resolution. Create a fine-grained PAT limited to the `ai_key_hub`
+repository with **Contents: Read-only**, then save it in this repository as the
+Actions secret `AI_HUB_GIT_READ_TOKEN`. The CI, manual-build and widget-test
+callers forward it to Flutter Builder, which uses it only for `flutter pub get`
+and deletes its temporary credential file afterward. It is not passed to the
+app build or embedded in the APK/AAB.
+
 ## 3. Where to manage keys
 
 In the AI Teacher admin console, open **API keys** → **Open AI Key Hub dashboard**. Add provider keys only in the Hub dashboard. The old in-app
