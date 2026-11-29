@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models/scan_record.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
+import '../widgets/clay_icon.dart';
 import 'explain_screen.dart';
 import 'history_screen.dart';
 import 'pdf_reader_screen.dart';
@@ -70,8 +71,7 @@ class HomeScreen extends StatelessWidget {
                         color: colors.primaryContainer,
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      child: Icon(Icons.auto_stories_rounded,
-                          color: colors.onPrimaryContainer),
+                      child: const ClayIcon('books', size: 28),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -109,8 +109,8 @@ class HomeScreen extends StatelessWidget {
                     config.homeTagline.isNotEmpty
                         ? config.homeTagline
                         : (bn
-                            ? 'তোমার বই নিয়ে এসো, বাকিটা ম্যাডাম বোঝাবেন।'
-                            : 'Bring your books. Let Madam make it simple.'),
+                            ? 'তোমার বই নিয়ে এসো, দীপা সরকার বুঝিয়ে দেবেন।'
+                            : 'Bring your books. Deepa makes it simple.'),
                     style:
                         TextStyle(color: colors.onSurfaceVariant, height: 1.5)),
                 if (config.notice.isNotEmpty) ...<Widget>[
@@ -139,7 +139,7 @@ class HomeScreen extends StatelessWidget {
                   final cards = <Widget>[
                     _ImportCard(
                         key: const ValueKey<String>('home-upload-pdf'),
-                        icon: Icons.upload_file_rounded,
+                        art: 'pdf',
                         label: bn ? 'PDF আপলোড করো' : 'Upload PDF',
                         detail: bn
                             ? 'বই থেকে শেখা শুরু'
@@ -151,7 +151,7 @@ class HomeScreen extends StatelessWidget {
                             : null),
                     _ImportCard(
                         key: const ValueKey<String>('home-scan-page'),
-                        icon: Icons.photo_camera_rounded,
+                        art: 'camera',
                         label: bn ? 'বইয়ের পাতা তোলো' : 'Scan a book page',
                         detail: bn
                             ? 'ছবি দাও, বুঝে নাও'
@@ -250,11 +250,9 @@ class HomeScreen extends StatelessWidget {
                 else
                   ...records.take(3).map((ScanRecord record) => Card(
                         child: ListTile(
-                          leading: Icon(
-                              record.source == 'pdf'
-                                  ? Icons.picture_as_pdf_outlined
-                                  : Icons.menu_book_outlined,
-                              color: colors.primary),
+                          leading: ClayIcon(
+                              record.source == 'pdf' ? 'pdf' : 'books',
+                              size: 40),
                           title: Text(record.title,
                               maxLines: 1, overflow: TextOverflow.ellipsis),
                           subtitle: Text(_pageLabel(record, bn)),
@@ -384,7 +382,7 @@ class _IllustratedLesson extends StatelessWidget {
                                 size: 14, color: AppColors.indigo),
                             SizedBox(width: 5),
                             Flexible(
-                                child: Text('AI Madam',
+                                child: Text('Deepa Sarkar',
                                     style: TextStyle(
                                         color: AppColors.indigo,
                                         fontSize: 12,
@@ -419,13 +417,13 @@ class _IllustratedLesson extends StatelessWidget {
 class _ImportCard extends StatelessWidget {
   const _ImportCard(
       {super.key,
-      required this.icon,
+      required this.art,
       required this.label,
       required this.detail,
       required this.color,
       required this.foreground,
       this.onTap});
-  final IconData icon;
+  final String art;
   final String label;
   final String detail;
   final Color color;
@@ -445,11 +443,9 @@ class _ImportCard extends StatelessWidget {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Icon(icon,
-                        color: onTap == null
-                            ? Theme.of(context).disabledColor
-                            : foreground,
-                        size: 30),
+                    Opacity(
+                        opacity: onTap == null ? 0.4 : 1,
+                        child: ClayIcon(art, size: 52)),
                     const SizedBox(height: 16),
                     Text(label,
                         style: TextStyle(
@@ -508,8 +504,7 @@ class _ContinueLesson extends StatelessWidget {
                   decoration: BoxDecoration(
                       color: colors.primaryContainer,
                       borderRadius: BorderRadius.circular(10)),
-                  child: Icon(Icons.auto_stories_rounded,
-                      color: colors.onPrimaryContainer)),
+                  child: const ClayIcon('books', size: 40)),
               const SizedBox(width: 12),
               Expanded(
                   child: Column(

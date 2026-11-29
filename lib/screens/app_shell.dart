@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/teacher_services.dart';
+import '../widgets/clay_icon.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
 import 'settings_screen.dart';
@@ -45,18 +46,18 @@ class _AppShellState extends State<AppShell> {
           onDestinationSelected: _goToTab,
           destinations: <NavigationDestination>[
             NavigationDestination(
-              icon: const Icon(Icons.home_outlined),
-              selectedIcon: const Icon(Icons.home_rounded),
+              icon: const ClayIcon('home', size: 32),
+              selectedIcon: const ClayIcon('home', size: 36),
               label: services.strings.navHome,
             ),
             NavigationDestination(
-              icon: const Icon(Icons.menu_book_outlined),
-              selectedIcon: const Icon(Icons.menu_book_rounded),
+              icon: const ClayIcon('books', size: 32),
+              selectedIcon: const ClayIcon('books', size: 36),
               label: services.strings.navMyStudy,
             ),
             NavigationDestination(
-              icon: const Icon(Icons.settings_outlined),
-              selectedIcon: const Icon(Icons.settings_rounded),
+              icon: const ClayIcon('settings', size: 32),
+              selectedIcon: const ClayIcon('settings', size: 36),
               label: services.strings.navSettings,
             ),
           ],

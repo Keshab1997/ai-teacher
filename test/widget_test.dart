@@ -84,7 +84,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Upload PDF'), findsOneWidget);
-    expect(find.text('AI Madam'), findsOneWidget);
+    expect(find.text('Deepa Sarkar'), findsOneWidget);
     expect(find.byType(NavigationDestination), findsNWidgets(3));
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
