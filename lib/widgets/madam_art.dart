@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 /// Which 3D render of the AI madam to show.
-enum MadamPose { hero, wave, keys }
+///
+/// `namaskar` is the greeting pose: both palms together, the way a teacher
+/// welcomes a student at the door. It is the first thing a new student sees, so
+/// it is the default on the login screen and in the chat avatar.
+enum MadamPose { hero, wave, keys, namaskar }
 
 /// The app's 3D mascot. Falls back to a painted avatar if the asset is missing,
 /// so tests and web previews never crash on a missing image.
@@ -27,6 +31,7 @@ class MadamImage extends StatelessWidget {
         MadamPose.hero => 'assets/madam/madam_hero.png',
         MadamPose.wave => 'assets/madam/madam_wave.png',
         MadamPose.keys => 'assets/madam/madam_keys.png',
+        MadamPose.namaskar => 'assets/madam/madam_namaskar.png',
       };
 
   @override
@@ -90,7 +95,7 @@ class MadamAvatar extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ClipOval(
         child: MadamImage(
-          pose: MadamPose.wave,
+          pose: MadamPose.namaskar,
           width: size,
           height: size,
           fit: BoxFit.cover,
