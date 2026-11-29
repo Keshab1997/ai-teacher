@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/admin_service.dart';
 import '../../services/teacher_services.dart';
+import '../../services/teacher_strings.dart';
 import '../../theme/app_theme.dart';
 import 'admin_home_screen.dart';
 
@@ -210,6 +211,7 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
     final bool bn = services.isBangla;
+    final TeacherStrings strings = services.strings;
     final bool configured = AdminService.devAccessConfigured;
     final session = services.supabase;
     final bool signedIn = session?.isSignedIn ?? false;
@@ -293,7 +295,7 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
             const SizedBox(height: 18),
             FilledButton(
               onPressed: _busy ? null : () => unawaited(_submit()),
-              child: Text(bn ? 'আনলক করুন' : 'Unlock admin'),
+              child: Text(strings.unlockAdmin),
             ),
           ],
           const SizedBox(height: 22),
@@ -344,9 +346,8 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
                           ? null
                           : () => unawaited(_enterWithExistingSession()),
                       icon: const Icon(Icons.login_rounded),
-                      label: Text(_sessionBusy
-                          ? 'Checking…'
-                          : (bn ? 'কনসোলে ঢুকুন' : 'Enter console')),
+                      label: Text(
+                          _sessionBusy ? 'Checking…' : (strings.enterConsole)),
                     ),
                   ),
                 ],
@@ -470,7 +471,7 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
                 const SizedBox(height: 12),
                 FilledButton.tonal(
                   onPressed: _busy ? null : () => unawaited(_submit()),
-                  child: Text(bn ? 'আনলক করুন' : 'Unlock with dev passcode'),
+                  child: Text(strings.unlockDevPasscode),
                 ),
                 const SizedBox(height: 16),
                 const _SessionCard(

@@ -18,6 +18,7 @@ import 'admin/admin_gate_screen.dart';
 import 'auth_screen.dart';
 import '../main.dart';
 import '../services/app_preferences.dart';
+import '../services/teacher_strings.dart';
 
 /// Ready-made Material 3 Settings screen with persistent ThemeMode,
 /// EN / বাংলা toggle (`bangla_kit`), encrypted Backup & Restore
@@ -130,7 +131,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : 'Fast, clean & offline-first',
                     playStoreUrl: playUrl,
                   ),
-                  badgeText: bn ? 'রেডিমেড' : 'READY',
+                  badgeText: TeacherScope.of(context).strings.ready,
                   body: Text(
                     bn
                         ? '${AppConfig.appName} ব্যবহার করে দেখুন — বাংলা ও English সাপোর্টসহ!'
@@ -168,7 +169,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   }
                 },
                 icon: const Icon(Icons.share_rounded, size: 18),
-                label: Text(bn ? 'ক্যাপশন কপি করুন' : 'Copy Share Caption'),
+                label: Text(TeacherScope.of(context).strings.copyShareCaption),
               ),
             ],
           ),
@@ -186,6 +187,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ]),
       builder: (BuildContext context, Widget? _) {
         final bn = widget.preferences.isBangla;
+        final TeacherStrings strings = TeacherScope.of(context).strings;
         final theme = Theme.of(context);
         final colors = theme.colorScheme;
         final rawVer =
@@ -193,12 +195,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final displayVer = bn ? BanglaDigits.toBangla(rawVer) : rawVer;
 
         return Scaffold(
-          appBar: AppBar(title: Text(bn ? 'সেটিংস' : 'Settings')),
+          appBar: AppBar(title: Text(strings.navSettings)),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: <Widget>[
               Text(
-                bn ? 'দেখতে কেমন হবে' : 'Appearance',
+                strings.appearance,
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: colors.primary,
                   fontWeight: FontWeight.w700,
@@ -210,17 +212,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ButtonSegment<ThemeMode>(
                     value: ThemeMode.system,
                     icon: const Icon(Icons.brightness_auto_rounded, size: 18),
-                    label: Text(bn ? 'সিস্টেম' : 'System'),
+                    label: Text(strings.themeSystem),
                   ),
                   ButtonSegment<ThemeMode>(
                     value: ThemeMode.light,
                     icon: const Icon(Icons.light_mode_rounded, size: 18),
-                    label: Text(bn ? 'লাইট' : 'Light'),
+                    label: Text(strings.themeLight),
                   ),
                   ButtonSegment<ThemeMode>(
                     value: ThemeMode.dark,
                     icon: const Icon(Icons.dark_mode_rounded, size: 18),
-                    label: Text(bn ? 'ডার্ক' : 'Dark'),
+                    label: Text(strings.themeDark),
                   ),
                 ],
                 selected: <ThemeMode>{widget.preferences.themeMode},
@@ -236,7 +238,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 color: colors.surfaceContainerLow,
                 child: SwitchListTile(
                   secondary: const Icon(Icons.translate_rounded),
-                  title: Text(bn ? 'বাংলা ভাষা' : 'Bangla Language (বাংলা)'),
+                  title: Text(strings.banglaLanguage),
                   subtitle: Text(
                     bn
                         ? 'ইংরেজিতে ফিরে যেতে বন্ধ করুন'
@@ -250,7 +252,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 20),
               Text(
-                bn ? 'আমার অ্যাকাউন্ট' : 'My account',
+                strings.myAccount,
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: colors.primary,
                   fontWeight: FontWeight.w700,
@@ -274,7 +276,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             : Icons.verified_user_rounded,
                         color: colors.primary,
                       ),
-                      title: Text(guest ? (bn ? 'গেস্ট' : 'Guest') : email),
+                      title: Text(guest ? (strings.guest) : email),
                       subtitle: Text(
                         guest
                             ? (bn
@@ -301,7 +303,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 20),
               Text(
-                bn ? 'অ্যাডমিন' : 'Admin',
+                strings.admin,
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: colors.primary,
                   fontWeight: FontWeight.w700,
@@ -316,7 +318,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Icons.admin_panel_settings_rounded,
                     color: colors.primary,
                   ),
-                  title: Text(bn ? 'অ্যাডমিন কনসোল' : 'Admin console'),
+                  title: Text(strings.adminConsole),
                   subtitle: Text(
                     bn
                         ? 'API key pool, ফ্রি-টিয়ার সীমা, নোটিশ, প্রোমো কোড'
@@ -337,7 +339,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 20),
               Text(
-                bn ? 'ডেটা ও টুলস' : 'Data & Tools',
+                strings.dataAndTools,
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: colors.primary,
                   fontWeight: FontWeight.w700,
@@ -352,7 +354,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ListTile(
                       leading: const Icon(Icons.backup_outlined),
                       title: Text(
-                        bn ? 'ব্যাকআপ ও রিস্টোর' : 'Backup & Restore',
+                        strings.backupRestore,
                       ),
                       subtitle: Text(
                         bn
@@ -365,7 +367,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.ios_share_rounded),
-                      title: Text(bn ? 'অ্যাপ শেয়ার কার্ড' : 'Share App Card'),
+                      title: Text(strings.shareAppCard),
                       subtitle: Text(
                         bn
                             ? 'বন্ধুদের সাথে ব্র্যান্ডেড কার্ড শেয়ার করুন'
@@ -377,7 +379,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.auto_stories_outlined),
-                      title: Text(bn ? 'অ্যাপ পরিচিতি' : 'App Tour'),
+                      title: Text(strings.appTour),
                       subtitle: Text(
                         bn
                             ? 'শুরুর গাইড আবার দেখুন'
@@ -421,7 +423,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 20),
               Text(
-                bn ? 'অ্যাপ ও আপডেট' : 'App & Updates',
+                strings.appAndUpdates,
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: colors.primary,
                   fontWeight: FontWeight.w700,
@@ -435,7 +437,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: <Widget>[
                     ListTile(
                       leading: const Icon(Icons.system_update_rounded),
-                      title: Text(bn ? 'আপডেট চেক করুন' : 'Check for updates'),
+                      title: Text(strings.checkForUpdates),
                       subtitle: Text(
                         widget.pulseController.updateStatus == UpdateStatus.none
                             ? (bn
@@ -457,7 +459,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.star_rate_rounded),
-                      title: Text(bn ? 'রেটিং ও মতামত' : 'Rate & Feedback'),
+                      title: Text(strings.rateAndFeedback),
                       subtitle: Text(
                         bn
                             ? 'অ্যাপটি কেমন লাগছে জানান'
@@ -483,7 +485,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.privacy_tip_outlined),
-                      title: Text(bn ? 'গোপনীয়তা নীতি' : 'Privacy Policy'),
+                      title: Text(strings.privacyPolicy),
                       trailing: const Icon(Icons.open_in_new_rounded, size: 18),
                       onTap: () {
                         unawaited(launchPulseUrl(AppConfig.privacyPolicyUrl));
@@ -502,7 +504,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (widget.legalController != null) ...<Widget>[
                 const SizedBox(height: 20),
                 Text(
-                  bn ? 'প্রাইভেসি ও ডেটা নিয়ন্ত্রণ' : 'Privacy & Data Control',
+                  strings.privacyAndData,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: colors.primary,
                     fontWeight: FontWeight.w700,

@@ -93,8 +93,7 @@ class _AppShellState extends State<AppShell> {
           foregroundColor: Colors.white,
           elevation: aiOn ? 6 : 0,
           shape: const CircleBorder(),
-          tooltip:
-              aiOn ? services.strings.scanPage : (bn ? 'AI বন্ধ' : 'AI paused'),
+          tooltip: aiOn ? services.strings.scanPage : services.strings.aiPaused,
           child: const Icon(Icons.document_scanner_rounded, size: 30),
         ),
       ),
@@ -108,13 +107,13 @@ class _AppShellState extends State<AppShell> {
           children: <Widget>[
             _NavItem(
               icon: Icons.home_rounded,
-              label: bn ? 'হোম' : 'Home',
+              label: services.strings.navHome,
               selected: _index == 0,
               onTap: () => _goToTab(0),
             ),
             _NavItem(
               icon: Icons.menu_book_rounded,
-              label: bn ? 'আমার পড়া' : 'My study',
+              label: services.strings.navMyStudy,
               selected: _index == 1,
               onTap: () => _goToTab(1),
             ),
@@ -122,13 +121,13 @@ class _AppShellState extends State<AppShell> {
             if (premiumVisible)
               _NavItem(
                 icon: Icons.workspace_premium_rounded,
-                label: bn ? 'প্রিমিয়াম' : 'Premium',
+                label: services.strings.navPremium,
                 selected: _index == 2,
                 onTap: () => _goToTab(2),
               ),
             _NavItem(
               icon: Icons.settings_rounded,
-              label: bn ? 'সেটিংস' : 'Settings',
+              label: services.strings.navSettings,
               selected: _index == settingsIndex,
               onTap: () => _goToTab(settingsIndex),
             ),

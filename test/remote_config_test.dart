@@ -3,6 +3,8 @@ import 'package:ai_teacher/screens/app_shell.dart';
 import 'package:ai_teacher/services/entitlement_service.dart';
 import 'package:ai_teacher/services/remote_config_service.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
+import 'package:ai_teacher/services/ai_teacher_service.dart';
+import 'package:ai_teacher/services/teacher_strings.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -144,6 +146,53 @@ void main() {
   });
 
   _localeTests();
+  _promptTests();
+
+  group('copy lives in TeacherStrings, not in the widgets', () {
+    test('every bundle is complete in both languages', () {
+      // A missing field would be a compile error, but an **empty** one is not —
+      // and an empty label renders as a blank button, which is how a
+      // half-translated screen ships without anyone noticing.
+      for (final TeacherStrings bundle in <TeacherStrings>[
+        TeacherStrings.bn,
+        TeacherStrings.en,
+      ]) {
+        expect(bundle.navHome, isNotEmpty);
+        expect(bundle.startNoLogin, isNotEmpty);
+        expect(bundle.alreadyHaveAccount, isNotEmpty);
+        expect(bundle.continueWithGoogle, isNotEmpty);
+        expect(bundle.forgotPassword, isNotEmpty);
+        expect(bundle.appearance, isNotEmpty);
+        expect(bundle.privacyPolicy, isNotEmpty);
+        expect(bundle.aiPausedTitle, isNotEmpty);
+        expect(bundle.aiPausedBody, isNotEmpty);
+        expect(bundle.freeLimitTitle, isNotEmpty);
+      }
+    });
+
+    test('the two bundles actually differ', () {
+      expect(TeacherStrings.bn.navHome, isNot(TeacherStrings.en.navHome));
+      expect(TeacherStrings.bn.isBangla, isTrue);
+      expect(TeacherStrings.en.isBangla, isFalse);
+    });
+
+    test('interpolated copy renders a number, not a literal dollar', () {
+      // Regression: a shell-escape mishap once put a backslash before the
+      // interpolation, so the UI would have printed "\$nটি পাতা/দিন".
+      expect(TeacherStrings.bn.pluralScans(3), '৩টি পাতা/দিন');
+      expect(TeacherStrings.en.pluralScans(3), '3 pages/day');
+      expect(TeacherStrings.bn.pluralDoubts(2), '২টি প্রশ্ন/দিন');
+      expect(TeacherStrings.en.pluralDoubts(2), '2 questions/day');
+      for (final String rendered in <String>[
+        TeacherStrings.bn.pluralScans(3),
+        TeacherStrings.en.pluralScans(3),
+        TeacherStrings.bn.quotaBoth('a', 'b'),
+        TeacherStrings.en.quotaBoth('a', 'b'),
+      ]) {
+        expect(rendered, isNot(contains(r'\$')));
+      }
+    });
+  });
 
   group('shell tab indices follow the premium switch', () {
     test('hiding Premium moves Settings with it', () {
@@ -268,6 +317,40 @@ void _localeTests() {
     test('both shipped locales are declared', () {
       expect(kTeacherLocales.map((Locale l) => l.languageCode).toList(),
           <String>['bn', 'en']);
+    });
+  });
+}
+
+/// The AI prompt used to answer in the wrong language: one flag decided both the
+/// language of the *instructions* and of the *reply*, so an English student got
+/// Bangla task text back. Instructions are English now; only the reply language
+/// follows the student.
+void _promptTests() {
+  group('AI prompt speaks one language, asks for another', () {
+    test('an English student gets English instructions for an English reply',
+        () {
+      final String prompt = TeacherPrompts.user(
+        subject: 'Maths',
+        language: 'en',
+        mode: ExplainMode.explain,
+      );
+      expect(prompt, contains('Reply language: English.'));
+      expect(prompt, contains('Subject: Maths'));
+      expect(prompt, contains('Explain the textbook page text below.'));
+      expect(prompt, isNot(contains('বাংলা')));
+      expect(prompt, isNot(contains(r'$')));
+    });
+
+    test('a Bangla student is asked for a Bengali reply', () {
+      final String prompt = TeacherPrompts.user(
+        subject: '',
+        language: 'bn',
+        mode: ExplainMode.doubt,
+        question: 'কেন আকাশ নীল?',
+      );
+      expect(prompt, contains('Reply language: Bengali'));
+      expect(prompt, contains('Subject: general'));
+      expect(prompt, contains('কেন আকাশ নীল?'));
     });
   });
 }

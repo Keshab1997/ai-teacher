@@ -127,8 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
                 const SizedBox(height: 6),
                 _HeroCard(
-                  tagline:
-                      bn ? 'পড়াটা সহজ করে দিই, চলো!' : 'Let me make it easy!',
+                  tagline: strings.heroPrompt,
                   onTap: () => unawaited(_openScan(context, subject)),
                 ),
                 const SizedBox(height: 16),
@@ -199,7 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       TextButton(
                         onPressed: () => widget.onOpenTab?.call(1),
-                        child: Text(bn ? 'সব দেখুন' : 'See all'),
+                        child: Text(strings.seeAll),
                       ),
                     ],
                   ),

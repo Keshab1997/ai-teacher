@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/oauth_links.dart';
 import '../services/supabase_session.dart';
 import '../services/teacher_services.dart';
+import '../services/teacher_strings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/madam_art.dart';
 
@@ -252,36 +253,31 @@ class _AuthScreenState extends State<AuthScreen> {
   /// The free-quota sentence on the login screen, built from the live meters so
   /// it degrades honestly: unlimited, chained amounts, or no mention at all when
   /// an admin has closed the feature.
-  String _quotaSentence({required bool bn, required TeacherServices services}) {
+  String _quotaSentence({
+    required TeacherStrings strings,
+    required TeacherServices services,
+  }) {
     final int scans = services.entitlement.freeScansPerDay;
     final int doubts = services.entitlement.freeDoubtsPerDay;
     final bool unlimitedScans = scans < 0;
     final bool unlimitedDoubts = doubts < 0;
 
     if (unlimitedScans && unlimitedDoubts) {
-      return bn
-          ? 'গেস্ট হিসেবেও সব স্ক্যান ও প্রশ্ন ফ্রি। পরে যখন খুশি অ্যাকাউন্ট খুলতে পারবেন।'
-          : 'Guests get unlimited scans and questions for now. You can create an '
-              'account whenever you like.';
+      return strings.quotaUnlimitedAll;
     }
 
     final String scansText = unlimitedScans
-        ? (bn ? 'আনলিমিটেড পাতা' : 'unlimited pages')
-        : (bn ? '$scansটি পাতা/দিন' : '$scans pages/day');
+        ? strings.quotaUnlimitedScans
+        : (strings.pluralScans(scans));
     final String doubtsText = unlimitedDoubts
-        ? (bn ? 'আনলিমিটেড প্রশ্ন' : 'unlimited questions')
-        : (bn ? '$doubtsটি প্রশ্ন/দিন' : '$doubts questions/day');
+        ? strings.quotaUnlimitedDoubts
+        : (strings.pluralDoubts(doubts));
 
     if (scans == 0 && doubts == 0) {
-      return bn
-          ? 'অ্যাকাউন্ট খুললে সব ফিচার পাবেন।'
-          : 'Create an account to use the app.';
+      return strings.quotaNothingFree;
     }
 
-    return bn
-        ? 'গেস্ট হিসেবেও $scansText ও $doubtsText ফ্রি। পরে যখন খুশি অ্যাকাউন্ট খুলতে পারবেন।'
-        : 'Guests also get $scansText and $doubtsText. You can create an account '
-            'whenever you like.';
+    return strings.quotaBoth(scansText, doubtsText);
   }
 
   Future<void> _continueAsGuest() async {
@@ -328,7 +324,9 @@ class _AuthScreenState extends State<AuthScreen> {
     final String subtitleCopy = config.authSubtitle;
     final bool guestAllowed = config.guestLoginEnabled;
 
-    final String quotaSentence = _quotaSentence(bn: bn, services: services);
+    final TeacherStrings strings = services.strings;
+    final String quotaSentence =
+        _quotaSentence(strings: strings, services: services);
     // The guest door exists whenever the admin allows it — hiding it in a build
     // without Supabase removed the only way in. Without Supabase it still cannot
     // complete, and `_continueAsGuest` explains exactly why.
@@ -337,13 +335,13 @@ class _AuthScreenState extends State<AuthScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          titleCopy.isNotEmpty ? titleCopy : (bn ? 'স্বাগতম' : 'Welcome'),
+          titleCopy.isNotEmpty ? titleCopy : strings.welcome,
         ),
         actions: <Widget>[
           if (widget.onFinished != null)
             TextButton(
               onPressed: _finish,
-              child: Text(bn ? 'পরে' : 'Later'),
+              child: Text(services.strings.later),
             ),
         ],
       ),
@@ -360,9 +358,7 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            subtitleCopy.isNotEmpty
-                ? subtitleCopy
-                : (bn ? 'ম্যাডাম অপেক্ষা করছেন' : 'Madam is waiting for you'),
+            subtitleCopy.isNotEmpty ? subtitleCopy : strings.madamWaiting,
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 21,
@@ -413,7 +409,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 onPressed: _busy ? null : () => unawaited(_continueAsGuest()),
                 icon: const Icon(Icons.arrow_forward_rounded, size: 20),
                 label: Text(
-                  bn ? 'শুরু করুন — লগইন ছাড়াই' : 'Start now — no login',
+                  strings.startNoLogin,
                   style: const TextStyle(fontSize: 15.5),
                 ),
                 style: FilledButton.styleFrom(
@@ -447,13 +443,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ? null
                   : () => setState(() => _showEmailForm = !_showEmailForm),
               child: Text(
-                bn
-                    ? (_showEmailForm
-                        ? 'ইমেল লুকান'
-                        : 'আগে থেকে অ্যাকাউন্ট আছে?')
-                    : (_showEmailForm
-                        ? 'Hide email'
-                        : 'Already have an account?'),
+                _showEmailForm ? strings.hideEmail : strings.alreadyHaveAccount,
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
@@ -464,7 +454,11 @@ class _AuthScreenState extends State<AuthScreen> {
 
             AnimatedCrossFade(
               firstChild: const SizedBox(width: double.infinity, height: 0),
-              secondChild: _emailForm(context, bn: bn, configured: configured),
+              secondChild: _emailForm(
+                context,
+                services: services,
+                configured: configured,
+              ),
               crossFadeState: (_showEmailForm || !guestPossible)
                   ? CrossFadeState.showSecond
                   : CrossFadeState.showFirst,
@@ -476,10 +470,7 @@ class _AuthScreenState extends State<AuthScreen> {
           _Note(
             color: AppColors.mint.withValues(alpha: 0.18),
             icon: Icons.cloud_done_rounded,
-            text: bn
-                ? 'অ্যাকাউন্ট খুললে আপনার পড়া ও প্ল্যান ফোন বদলালেও হারাবে না।'
-                : 'An account keeps your pages and plan with you, even on a new '
-                    'phone.',
+            text: strings.accountKeepsData,
           ),
         ],
       ),
@@ -491,7 +482,7 @@ class _AuthScreenState extends State<AuthScreen> {
   /// to follow them.
   Widget _emailForm(
     BuildContext context, {
-    required bool bn,
+    required TeacherServices services,
     required bool configured,
   }) {
     return Column(
@@ -507,7 +498,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.g_mobiledata_rounded, size: 26),
-          label: Text(bn ? 'Google দিয়ে চালিয়ে যান' : 'Continue with Google'),
+          label: Text(services.strings.continueWithGoogle),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(50),
             shape: RoundedRectangleBorder(
@@ -522,7 +513,7 @@ class _AuthScreenState extends State<AuthScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(
-                bn ? 'অথবা ইমেল' : 'or email',
+                services.strings.orEmail,
                 style: const TextStyle(fontSize: 11, color: AppColors.inkSoft),
               ),
             ),
@@ -536,7 +527,7 @@ class _AuthScreenState extends State<AuthScreen> {
           textInputAction: TextInputAction.next,
           autofillHints: const <String>[AutofillHints.email],
           decoration: InputDecoration(
-            labelText: bn ? 'ইমেল' : 'Email',
+            labelText: services.strings.email,
             prefixIcon: const Icon(Icons.alternate_email_rounded, size: 20),
             border: const OutlineInputBorder(),
           ),
@@ -547,8 +538,8 @@ class _AuthScreenState extends State<AuthScreen> {
           obscureText: true,
           autofillHints: const <String>[AutofillHints.password],
           decoration: InputDecoration(
-            labelText: bn ? 'পাসওয়ার্ড' : 'Password',
-            helperText: bn ? 'কমপক্ষে ৬ অক্ষর' : 'At least 6 characters',
+            labelText: services.strings.password,
+            helperText: services.strings.passwordHelper,
             prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
             border: const OutlineInputBorder(),
           ),
@@ -580,10 +571,10 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
           child: Text(
             _busy
-                ? (bn ? 'একটু অপেক্ষা করুন…' : 'Please wait…')
+                ? services.strings.pleaseWait
                 : _mode == _Mode.signIn
-                    ? (bn ? 'সাইন ইন করুন' : 'Sign in')
-                    : (bn ? 'অ্যাকাউন্ট খুলুন' : 'Create account'),
+                    ? services.strings.signInVerb
+                    : services.strings.createAccount,
           ),
         ),
         // A Wrap, not a Row: "Create account" + "Forgot password?" overflowed a
@@ -603,15 +594,15 @@ class _AuthScreenState extends State<AuthScreen> {
                       }),
               child: Text(
                 _mode == _Mode.signIn
-                    ? (bn ? 'নতুন অ্যাকাউন্ট' : 'Create account')
-                    : (bn ? 'সাইন ইন' : 'Sign in'),
+                    ? services.strings.newAccount
+                    : services.strings.signInLink,
                 style: const TextStyle(fontSize: 12),
               ),
             ),
             TextButton(
               onPressed: _busy ? null : () => unawaited(_resetPassword()),
               child: Text(
-                bn ? 'পাসওয়ার্ড ভুলে গেছি' : 'Forgot password?',
+                services.strings.forgotPassword,
                 style: const TextStyle(fontSize: 12),
               ),
             ),
@@ -691,7 +682,7 @@ class _SignedInCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  isAnonymous ? (bn ? 'গেস্ট' : 'Guest') : email,
+                  isAnonymous ? TeacherScope.of(context).strings.guest : email,
                   style: const TextStyle(
                       fontWeight: FontWeight.w800, fontSize: 14),
                 ),
@@ -709,7 +700,7 @@ class _SignedInCard extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: onSignOut,
             icon: const Icon(Icons.logout_rounded, size: 18),
-            label: Text(bn ? 'সাইন আউট' : 'Sign out'),
+            label: Text(TeacherScope.of(context).strings.signOut),
           ),
         ],
       ),

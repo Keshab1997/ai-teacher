@@ -44,7 +44,6 @@ const List<String> kProBenefitsBn = <String>[
 /// when one is written, and nothing that costs money.
 Future<void> showAiPausedSheet(BuildContext context) async {
   final services = TeacherScope.of(context);
-  final bool bn = services.isBangla;
   final String notice = services.remoteConfig.aiNotice;
   await showModalBottomSheet<void>(
     context: context,
@@ -63,7 +62,7 @@ Future<void> showAiPausedSheet(BuildContext context) async {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    bn ? 'AI এখন বন্ধ আছে' : 'AI is paused',
+                    services.strings.aiPausedTitle,
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w700,
@@ -75,11 +74,7 @@ Future<void> showAiPausedSheet(BuildContext context) async {
             ),
             const SizedBox(height: 10),
             Text(
-              notice.isNotEmpty
-                  ? notice
-                  : (bn
-                      ? 'ম্যাডাম এখন একটু বিশ্রামে আছেন। একটু পরে আবার চেষ্টা করুন।'
-                      : 'Madam is resting for a moment. Please try again shortly.'),
+              notice.isNotEmpty ? notice : services.strings.aiPausedBody,
               style: const TextStyle(
                 fontSize: 15,
                 height: 1.45,
@@ -91,7 +86,7 @@ Future<void> showAiPausedSheet(BuildContext context) async {
               width: double.infinity,
               child: FilledButton(
                 onPressed: () => Navigator.of(sheetContext).pop(),
-                child: Text(bn ? 'ঠিক আছে' : 'Got it'),
+                child: Text(services.strings.gotIt),
               ),
             ),
           ],
@@ -128,7 +123,7 @@ Future<void> showUpgradeSheet(BuildContext context, {String? reason}) {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                bn ? 'আজকের ফ্রি সীমা শেষ' : "That's today's free limit",
+                services.strings.freeLimitTitle,
                 style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
@@ -137,10 +132,7 @@ Future<void> showUpgradeSheet(BuildContext context, {String? reason}) {
               ),
               const SizedBox(height: 10),
               Text(
-                reason ??
-                    (bn
-                        ? 'আগামীকাল আবার ফ্রি স্ক্যান পাবেন।'
-                        : 'You get a fresh set of free scans tomorrow.'),
+                reason ?? services.strings.freeLimitBody,
                 style: const TextStyle(
                   fontSize: 15,
                   height: 1.45,
@@ -152,7 +144,7 @@ Future<void> showUpgradeSheet(BuildContext context, {String? reason}) {
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: () => Navigator.of(sheetContext).pop(),
-                  child: Text(bn ? 'বুঝেছি' : 'Got it'),
+                  child: Text(services.strings.understood),
                 ),
               ),
             ],

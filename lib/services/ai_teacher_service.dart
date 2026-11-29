@@ -65,47 +65,39 @@ class TeacherPrompts {
     String? question,
     bool hasText = true,
   }) {
-    final bool bn = language == 'bn';
-    final String subjectLine = subject.trim().isEmpty
-        ? (bn ? 'বিষয়: সাধারণ' : 'Subject: general')
-        : '${bn ? 'বিষয়' : 'Subject'}: $subject';
+    // Two separate decisions, which used to be one flag:
+    //
+    //  * `replyInBangla` picks the language the **student reads the answer in**.
+    //  * The instruction itself is always English. Models follow English
+    //    instructions more reliably, and the reply language is stated explicitly
+    //    either way — so a Filipino or Kenyan student finally gets English
+    //    instructions for an English reply instead of Bangla task text.
+    final bool replyInBangla = language == 'bn';
+    final String subjectLine =
+        subject.trim().isEmpty ? 'Subject: general' : 'Subject: $subject';
     final String taskNoText = switch (mode) {
-      ExplainMode.explain =>
-        bn ? 'এই পাতাটা বুঝিয়ে দাও।' : 'Explain this page.',
-      ExplainMode.simpler =>
-        bn ? 'আরও সহজ করে বুঝিয়ে দাও।' : 'Explain it even more simply.',
-      ExplainMode.example => bn
-          ? 'একটা বাস্তব উদাহরণ দিয়ে বুঝিয়ে দাও।'
-          : 'Explain with a real-life example.',
-      ExplainMode.doubt =>
-        bn ? 'এই প্রশ্নের উত্তর দাও।' : 'Answer this question.',
-      ExplainMode.summarise => bn
-          ? 'এই পাতার মূল পয়েন্টগুলো দাও।'
-          : 'Give the key points of this page.',
+      ExplainMode.explain => 'Explain this page.',
+      ExplainMode.simpler => 'Explain it even more simply.',
+      ExplainMode.example => 'Explain with a real-life example.',
+      ExplainMode.doubt => 'Answer this question.',
+      ExplainMode.summarise => 'Give the key points of this page.',
     };
     final String taskText = switch (mode) {
-      ExplainMode.explain => bn
-          ? 'নিচের বইয়ের পাতার লেখাটা বুঝিয়ে দাও।'
-          : 'Explain the textbook page text below.',
-      ExplainMode.simpler => bn
-          ? 'নিচের লেখাটা আরও সহজ করে বুঝিয়ে দাও।'
-          : 'Explain the text below even more simply.',
-      ExplainMode.example => bn
-          ? 'নিচের লেখাটা বাস্তব উদাহরণ দিয়ে বুঝিয়ে দাও।'
-          : 'Explain the text below with a real-life example.',
-      ExplainMode.doubt => bn
-          ? 'নিচের পাতা পড়ে শিক্ষার্থীর প্রশ্নের উত্তর দাও।'
-          : 'Read the page below and answer the student question.',
-      ExplainMode.summarise => bn
-          ? 'নিচের পাতার মূল পয়েন্টগুলো দাও।'
-          : 'Summarise the key points of the page below.',
+      ExplainMode.explain => 'Explain the textbook page text below.',
+      ExplainMode.simpler => 'Explain the text below even more simply.',
+      ExplainMode.example => 'Explain the text below with a real-life example.',
+      ExplainMode.doubt =>
+        'Read the page below and answer the student question.',
+      ExplainMode.summarise => 'Summarise the key points of the page below.',
     };
     final buffer = StringBuffer()
       ..writeln(subjectLine)
-      ..writeln(bn ? 'ভাষা: বাংলা' : 'Language: English')
+      ..writeln(replyInBangla
+          ? 'Reply language: Bengali (বাংলা).'
+          : 'Reply language: English.')
       ..writeln(hasText ? taskText : taskNoText);
     if (question != null && question.trim().isNotEmpty) {
-      buffer.writeln('${bn ? 'প্রশ্ন' : 'Question'}: ${question.trim()}');
+      buffer.writeln('Question: ${question.trim()}');
     }
     return buffer.toString();
   }

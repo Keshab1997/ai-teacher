@@ -97,9 +97,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                 child: Column(
                   children: <Widget>[
                     Text(
-                      premium
-                          ? (bn ? 'প্রিমিয়াম চালু' : 'Premium active')
-                          : strings.goPremium,
+                      premium ? (strings.premiumActive) : strings.goPremium,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Colors.white,
@@ -128,7 +126,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                   children: <Widget>[
                     Expanded(
                       child: _PlanCard(
-                        title: bn ? 'মাসিক' : 'Monthly',
+                        title: strings.monthly,
                         price: AppConfig.priceMonthly,
                         selected: _selectedPlan == AppConfig.planMonthly,
                         onTap: () => setState(
@@ -139,9 +137,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: _PlanCard(
-                        title: bn ? 'বার্ষিক' : 'Yearly',
+                        title: strings.yearly,
                         price: AppConfig.priceYearly,
-                        badge: bn ? '৩৩% সস্তা' : 'Save 33%',
+                        badge: strings.save33,
                         selected: _selectedPlan == AppConfig.planYearly,
                         onTap: () => setState(
                           () => _selectedPlan = AppConfig.planYearly,
@@ -177,16 +175,13 @@ class _PremiumScreenState extends State<PremiumScreen> {
                     foregroundColor: AppColors.ink,
                   ),
                   child: Text(
-                    _busy
-                        ? (bn ? 'অপেক্ষা করুন…' : 'Please wait…')
-                        : (bn ? 'প্রিমিয়াম নিন' : 'Continue'),
+                    _busy ? (strings.pleaseWait) : (strings.continueLabel),
                   ),
                 ),
               const SizedBox(height: 10),
               OutlinedButton(
                 onPressed: _busy ? null : () => unawaited(_restore()),
-                child: Text(
-                    bn ? 'কেনা প্রিমিয়াম ফিরিয়ে আনুন' : 'Restore purchases'),
+                child: Text(strings.restorePurchases),
               ),
               const SizedBox(height: 12),
               Text(
