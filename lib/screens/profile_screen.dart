@@ -182,7 +182,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     icon: Icons.translate_rounded,
                     accentColor: AppColors.indigo,
                     trailing: TextButton(
-                      key: const ValueKey<String>('open-ai-language-sheet'),
                       onPressed: () => _openAiLanguageSheet(context, services),
                       child: Text(bn ? 'সব ভাষা' : 'All languages'),
                     ),
@@ -1187,6 +1186,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               IconButton(
+                key: const ValueKey<String>('open-ai-language-sheet'),
                 tooltip: bn ? 'সব ভাষা দেখো' : 'Browse all languages',
                 onPressed: () => _openAiLanguageSheet(context, services),
                 icon: const Icon(Icons.public_rounded),
