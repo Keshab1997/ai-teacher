@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ai_teacher/main.dart';
 import 'package:ai_teacher/screens/explain_screen.dart';
 import 'package:ai_teacher/screens/scan_screen.dart';
+import 'package:ai_teacher/screens/pdf_reader_screen.dart';
 import 'package:ai_teacher/services/admin_service.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
@@ -81,15 +82,31 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Scan a page'), findsOneWidget);
-    expect(find.text('Open PDF'), findsOneWidget);
-    expect(find.text('AI Madam'), findsOneWidget);
+    expect(find.text('Reading a paper book?'), findsOneWidget);
+    expect(find.text('Upload PDF'), findsOneWidget);
+    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
 
-    await tester.tap(find.text('Scan a page'));
+    await tester.scrollUntilVisible(find.text('Reading a paper book?'), 180,
+        scrollable: find.byType(Scrollable).first);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -150));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reading a paper book?'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ScanScreen), findsOneWidget);
     expect(find.text('Scan a textbook page'), findsOneWidget);
+  });
+
+  testWidgets('PDF entry opens the existing page-wise reader', (tester) async {
+    final services = await _buildServices();
+    await tester.pumpWidget(
+        TeacherApp(services: services, initialShowOnboarding: false));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('home-upload-pdf')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PdfReaderScreen), findsOneWidget);
   });
 
   testWidgets('scan explanation opens as a themed Hub chat',
@@ -130,7 +147,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('পাতা স্ক্যান'), findsOneWidget);
-    expect(find.text('PDF খুলুন'), findsOneWidget);
+    expect(find.text('কাগজের বই থেকে পড়ো'), findsOneWidget);
+    expect(find.text('PDF আপলোড করো'), findsOneWidget);
   });
 }

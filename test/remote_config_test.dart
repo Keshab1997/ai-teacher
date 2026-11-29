@@ -1,5 +1,4 @@
 import 'package:ai_teacher/models/remote_settings.dart';
-import 'package:ai_teacher/screens/app_shell.dart';
 import 'package:ai_teacher/services/entitlement_service.dart';
 import 'package:ai_teacher/services/remote_config_service.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
@@ -191,14 +190,6 @@ void main() {
       ]) {
         expect(rendered, isNot(contains(r'\$')));
       }
-    });
-  });
-
-  group('shell tab indices follow the premium switch', () {
-    test('hiding Premium moves Settings with it', () {
-      // 4 pages with Premium, 3 without — Settings must land on the last one.
-      expect(settingsTabIndex(premiumVisible: true), 3);
-      expect(settingsTabIndex(premiumVisible: false), 2);
     });
   });
 
