@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 
 import '../models/homework_task.dart';
 import '../services/entitlement_service.dart';
@@ -291,6 +292,8 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
     final services = _services;
     final bn = services.isBangla;
     final colors = Theme.of(context).colorScheme;
+    final legalController = services.legalController;
+    final legalStrings = bn ? const LegalStrings.bn() : const LegalStrings();
     return Scaffold(
       appBar: AppBar(
           title: Text(bn ? 'MCQ ও পড়ার পরামর্শ' : 'Practice & study guide')),
@@ -380,15 +383,48 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
                         const SizedBox(height: 8),
                         LessonRichText(task.submission)
                       ]),
-                    if (task.review != null)
+                    if (task.review != null) ...[
+                      DomainDisclaimerBanner(
+                        domain: LegalDomain.aiGenerated,
+                        strings: legalStrings,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        customText: bn
+                            ? 'AI-এর homework পর্যালোচনায় ভুল থাকতে পারে। পাঠ্যবই বা শিক্ষকের সাথে যাচাই করো।'
+                            : 'AI homework feedback can make mistakes. Verify against your textbook or teacher.',
+                      ),
+                      const SizedBox(height: 12),
                       _card([
-                        LessonRichText(task.review!.summary),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: LessonRichText(task.review!.summary),
+                            ),
+                            if (legalController != null)
+                              AiReportFlagButton(
+                                controller: legalController,
+                                responseText: [
+                                  task.review!.summary,
+                                  for (final item in task.review!.items)
+                                    '${item['id']}. ${item['feedback']}',
+                                ].join('\n'),
+                                promptText: '${task.subject}: ${task.title}',
+                                strings: legalStrings,
+                              ),
+                          ],
+                        ),
                         for (final item in task.review!.items)
                           Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: LessonRichText(
-                                  '${item['id']}. ${item['feedback']}'))
+                            padding: const EdgeInsets.only(top: 12),
+                            child: LessonRichText(
+                              '${item['id']}. ${item['feedback']}',
+                            ),
+                          ),
                       ]),
+                    ],
                   ] else ...[
                     Wrap(spacing: 8, runSpacing: 6, children: [
                       ChoiceChip(
@@ -426,11 +462,42 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
                       _note(bn
                           ? 'এই বড় প্রশ্নগুলো ভালো করে প্রস্তুত করো। এগুলো পড়ার পরামর্শ—পরীক্ষায় আসবেই এমন নিশ্চয়তা নয়। নিজের খাতায় লিখে অনুশীলন করো; AI check দরকার নেই।'
                           : 'Prepare these long answers carefully. These are study recommendations, not guaranteed exam questions. Practise in your notebook; no AI checking is needed.'),
+                      const SizedBox(height: 12),
+                      DomainDisclaimerBanner(
+                        domain: LegalDomain.aiGenerated,
+                        strings: legalStrings,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        customText: bn
+                            ? 'এই পড়ার পরামর্শ AI তৈরি করেছে; এতে ভুল থাকতে পারে। পাঠ্যবই বা শিক্ষকের সাথে যাচাই করো।'
+                            : 'These study suggestions are AI-generated and can make mistakes. Verify against your textbook or teacher.',
+                      ),
                       const SizedBox(height: 14),
                       for (var i = 0; i < task.suggestions.length; i++)
-                        _suggestion(task.suggestions[i], i + 1, bn),
+                        _suggestion(
+                          task.suggestions[i],
+                          i + 1,
+                          task,
+                          bn,
+                          legalController,
+                          legalStrings,
+                        ),
                     ] else ...[
-                      if (completed)
+                      if (completed) ...[
+                        DomainDisclaimerBanner(
+                          domain: LegalDomain.aiGenerated,
+                          strings: legalStrings,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          customText: bn
+                              ? 'উত্তরের key ও ব্যাখ্যা AI তৈরি করেছে; এতে ভুল থাকতে পারে। পাঠ্যবই বা শিক্ষকের সাথে যাচাই করো।'
+                              : 'Answer keys and explanations are AI-generated and can make mistakes. Verify against your textbook or teacher.',
+                        ),
+                        const SizedBox(height: 12),
                         _card([
                           Row(children: [
                             const Icon(Icons.emoji_events_rounded,
@@ -457,15 +524,22 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
                               label: Text(bn
                                   ? 'আবার practice · AI খরচ নেই'
                                   : 'Practise again · No AI cost')),
-                        ])
-                      else
+                        ]),
+                      ] else
                         Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: _note(bn
                                 ? '${_selected.length} / ৫টি উত্তর বাছা হয়েছে · ফল দেখার আগে সঠিক উত্তর লুকানো থাকবে।'
                                 : '${_selected.length} / 5 answered · Correct answers stay hidden until you check.')),
                       for (final q in task.questions)
-                        _question(q, task, bn, completed),
+                        _question(
+                          q,
+                          task,
+                          bn,
+                          completed,
+                          legalController,
+                          legalStrings,
+                        ),
                       if (!completed)
                         FilledButton.icon(
                             key: const ValueKey('submit-homework'),
@@ -501,9 +575,17 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
   }
 
   Widget _question(
-      HomeworkQuestion q, HomeworkTask task, bool bn, bool completed) {
+    HomeworkQuestion q,
+    HomeworkTask task,
+    bool bn,
+    bool completed,
+    LegalConsentController? legalController,
+    LegalStrings legalStrings,
+  ) {
     final colors = Theme.of(context).colorScheme;
     final chosen = completed ? task.answers[q.id] : _selected[q.id];
+    final correctLetter =
+        completed ? String.fromCharCode(65 + q.correctIndex!) : '';
     return _card([
       Text('${bn ? 'প্রশ্ন' : 'QUESTION'} ${q.id.toString().padLeft(2, '0')}',
           style: TextStyle(
@@ -569,64 +651,121 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
             )),
       if (completed)
         Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-                color: (chosen == q.correctIndex
-                        ? AppColors.mint
-                        : AppColors.marigold)
-                    .withValues(alpha: .12),
-                borderRadius: BorderRadius.circular(14)),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: (chosen == q.correctIndex
+                    ? AppColors.mint
+                    : AppColors.marigold)
+                .withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Text(
+                  Expanded(
+                    child: Text(
                       chosen == q.correctIndex
                           ? (bn ? 'ঠিক হয়েছে!' : 'Well done!')
                           : (bn ? 'আবার বুঝে নিই' : 'Let’s understand'),
                       style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 12)),
-                  const SizedBox(height: 6),
-                  Text(
-                      '${bn ? 'সঠিক উত্তর' : 'Correct answer'}: ${String.fromCharCode(65 + q.correctIndex!)}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 12)),
-                  const SizedBox(height: 8),
-                  LessonRichText(q.explanation),
-                ])),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  if (legalController != null)
+                    AiReportFlagButton(
+                      controller: legalController,
+                      responseText:
+                          '${bn ? 'সঠিক উত্তর' : 'Correct answer'}: $correctLetter\n${q.explanation}',
+                      promptText: q.prompt,
+                      strings: legalStrings,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${bn ? 'সঠিক উত্তর' : 'Correct answer'}: $correctLetter',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 8),
+              LessonRichText(q.explanation),
+            ],
+          ),
+        ),
     ]);
   }
 
-  Widget _suggestion(StudySuggestion s, int number, bool bn) => _card([
-        Text(
-            '${bn ? 'প্রস্তুতি' : 'PREPARE'} ${number.toString().padLeft(2, '0')}',
-            style: TextStyle(
+  Widget _suggestion(
+    StudySuggestion s,
+    int number,
+    HomeworkTask task,
+    bool bn,
+    LegalConsentController? legalController,
+    LegalStrings legalStrings,
+  ) {
+    return _card([
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${bn ? 'প্রস্তুতি' : 'PREPARE'} ${number.toString().padLeft(2, '0')}',
+              style: TextStyle(
                 fontSize: 10,
                 letterSpacing: .8,
                 fontWeight: FontWeight.w800,
-                color: Theme.of(context).colorScheme.primary)),
-        const SizedBox(height: 10),
-        LessonRichText(s.question,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 14),
-        Text(bn ? 'উত্তরে এই point-গুলো রাখো' : 'Include these points',
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-        const SizedBox(height: 8),
-        LessonRichText(s.keyPoints.map((point) => '- $point').join('\n')),
-        const SizedBox(height: 12),
-        Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-                color: AppColors.marigold.withValues(alpha: .15),
-                borderRadius: BorderRadius.circular(14)),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(bn ? 'আরেকবার দেখে নাও' : 'Revise once more',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 12)),
-              const SizedBox(height: 6),
-              LessonRichText(s.revise)
-            ])),
-      ]);
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          ),
+          if (legalController != null)
+            AiReportFlagButton(
+              controller: legalController,
+              responseText:
+                  '${s.question}\n${s.keyPoints.join('; ')}\n${s.revise}',
+              promptText: '${task.subject}: ${task.title}',
+              strings: legalStrings,
+            ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      LessonRichText(
+        s.question,
+        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 14),
+      Text(
+        bn ? 'উত্তরে এই point-গুলো রাখো' : 'Include these points',
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+      ),
+      const SizedBox(height: 8),
+      LessonRichText(s.keyPoints.map((point) => '- $point').join('\n')),
+      const SizedBox(height: 12),
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.marigold.withValues(alpha: .15),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              bn ? 'আরেকবার দেখে নাও' : 'Revise once more',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+            ),
+            const SizedBox(height: 6),
+            LessonRichText(s.revise),
+          ],
+        ),
+      ),
+    ]);
+  }
   Widget _card(List<Widget> children) => Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Card(

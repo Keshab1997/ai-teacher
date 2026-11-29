@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
+import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 
 import '../models/scan_record.dart';
 import '../models/study_memory.dart';
@@ -504,6 +505,8 @@ class _ExplainScreenState extends State<ExplainScreen> {
     final TeacherServices services = TeacherScope.of(context);
     final AiChatController? chat = _chat;
     final AiChatStrings chatStrings = _chatStrings(services.isBangla);
+    final LegalStrings legalStrings =
+        services.isBangla ? const LegalStrings.bn() : const LegalStrings();
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
@@ -586,6 +589,20 @@ class _ExplainScreenState extends State<ExplainScreen> {
                 text: widget.pageText!,
                 pageNumber: widget.pageNumber,
               ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: DomainDisclaimerBanner(
+                domain: LegalDomain.aiGenerated,
+                strings: legalStrings,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                customText: services.isBangla
+                    ? 'AI-এর ব্যাখ্যায় ভুল থাকতে পারে। গুরুত্বপূর্ণ তথ্য পাঠ্যবই বা শিক্ষকের সাথে যাচাই করে নাও।'
+                    : 'AI explanations can make mistakes. Verify important facts against your textbook or teacher.',
+              ),
+            ),
             Expanded(
               child: chat == null
                   ? Center(
@@ -656,10 +673,21 @@ class _ExplainScreenState extends State<ExplainScreen> {
                                             ),
                                           );
                                         }
+                                        String? promptText;
+                                        for (int i = index - 1; i >= 0; i--) {
+                                          if (chatMessages[i].role ==
+                                              AiMessageRole.user) {
+                                            promptText = chatMessages[i].text;
+                                            break;
+                                          }
+                                        }
                                         return _messageBubble(
-                                            chatMessages[index],
-                                            chatStrings,
-                                            services);
+                                          chatMessages[index],
+                                          chatStrings,
+                                          legalStrings,
+                                          services,
+                                          promptText,
+                                        );
                                       },
                                     ),
                             ),
@@ -758,7 +786,12 @@ class _ExplainScreenState extends State<ExplainScreen> {
   }
 
   Widget _messageBubble(
-      AiChatMessage message, AiChatStrings strings, TeacherServices services) {
+    AiChatMessage message,
+    AiChatStrings strings,
+    LegalStrings legalStrings,
+    TeacherServices services,
+    String? promptText,
+  ) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final user = message.role == AiMessageRole.user;
@@ -811,11 +844,14 @@ class _ExplainScreenState extends State<ExplainScreen> {
                         bodyMedium: theme.textTheme.bodyMedium
                             ?.copyWith(fontSize: 15, height: 1.6))),
                 child: LessonMessageBubble(
-                    message: message,
-                    strings: strings,
-                    onSpeak: (text) => unawaited(services.voice.speak(text)),
-                    onRetry:
-                        message.isError ? () => unawaited(_retry()) : null)),
+                  message: message,
+                  strings: strings,
+                  legalController: services.legalController,
+                  legalStrings: legalStrings,
+                  promptText: promptText,
+                  onSpeak: (text) => unawaited(services.voice.speak(text)),
+                  onRetry: message.isError ? () => unawaited(_retry()) : null,
+                )),
           ]),
     );
   }

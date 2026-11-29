@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
+import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 import '../models/study_memory.dart';
 import '../services/entitlement_service.dart';
 import '../services/teacher_services.dart';
@@ -282,9 +283,43 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
                               style: TextStyle(color: colors.error))),
                     if (_answer.isNotEmpty && sameOwner)
                       Card(
-                          child: Padding(
-                              padding: const EdgeInsets.all(18),
-                              child: LessonRichText(_answer))),
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              LessonRichText(_answer),
+                              const SizedBox(height: 12),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      bn
+                                          ? 'AI-এর তৈরি উত্তর — পাঠ্যবই বা নিজের record-এর সাথে যাচাই করো।'
+                                          : 'AI-generated answer — verify against your textbook or saved records.',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        height: 1.4,
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                  if (s.legalController != null)
+                                    AiReportFlagButton(
+                                      controller: s.legalController!,
+                                      responseText: _answer,
+                                      promptText: _input.text.trim(),
+                                      strings: bn
+                                          ? const LegalStrings.bn()
+                                          : const LegalStrings(),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 22),
                     Text(
                         bn
