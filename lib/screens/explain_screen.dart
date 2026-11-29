@@ -16,6 +16,7 @@ import '../services/scan_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/premium_gate.dart';
 import '../widgets/lesson_message_bubble.dart';
+import '../widgets/study_surfaces.dart';
 import 'lesson_reading_screen.dart';
 import 'homework_screen.dart';
 
@@ -665,154 +666,161 @@ class _ExplainScreenState extends State<ExplainScreen> {
           ),
         ],
       ),
-      body: SafeArea(
-        child: Column(
-          children: <Widget>[
-            _lessonHeader(services),
-            if (widget.imageBytes == null && widget.pageText != null)
-              _PageTextPreview(
-                text: widget.pageText!,
-                pageNumber: widget.pageNumber,
+      body: StudyPageBackground(
+        child: SafeArea(
+          child: Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                child: _lessonHeader(services),
               ),
-            Expanded(
-              child: chat == null
-                  ? Center(
-                      child: _needsSubject
-                          ? FilledButton.icon(
-                              onPressed: () => unawaited(_chooseSubject()),
-                              icon: const Icon(Icons.school_rounded),
-                              label: Text(
-                                services.isBangla
-                                    ? 'বিষয় বেছে নাও'
-                                    : 'Choose the subject',
+              if (widget.imageBytes == null && widget.pageText != null)
+                _PageTextPreview(
+                  text: widget.pageText!,
+                  pageNumber: widget.pageNumber,
+                ),
+              Expanded(
+                child: chat == null
+                    ? Center(
+                        child: _needsSubject
+                            ? FilledButton.icon(
+                                onPressed: () => unawaited(_chooseSubject()),
+                                icon: const Icon(Icons.school_rounded),
+                                label: Text(
+                                  services.isBangla
+                                      ? 'বিষয় বেছে নাও'
+                                      : 'Choose the subject',
+                                ),
+                              )
+                            : const CircularProgressIndicator(),
+                      )
+                    : ListenableBuilder(
+                        listenable: chat,
+                        builder: (BuildContext context, Widget? child) {
+                          final List<AiChatMessage> chatMessages =
+                              chat.messages;
+                          final Widget disclaimer = Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: DomainDisclaimerBanner(
+                              domain: LegalDomain.aiGenerated,
+                              strings: legalStrings,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
                               ),
-                            )
-                          : const CircularProgressIndicator(),
-                    )
-                  : ListenableBuilder(
-                      listenable: chat,
-                      builder: (BuildContext context, Widget? child) {
-                        final List<AiChatMessage> chatMessages = chat.messages;
-                        final Widget disclaimer = Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: DomainDisclaimerBanner(
-                            domain: LegalDomain.aiGenerated,
-                            strings: legalStrings,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
+                              customText: services.isBangla
+                                  ? 'AI-এর ব্যাখ্যায় ভুল থাকতে পারে। গুরুত্বপূর্ণ তথ্য পাঠ্যবই বা শিক্ষকের সাথে যাচাই করে নাও।'
+                                  : 'AI explanations can make mistakes. Verify important facts against your textbook or teacher.',
                             ),
-                            customText: services.isBangla
-                                ? 'AI-এর ব্যাখ্যায় ভুল থাকতে পারে। গুরুত্বপূর্ণ তথ্য পাঠ্যবই বা শিক্ষকের সাথে যাচাই করে নাও।'
-                                : 'AI explanations can make mistakes. Verify important facts against your textbook or teacher.',
-                          ),
-                        );
-                        return Column(
-                          children: <Widget>[
-                            Expanded(
-                              child: chatMessages.isEmpty && !chat.isGenerating
-                                  ? SingleChildScrollView(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        16,
-                                        12,
-                                        16,
-                                        12,
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: <Widget>[
-                                          disclaimer,
-                                          Padding(
-                                            padding: const EdgeInsets.all(24),
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: <Widget>[
-                                                const Icon(
-                                                  Icons.auto_awesome_rounded,
-                                                  color: AppColors.indigo,
-                                                  size: 38,
-                                                ),
-                                                const SizedBox(height: 10),
-                                                Text(
-                                                  chatStrings.emptyStateTitle,
-                                                  textAlign: TextAlign.center,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .titleMedium,
-                                                ),
-                                                const SizedBox(height: 6),
-                                                Text(
-                                                  chatStrings
-                                                      .emptyStateSubtitle,
-                                                  textAlign: TextAlign.center,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .bodySmall,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    )
-                                  : ListView.builder(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        16,
-                                        12,
-                                        16,
-                                        12,
-                                      ),
-                                      itemCount: 1 +
-                                          chatMessages.length +
-                                          (chat.isGenerating ? 1 : 0),
-                                      itemBuilder:
-                                          (BuildContext context, int index) {
-                                        if (index == 0) {
-                                          return disclaimer;
-                                        }
-                                        final int msgIndex = index - 1;
-                                        if (msgIndex >= chatMessages.length) {
-                                          return Padding(
-                                            padding: const EdgeInsets.all(
-                                              10,
-                                            ),
-                                            child: Text(
-                                              chatStrings.thinkingLabel,
-                                              style: TextStyle(
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .onSurfaceVariant,
+                          );
+                          return Column(
+                            children: <Widget>[
+                              Expanded(
+                                child: chatMessages.isEmpty &&
+                                        !chat.isGenerating
+                                    ? SingleChildScrollView(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          16,
+                                          12,
+                                          16,
+                                          12,
+                                        ),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: <Widget>[
+                                            disclaimer,
+                                            Padding(
+                                              padding: const EdgeInsets.all(24),
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: <Widget>[
+                                                  const Icon(
+                                                    Icons.auto_awesome_rounded,
+                                                    color: AppColors.indigo,
+                                                    size: 38,
+                                                  ),
+                                                  const SizedBox(height: 10),
+                                                  Text(
+                                                    chatStrings.emptyStateTitle,
+                                                    textAlign: TextAlign.center,
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .titleMedium,
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  Text(
+                                                    chatStrings
+                                                        .emptyStateSubtitle,
+                                                    textAlign: TextAlign.center,
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodySmall,
+                                                  ),
+                                                ],
                                               ),
                                             ),
-                                          );
-                                        }
-                                        String? promptText;
-                                        for (int i = msgIndex - 1;
-                                            i >= 0;
-                                            i--) {
-                                          if (chatMessages[i].role ==
-                                              AiMessageRole.user) {
-                                            promptText = chatMessages[i].text;
-                                            break;
+                                          ],
+                                        ),
+                                      )
+                                    : ListView.builder(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          16,
+                                          12,
+                                          16,
+                                          12,
+                                        ),
+                                        itemCount: 1 +
+                                            chatMessages.length +
+                                            (chat.isGenerating ? 1 : 0),
+                                        itemBuilder:
+                                            (BuildContext context, int index) {
+                                          if (index == 0) {
+                                            return disclaimer;
                                           }
-                                        }
-                                        return _messageBubble(
-                                          chatMessages[msgIndex],
-                                          chatStrings,
-                                          legalStrings,
-                                          services,
-                                          promptText,
-                                        );
-                                      },
-                                    ),
-                            ),
-                            _composer(chat, chatStrings, services),
-                          ],
-                        );
-                      },
-                    ),
-            ),
-          ],
+                                          final int msgIndex = index - 1;
+                                          if (msgIndex >= chatMessages.length) {
+                                            return Padding(
+                                              padding: const EdgeInsets.all(
+                                                10,
+                                              ),
+                                              child: Text(
+                                                chatStrings.thinkingLabel,
+                                                style: TextStyle(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                          String? promptText;
+                                          for (int i = msgIndex - 1;
+                                              i >= 0;
+                                              i--) {
+                                            if (chatMessages[i].role ==
+                                                AiMessageRole.user) {
+                                              promptText = chatMessages[i].text;
+                                              break;
+                                            }
+                                          }
+                                          return _messageBubble(
+                                            chatMessages[msgIndex],
+                                            chatStrings,
+                                            legalStrings,
+                                            services,
+                                            promptText,
+                                          );
+                                        },
+                                      ),
+                              ),
+                              _composer(chat, chatStrings, services),
+                            ],
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -820,25 +828,11 @@ class _ExplainScreenState extends State<ExplainScreen> {
 
   Widget _lessonHeader(TeacherServices services) {
     final bn = services.isBangla;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+    return StudySurfaceCard(
+      backgroundColor: AppColors.indigoDeep,
+      accentColor: AppColors.marigold,
+      borderRadius: 22,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.indigoDeep, AppColors.indigo],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.indigo.withValues(alpha: .12),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -887,6 +881,10 @@ class _ExplainScreenState extends State<ExplainScreen> {
                     color: Colors.white,
                   ),
                 ),
+                if (!_identifying && !_needsSubject) ...[
+                  const SizedBox(height: 7),
+                  SubjectAccentBadge(subject: _activeSubject),
+                ],
                 if (_inspectionError != null ||
                     _understanding?.topic.isNotEmpty == true) ...[
                   const SizedBox(height: 5),
@@ -1020,218 +1018,236 @@ class _ExplainScreenState extends State<ExplainScreen> {
     final suggestions = bn
         ? ['সহজ করে বোঝাও', 'একটা উদাহরণ দাও', 'আমাকে প্রশ্ন করো']
         : ['Explain simply', 'Give an example', 'Quiz me'];
-    return Material(
-      color: theme.colorScheme.surface,
-      elevation: 12,
-      shadowColor: AppColors.indigo.withValues(alpha: .1),
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 7),
-                    child: ActionChip(
-                      key: const ValueKey('chat-preview-chip'),
-                      avatar: Icon(
-                        Icons.auto_stories_outlined,
-                        size: 15,
-                        color: theme.colorScheme.primary,
-                      ),
-                      label: Text(bn ? 'প্রিভিউ' : 'Preview'),
-                      labelStyle: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: theme.colorScheme.primary,
-                      ),
-                      backgroundColor: AppColors.marigold.withValues(
-                        alpha: .18,
-                      ),
-                      side: BorderSide(
-                        color: AppColors.marigold.withValues(alpha: .5),
-                      ),
-                      onPressed: !chat.isGenerating &&
-                              chat.messages.any(
-                                (m) =>
-                                    m.role == AiMessageRole.assistant &&
-                                    !m.isError,
-                              )
-                          ? _openReading
-                          : null,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 7),
-                    child: ActionChip(
-                      key: const ValueKey('chat-homework'),
-                      avatar: Icon(
-                        Icons.edit_note_rounded,
-                        size: 16,
-                        color: theme.colorScheme.primary,
-                      ),
-                      label: Text(bn ? 'আজকের Homework' : 'Homework'),
-                      labelStyle: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.primary,
-                      ),
-                      onPressed: !chat.isGenerating &&
-                              chat.messages.any(
-                                (m) =>
-                                    m.role == AiMessageRole.assistant &&
-                                    !m.isError,
-                              )
-                          ? _openHomework
-                          : null,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 7),
-                    child: ActionChip(
-                      key: const ValueKey('chat-memory'),
-                      avatar: Icon(
-                        Icons.psychology_alt_outlined,
-                        size: 16,
-                        color: theme.colorScheme.primary,
-                      ),
-                      label: Text(
-                        bn ? 'Memory থেকে জিজ্ঞেস করো' : 'Ask from memory',
-                      ),
-                      labelStyle: TextStyle(
-                        fontSize: 11,
-                        color: theme.colorScheme.primary,
-                      ),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const StudyMemoryScreen(),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Material(
+        color: theme.colorScheme.surface,
+        elevation: 10,
+        shadowColor: AppColors.indigo.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: theme.colorScheme.primary.withValues(alpha: .14),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 7),
+                        child: ActionChip(
+                          key: const ValueKey('chat-preview-chip'),
+                          avatar: Icon(
+                            Icons.auto_stories_outlined,
+                            size: 15,
+                            color: theme.colorScheme.primary,
+                          ),
+                          label: Text(bn ? 'প্রিভিউ' : 'Preview'),
+                          labelStyle: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: theme.colorScheme.primary,
+                          ),
+                          backgroundColor: AppColors.marigold.withValues(
+                            alpha: .18,
+                          ),
+                          side: BorderSide(
+                            color: AppColors.marigold.withValues(alpha: .5),
+                          ),
+                          onPressed: !chat.isGenerating &&
+                                  chat.messages.any(
+                                    (m) =>
+                                        m.role == AiMessageRole.assistant &&
+                                        !m.isError,
+                                  )
+                              ? _openReading
+                              : null,
                         ),
                       ),
-                    ),
-                  ),
-                  ListenableBuilder(
-                    listenable: services.memory,
-                    builder: (context, _) => services.memory.error == null &&
-                            !services.memory.hasPending
-                        ? const SizedBox.shrink()
-                        : TextButton.icon(
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const StudyMemoryScreen(),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 7),
+                        child: ActionChip(
+                          key: const ValueKey('chat-homework'),
+                          avatar: Icon(
+                            Icons.edit_note_rounded,
+                            size: 16,
+                            color: theme.colorScheme.primary,
+                          ),
+                          label: Text(bn ? 'আজকের Homework' : 'Homework'),
+                          labelStyle: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: theme.colorScheme.primary,
+                          ),
+                          onPressed: !chat.isGenerating &&
+                                  chat.messages.any(
+                                    (m) =>
+                                        m.role == AiMessageRole.assistant &&
+                                        !m.isError,
+                                  )
+                              ? _openHomework
+                              : null,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 7),
+                        child: ActionChip(
+                          key: const ValueKey('chat-memory'),
+                          avatar: Icon(
+                            Icons.psychology_alt_outlined,
+                            size: 16,
+                            color: theme.colorScheme.primary,
+                          ),
+                          label: Text(
+                            bn ? 'Memory থেকে জিজ্ঞেস করো' : 'Ask from memory',
+                          ),
+                          labelStyle: TextStyle(
+                            fontSize: 11,
+                            color: theme.colorScheme.primary,
+                          ),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const StudyMemoryScreen(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      ListenableBuilder(
+                        listenable: services.memory,
+                        builder: (context, _) => services.memory.error ==
+                                    null &&
+                                !services.memory.hasPending
+                            ? const SizedBox.shrink()
+                            : TextButton.icon(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const StudyMemoryScreen(),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.cloud_off_outlined,
+                                  size: 14,
+                                ),
+                                label: Text(
+                                  bn
+                                      ? 'Memory sync বাকি'
+                                      : 'Memory sync pending',
+                                ),
+                              ),
+                      ),
+                      for (final suggestion in suggestions)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 7),
+                          child: ActionChip(
+                            avatar: Icon(
+                              suggestion == suggestions.last
+                                  ? Icons.psychology_alt_outlined
+                                  : Icons.auto_awesome_rounded,
+                              size: 14,
+                              color: theme.colorScheme.primary,
+                            ),
+                            label: Text(suggestion),
+                            labelStyle: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            backgroundColor:
+                                theme.colorScheme.primary.withValues(
+                              alpha: .05,
+                            ),
+                            side: BorderSide(
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: .12,
                               ),
                             ),
-                            icon: const Icon(
-                              Icons.cloud_off_outlined,
-                              size: 14,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            label: Text(
-                              bn ? 'Memory sync বাকি' : 'Memory sync pending',
-                            ),
+                            onPressed: chat.isGenerating
+                                ? null
+                                : () {
+                                    _inputController.text = suggestion;
+                                    _inputController.selection =
+                                        TextSelection.collapsed(
+                                      offset: suggestion.length,
+                                    );
+                                  },
                           ),
+                        ),
+                    ],
                   ),
-                  for (final suggestion in suggestions)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 7),
-                      child: ActionChip(
-                        avatar: Icon(
-                          suggestion == suggestions.last
-                              ? Icons.psychology_alt_outlined
-                              : Icons.auto_awesome_rounded,
-                          size: 14,
-                          color: theme.colorScheme.primary,
-                        ),
-                        label: Text(suggestion),
-                        labelStyle: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        backgroundColor: theme.colorScheme.primary.withValues(
-                          alpha: .05,
-                        ),
-                        side: BorderSide(
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: .12,
-                          ),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: theme.colorScheme.primary.withValues(alpha: .15),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: services.strings.askDoubt,
                         onPressed: chat.isGenerating
                             ? null
-                            : () {
-                                _inputController.text = suggestion;
-                                _inputController.selection =
-                                    TextSelection.collapsed(
-                                  offset: suggestion.length,
-                                );
-                              },
+                            : () => unawaited(_listen()),
+                        icon: Icon(
+                          Icons.mic_none_rounded,
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: theme.colorScheme.primary.withValues(alpha: .15),
+                      Expanded(
+                        child: TextField(
+                          controller: _inputController,
+                          minLines: 1,
+                          maxLines: 4,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (value) =>
+                              unawaited(_sendFromInput(value)),
+                          decoration: InputDecoration(
+                            hintText: strings.inputHint,
+                            hintStyle: TextStyle(
+                              fontSize: 13,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            filled: false,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton.filled(
+                        tooltip: strings.sendTooltip,
+                        onPressed: chat.isGenerating
+                            ? null
+                            : () => unawaited(_sendFromInput()),
+                        icon: const Icon(Icons.arrow_upward_rounded),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: services.strings.askDoubt,
-                    onPressed:
-                        chat.isGenerating ? null : () => unawaited(_listen()),
-                    icon: Icon(
-                      Icons.mic_none_rounded,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _inputController,
-                      minLines: 1,
-                      maxLines: 4,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (value) => unawaited(_sendFromInput(value)),
-                      decoration: InputDecoration(
-                        hintText: strings.inputHint,
-                        hintStyle: TextStyle(
-                          fontSize: 13,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        filled: false,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 12,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton.filled(
-                    tooltip: strings.sendTooltip,
-                    onPressed: chat.isGenerating
-                        ? null
-                        : () => unawaited(_sendFromInput()),
-                    icon: const Icon(Icons.arrow_upward_rounded),
-                  ),
-                ],
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

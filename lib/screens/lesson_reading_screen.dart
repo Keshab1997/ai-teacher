@@ -7,6 +7,7 @@ import 'package:smart_pdf_export_kit/smart_pdf_export_kit.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import '../widgets/lesson_rich_text.dart';
+import '../widgets/study_surfaces.dart';
 
 /// A read-only local snapshot. No AI calls, metering or persistence here.
 class LessonReadingScreen extends StatefulWidget {
@@ -135,170 +136,147 @@ class _LessonReadingScreenState extends State<LessonReadingScreen> {
       builder: (context, _) {
         final ownerMatches = services.supabase?.userId == widget.owner;
         return Scaffold(
-          backgroundColor: dark ? colors.surface : const Color(0xFFECE3D4),
+          backgroundColor: Colors.transparent,
           appBar: AppBar(
             title: Text(bn ? 'পড়ার প্রিভিউ' : 'Reading preview'),
-            actions: <Widget>[
-              if (ownerMatches)
-                IconButton(
-                  key: const ValueKey('reading-copy-notes'),
-                  tooltip: bn ? 'নোট কপি করো' : 'Copy reading notes',
-                  onPressed: () => unawaited(_copyNotes(bn)),
-                  icon: const Icon(Icons.copy_all_rounded),
-                ),
-            ],
+            actions: const <Widget>[],
           ),
           bottomNavigationBar: SafeArea(
-              top: false,
-              child: Material(
-                color: colors.surface,
-                child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                    child: Row(children: [
-                      const Icon(Icons.menu_book_rounded, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                          child: Text(
-                              bn ? 'তোমার পাঠের বই' : 'Your lesson book',
-                              style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.w700))),
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+              child: StudySurfaceCard(
+                accentColor: colors.primary,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Wrap(
+                  spacing: 2,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Icon(Icons.menu_book_rounded, size: 20),
+                    const SizedBox(width: 6),
+                    Text(bn ? 'তোমার পাঠের বই' : 'Your lesson book',
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 6),
+                    IconButton(
+                        key: const ValueKey('reading-smaller'),
+                        tooltip: bn ? 'ছোট লেখা' : 'Smaller text',
+                        onPressed: _fontSize <= 14
+                            ? null
+                            : () => setState(() => _fontSize--),
+                        icon: const Icon(Icons.text_decrease_rounded)),
+                    Text('${_fontSize.toInt()}',
+                        style: const TextStyle(fontSize: 12)),
+                    IconButton(
+                        key: const ValueKey('reading-larger'),
+                        tooltip: bn ? 'বড় লেখা' : 'Larger text',
+                        onPressed: _fontSize >= 24
+                            ? null
+                            : () => setState(() => _fontSize++),
+                        icon: const Icon(Icons.text_increase_rounded)),
+                    if (ownerMatches)
                       IconButton(
-                          key: const ValueKey('reading-smaller'),
-                          tooltip: bn ? 'ছোট লেখা' : 'Smaller text',
-                          onPressed: _fontSize <= 14
-                              ? null
-                              : () => setState(() => _fontSize--),
-                          icon: const Icon(Icons.text_decrease_rounded)),
-                      Text('${_fontSize.toInt()}',
-                          style: const TextStyle(fontSize: 12)),
-                      IconButton(
-                          key: const ValueKey('reading-larger'),
-                          tooltip: bn ? 'বড় লেখা' : 'Larger text',
-                          onPressed: _fontSize >= 24
-                              ? null
-                              : () => setState(() => _fontSize++),
-                          icon: const Icon(Icons.text_increase_rounded)),
-                    ])),
-              )),
-          body: !ownerMatches
-              ? Center(
-                  child: Text(bn
-                      ? 'অ্যাকাউন্ট বদলেছে। পাঠটি আবার খোলো।'
-                      : 'Account changed. Please reopen the lesson.'))
-              : SelectionArea(
-                  child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
-                  itemCount: widget.messages.length + 1,
-                  itemBuilder: (context, index) => Center(
-                      child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
-                    child: index == 0
-                        ? Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 22),
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(children: [
-                                    Icon(Icons.auto_stories_rounded,
-                                        color: colors.primary, size: 18),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                          bn
-                                              ? 'দীপা ম্যাডামের সঙ্গে শেখা'
-                                              : 'LEARN WITH DEEPA',
-                                          style: TextStyle(
-                                              fontSize: 10,
-                                              letterSpacing: 1.1,
-                                              fontWeight: FontWeight.w800,
-                                              color: colors.primary)),
-                                    ),
-                                  ]),
-                                  const SizedBox(height: 12),
-                                  Text(widget.subject,
-                                      style: const TextStyle(
-                                          fontSize: 30,
-                                          height: 1.2,
-                                          fontWeight: FontWeight.w800)),
-                                  if (widget.topic.isNotEmpty)
-                                    Padding(
-                                        padding: const EdgeInsets.only(top: 8),
-                                        child: Text(widget.topic,
+                        key: const ValueKey('reading-copy-notes'),
+                        tooltip: bn ? 'নোট কপি করো' : 'Copy reading notes',
+                        onPressed: () => unawaited(_copyNotes(bn)),
+                        icon: const Icon(Icons.copy_all_rounded),
+                      ),
+                    PdfExportButton(
+                      key: const ValueKey<String>('reading-export-pdf'),
+                      fileName: _fileName(),
+                      buildPdfBytes: () =>
+                          SmartPdfExporter.buildLedgerReport(_pdfSpec()),
+                      onExported: (Uint8List bytes, String fileName) async {
+                        final kb = (bytes.length / 1024).toStringAsFixed(1);
+                        final summary =
+                            '${_formatNotes(bn)}\n\n[PDF: $fileName ($kb KB)]';
+                        await Clipboard.setData(ClipboardData(text: summary));
+                        if (widget.onPdfExported != null) {
+                          await widget.onPdfExported!(bytes, fileName);
+                        }
+                      },
+                      strings:
+                          bn ? const PdfStrings.bn() : const PdfStrings.en(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          body: StudyPageBackground(
+            child: !ownerMatches
+                ? Center(
+                    child: Text(bn
+                        ? 'অ্যাকাউন্ট বদলেছে। পাঠটি আবার খোলো।'
+                        : 'Account changed. Please reopen the lesson.'))
+                : SelectionArea(
+                    child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
+                    itemCount: widget.messages.length + 1,
+                    itemBuilder: (context, index) => Center(
+                        child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: index == 0
+                          ? StudySurfaceCard(
+                              accentColor: colors.primary,
+                              padding:
+                                  const EdgeInsets.fromLTRB(18, 18, 18, 18),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(children: [
+                                      Icon(Icons.auto_stories_rounded,
+                                          color: colors.primary, size: 18),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                            bn
+                                                ? 'দীপা ম্যাডামের সঙ্গে শেখা'
+                                                : 'LEARN WITH DEEPA',
                                             style: TextStyle(
-                                                fontSize: 16,
-                                                height: 1.4,
-                                                color:
-                                                    colors.onSurfaceVariant))),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                      bn
-                                          ? 'শুধু পড়ার কপি · নতুন AI request বা automatic save নয়'
-                                          : 'Read-only snapshot · No new AI request or automatic save',
-                                      style: TextStyle(
-                                          fontSize: 10,
-                                          height: 1.5,
-                                          color: colors.onSurfaceVariant)),
-                                  const SizedBox(height: 12),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: <Widget>[
-                                      FilledButtonTheme(
-                                        data: FilledButtonThemeData(
-                                          style: FilledButton.styleFrom(
-                                            minimumSize: const Size(0, 40),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 14,
-                                              vertical: 10,
-                                            ),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(14),
-                                            ),
-                                            textStyle: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                        child: PdfExportButton(
-                                          key: const ValueKey<String>(
-                                            'reading-export-pdf',
-                                          ),
-                                          fileName: _fileName(),
-                                          buildPdfBytes: () => SmartPdfExporter
-                                              .buildLedgerReport(
-                                            _pdfSpec(),
-                                          ),
-                                          onExported: (Uint8List bytes,
-                                              String fileName) async {
-                                            final kb = (bytes.length / 1024)
-                                                .toStringAsFixed(1);
-                                            final summary =
-                                                '${_formatNotes(bn)}\n\n[PDF: $fileName ($kb KB)]';
-                                            await Clipboard.setData(
-                                              ClipboardData(text: summary),
-                                            );
-                                            if (widget.onPdfExported != null) {
-                                              await widget.onPdfExported!(
-                                                bytes,
-                                                fileName,
-                                              );
-                                            }
-                                          },
-                                          strings: bn
-                                              ? const PdfStrings.bn()
-                                              : const PdfStrings.en(),
-                                        ),
+                                                fontSize: 10,
+                                                letterSpacing: 1.1,
+                                                fontWeight: FontWeight.w800,
+                                                color: colors.primary)),
                                       ),
-                                    ],
-                                  ),
-                                ]))
-                        : _paper(context, widget.messages[index - 1], index, bn,
-                            dark),
+                                      const SizedBox(width: 8),
+                                      SubjectAccentBadge(
+                                          subject: widget.subject),
+                                    ]),
+                                    const SizedBox(height: 12),
+                                    Text(widget.subject,
+                                        style: const TextStyle(
+                                            fontSize: 30,
+                                            height: 1.2,
+                                            fontWeight: FontWeight.w800)),
+                                    if (widget.topic.isNotEmpty)
+                                      Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 8),
+                                          child: Text(widget.topic,
+                                              style: TextStyle(
+                                                  fontSize: 16,
+                                                  height: 1.4,
+                                                  color: colors
+                                                      .onSurfaceVariant))),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                        bn
+                                            ? 'শুধু পড়ার কপি · নতুন AI request বা automatic save নয়'
+                                            : 'Read-only snapshot · No new AI request or automatic save',
+                                        style: TextStyle(
+                                            fontSize: 10,
+                                            height: 1.5,
+                                            color: colors.onSurfaceVariant)),
+                                    const SizedBox(height: 12),
+                                  ]))
+                          : _paper(context, widget.messages[index - 1], index,
+                              bn, dark),
+                    )),
                   )),
-                )),
+          ),
         );
       },
     );
@@ -308,25 +286,11 @@ class _LessonReadingScreenState extends State<LessonReadingScreen> {
       bool bn, bool dark) {
     final user = message['role'] == 'user';
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 18),
+    return StudySurfaceCard(
+      accentColor: user ? AppColors.plum : AppColors.marigold,
+      backgroundColor: dark ? colors.surfaceContainer : AppColors.paper,
+      borderRadius: 18,
       padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
-      decoration: BoxDecoration(
-          color: dark ? colors.surfaceContainer : AppColors.paper,
-          borderRadius: BorderRadius.circular(4),
-          border: Border(
-              left: BorderSide(
-                  width: 3,
-                  color: user
-                      ? AppColors.plum.withValues(alpha: .5)
-                      : AppColors.marigold)),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withValues(alpha: .05),
-                blurRadius: 12,
-                offset: const Offset(0, 4))
-          ]),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(
