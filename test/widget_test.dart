@@ -215,6 +215,8 @@ void main() {
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     expect(find.text('My profile'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Attendance register'), 160,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('Attendance register'), findsOneWidget);
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();

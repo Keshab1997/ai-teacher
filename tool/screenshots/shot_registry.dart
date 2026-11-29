@@ -1,3 +1,4 @@
+import 'package:ai_teacher/services/student_profile_service.dart';
 import 'package:ai_teacher/models/scan_record.dart';
 import 'package:ai_teacher/services/scan_store.dart';
 import 'package:ai_teacher/screens/admin/admin_home_screen.dart';
@@ -42,7 +43,7 @@ final ShotEnv env = ShotEnv(
   app: (Shot shot, Widget home) => TeacherScope(
     // A Bangla shot gets the Bangla preferences scope; everything else uses the
     // shared English one, so a shot never lies about the language it renders.
-    services: shot.name == 'home_returning'
+    services: (shot.name == 'home_returning' || shot.name == 'profile_demo')
         ? _returningServices!
         : (shot.name.endsWith('_bangla') ? _servicesBn! : _services!),
     child: MaterialApp(
@@ -84,6 +85,33 @@ final ShotEnv env = ShotEnv(
             pageNumber: 12),
       ]),
     );
+    // In-memory example student for the profile design preview, never synced.
+    _returningServices!.studentProfile.profile = const StudentProfile(
+        name: 'Riya Das',
+        classLevel: '8',
+        board: 'WBBSE',
+        subjects: <String>['Mathematics', 'Science', 'Bengali', 'English']);
+    final demoNow = StudentProfileService.indiaNow();
+    _returningServices!.studentProfile.attendance = <String>{
+      for (final day in <int>[
+        1,
+        3,
+        5,
+        7,
+        9,
+        12,
+        14,
+        17,
+        19,
+        21,
+        24,
+        26,
+        demoNow.day
+      ])
+        if (day <= demoNow.day)
+          StudentProfileService.dayKey(
+              DateTime(demoNow.year, demoNow.month, day)),
+    };
     _servicesBn = await buildShotServices(
       prefs: _shotPrefsBn,
       pulseController: _shotPulse,
@@ -97,6 +125,11 @@ TeacherServices? _servicesBn;
 TeacherServices? _returningServices;
 
 final List<Shot> shots = <Shot>[
+  Shot(
+      name: 'profile_demo',
+      dark: false,
+      logicalSize: const Size(390, 1440),
+      build: () => const AppShell(initialIndex: 2)),
   Shot(
       name: 'profile',
       dark: false,
