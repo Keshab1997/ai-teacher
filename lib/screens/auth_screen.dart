@@ -34,6 +34,9 @@ class _AuthScreenState extends State<AuthScreen> {
   final TextEditingController _password = TextEditingController();
   _Mode _mode = _Mode.signIn;
   bool _busy = false;
+
+  /// The email form starts folded: the one-tap guest button is the main door.
+  bool _showEmailForm = false;
   bool _waitingGoogle = false;
   String? _error;
   String? _info;
@@ -325,12 +328,16 @@ class _AuthScreenState extends State<AuthScreen> {
     final String subtitleCopy = config.authSubtitle;
     final bool guestAllowed = config.guestLoginEnabled;
 
+    final String quotaSentence = _quotaSentence(bn: bn, services: services);
+    // The guest door exists whenever the admin allows it — hiding it in a build
+    // without Supabase removed the only way in. Without Supabase it still cannot
+    // complete, and `_continueAsGuest` explains exactly why.
+    final bool guestPossible = guestAllowed;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          titleCopy.isNotEmpty
-              ? titleCopy
-              : (bn ? 'আমার অ্যাকাউন্ট' : 'My account'),
+          titleCopy.isNotEmpty ? titleCopy : (bn ? 'স্বাগতম' : 'Welcome'),
         ),
         actions: <Widget>[
           if (widget.onFinished != null)
@@ -341,37 +348,44 @@ class _AuthScreenState extends State<AuthScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
         children: <Widget>[
-          if (subtitleCopy.isNotEmpty) ...<Widget>[
-            Text(
-              subtitleCopy,
-              style: const TextStyle(
-                fontSize: 13.5,
-                height: 1.5,
-                color: AppColors.inkSoft,
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          Row(
-            children: <Widget>[
-              const MadamImage(pose: MadamPose.wave, height: 96, width: 96),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  bn
-                      ? 'অ্যাকাউন্ট খুললে আপনার পড়া, প্ল্যান আর কেনা প্রিমিয়াম '
-                          'সব ফোনেই থেকে যাবে — ফোন বদলালেও হারাবে না।'
-                      : 'An account keeps your pages, your plan and your '
-                          'purchase with you — even on a new phone.',
-                  style: const TextStyle(
-                      fontSize: 12.5, height: 1.5, color: AppColors.inkSoft),
-                ),
-              ),
-            ],
+          // ── The greeting: art first, form second ─────────────────────────
+          //
+          // Option B. A free-launch app is judged in the first three seconds, so
+          // the lowest-friction door comes first and the email form is folded
+          // away. The character is greeting the student, not selling anything.
+          const Center(
+            child: _NamaskarAvatar(),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 6),
+          Text(
+            subtitleCopy.isNotEmpty
+                ? subtitleCopy
+                : (bn ? 'ম্যাডাম অপেক্ষা করছেন' : 'Madam is waiting for you'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 21,
+              height: 1.3,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            bn
+                ? 'বইয়ের পাতা তুলুন, বাংলায় বুঝে নিন'
+                : 'Snap a textbook page, understand it in seconds',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: AppColors.inkSoft,
+            ),
+          ),
+          const SizedBox(height: 20),
+
           if (signedIn)
             _SignedInCard(
               email: session!.email!,
@@ -390,150 +404,258 @@ class _AuthScreenState extends State<AuthScreen> {
                     : 'Supabase is not configured in this build, so signing in '
                         'will not work. You can still use the app as a guest.',
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
             ],
-            OutlinedButton.icon(
-              onPressed: _busy ? null : () => unawaited(_googleSignIn()),
-              icon: _waitingGoogle
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.g_mobiledata_rounded, size: 28),
-              label: Text(
-                _waitingGoogle
-                    ? (bn ? 'ব্রাউজারে সাইন ইন করুন…' : 'Waiting for Google…')
-                    : (bn
-                        ? 'Google দিয়ে চালিয়ে যান'
-                        : 'Continue with Google'),
-              ),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: <Widget>[
-                const Expanded(child: Divider()),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Text(bn ? 'অথবা ইমেল' : 'or use email',
-                      style: const TextStyle(
-                          fontSize: 11, color: AppColors.inkSoft)),
-                ),
-                const Expanded(child: Divider()),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<_Mode>(
-              segments: <ButtonSegment<_Mode>>[
-                ButtonSegment<_Mode>(
-                  value: _Mode.signIn,
-                  label: Text(bn ? 'সাইন ইন' : 'Sign in'),
-                  icon: const Icon(Icons.login_rounded, size: 18),
-                ),
-                ButtonSegment<_Mode>(
-                  value: _Mode.signUp,
-                  label: Text(bn ? 'নতুন অ্যাকাউন্ট' : 'Sign up'),
-                  icon: const Icon(Icons.person_add_alt_rounded, size: 18),
-                ),
-              ],
-              selected: <_Mode>{_mode},
-              onSelectionChanged: (Set<_Mode> next) {
-                setState(() {
-                  _mode = next.first;
-                  _error = null;
-                  _info = null;
-                });
-              },
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autocorrect: false,
-              textInputAction: TextInputAction.next,
-              decoration: InputDecoration(
-                labelText: bn ? 'ইমেল' : 'Email',
-                prefixIcon: const Icon(Icons.mail_outline_rounded, size: 20),
-                border: const OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _password,
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: bn ? 'পাসওয়ার্ড' : 'Password',
-                helperText: bn ? 'কমপক্ষে ৬ অক্ষর' : 'At least 6 characters',
-                prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
-                border: const OutlineInputBorder(),
-              ),
-              onSubmitted: (_) => unawaited(_submit()),
-            ),
-            if (_error != null) ...<Widget>[
-              const SizedBox(height: 10),
-              Text(
-                _error!,
-                style: const TextStyle(color: AppColors.coral, fontSize: 12.5),
-              ),
-            ],
-            if (_info != null) ...<Widget>[
-              const SizedBox(height: 10),
-              Text(
-                _info!,
-                style: const TextStyle(color: AppColors.mint, fontSize: 12.5),
-              ),
-            ],
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _busy ? null : () => unawaited(_submit()),
-              child: Text(
-                _busy
-                    ? (bn ? 'একটু অপেক্ষা করুন…' : 'Please wait…')
-                    : _mode == _Mode.signIn
-                        ? (bn ? 'সাইন ইন করুন' : 'Sign in')
-                        : (bn ? 'অ্যাকাউন্ট খুলুন' : 'Create account'),
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _busy ? null : () => unawaited(_resetPassword()),
-                child: Text(bn ? 'পাসওয়ার্ড ভুলে গেছি' : 'Forgot password?'),
-              ),
-            ),
-            if (guestAllowed) ...<Widget>[
-              const Divider(height: 28),
-              OutlinedButton.icon(
+
+            // ── Door 1: no account at all ──────────────────────────────────
+            if (guestPossible)
+              FilledButton.icon(
                 onPressed: _busy ? null : () => unawaited(_continueAsGuest()),
-                icon: const Icon(Icons.person_outline_rounded),
+                icon: const Icon(Icons.arrow_forward_rounded, size: 20),
                 label: Text(
-                  bn ? 'গেস্ট হিসেবে চালিয়ে যান' : 'Continue as guest',
+                  bn ? 'শুরু করুন — লগইন ছাড়াই' : 'Start now — no login',
+                  style: const TextStyle(fontSize: 15.5),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.indigo,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(54),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(15),
+                  ),
                 ),
               ),
+            if (guestPossible) ...<Widget>[
               const SizedBox(height: 10),
-              Text(
-                _quotaSentence(bn: bn, services: services),
-                style: const TextStyle(
-                    fontSize: 11, height: 1.5, color: AppColors.inkSoft),
+              Center(
+                child: Text(
+                  quotaSentence,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    height: 1.5,
+                    color: AppColors.inkSoft,
+                  ),
+                ),
               ),
             ],
+
+            // ── Door 2: an account they already have ───────────────────────
+            if (guestPossible) const SizedBox(height: 16),
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _showEmailForm = !_showEmailForm),
+              child: Text(
+                bn
+                    ? (_showEmailForm
+                        ? 'ইমেল লুকান'
+                        : 'আগে থেকে অ্যাকাউন্ট আছে?')
+                    : (_showEmailForm
+                        ? 'Hide email'
+                        : 'Already have an account?'),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.indigo,
+                ),
+              ),
+            ),
+
+            AnimatedCrossFade(
+              firstChild: const SizedBox(width: double.infinity, height: 0),
+              secondChild: _emailForm(context, bn: bn, configured: configured),
+              crossFadeState: (_showEmailForm || !guestPossible)
+                  ? CrossFadeState.showSecond
+                  : CrossFadeState.showFirst,
+              duration: const Duration(milliseconds: 180),
+            ),
           ],
-          const SizedBox(height: 20),
+
+          const SizedBox(height: 10),
           _Note(
-            color: AppColors.indigo,
-            icon: Icons.security_rounded,
+            color: AppColors.mint.withValues(alpha: 0.18),
+            icon: Icons.cloud_done_rounded,
             text: bn
-                ? 'পাসওয়ার্ড Supabase-এ এনক্রিপ্ট হয়ে যায়; অ্যাপ আপনার পাসওয়ার্ড '
-                    'কোথাও সেভ করে না। প্ল্যান ও ব্যবহার সার্ভারে থাকায় APK patch '
-                    'করেও ফ্রি এআই কল বানানো যায় না।'
-                : 'Passwords are hashed by Supabase; the app never stores them. '
-                    'Plans and usage live on the server, so a patched APK cannot '
-                    'mint free AI calls.',
+                ? 'অ্যাকাউন্ট খুললে আপনার পড়া ও প্ল্যান ফোন বদলালেও হারাবে না।'
+                : 'An account keeps your pages and plan with you, even on a new '
+                    'phone.',
           ),
         ],
+      ),
+    );
+  }
+
+  /// The email/password block, kept out of the first screenful on purpose:
+  /// most students start as a guest and only sign up when they want their work
+  /// to follow them.
+  Widget _emailForm(
+    BuildContext context, {
+    required bool bn,
+    required bool configured,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SizedBox(height: 4),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : () => unawaited(_googleSignIn()),
+          icon: _waitingGoogle
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.g_mobiledata_rounded, size: 26),
+          label: Text(bn ? 'Google দিয়ে চালিয়ে যান' : 'Continue with Google'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(50),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: <Widget>[
+            const Expanded(child: Divider()),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                bn ? 'অথবা ইমেল' : 'or email',
+                style: const TextStyle(fontSize: 11, color: AppColors.inkSoft),
+              ),
+            ),
+            const Expanded(child: Divider()),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          autofillHints: const <String>[AutofillHints.email],
+          decoration: InputDecoration(
+            labelText: bn ? 'ইমেল' : 'Email',
+            prefixIcon: const Icon(Icons.alternate_email_rounded, size: 20),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _password,
+          obscureText: true,
+          autofillHints: const <String>[AutofillHints.password],
+          decoration: InputDecoration(
+            labelText: bn ? 'পাসওয়ার্ড' : 'Password',
+            helperText: bn ? 'কমপক্ষে ৬ অক্ষর' : 'At least 6 characters',
+            prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+            border: const OutlineInputBorder(),
+          ),
+          onSubmitted: (_) => unawaited(_submit()),
+        ),
+        if (_error != null) ...<Widget>[
+          const SizedBox(height: 10),
+          Text(
+            _error!,
+            style: const TextStyle(color: AppColors.coral, fontSize: 12.5),
+          ),
+        ],
+        if (_info != null) ...<Widget>[
+          const SizedBox(height: 10),
+          Text(
+            _info!,
+            style: const TextStyle(color: AppColors.mint, fontSize: 12.5),
+          ),
+        ],
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: _busy ? null : () => unawaited(_submit()),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.indigo,
+            minimumSize: const Size.fromHeight(50),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: Text(
+            _busy
+                ? (bn ? 'একটু অপেক্ষা করুন…' : 'Please wait…')
+                : _mode == _Mode.signIn
+                    ? (bn ? 'সাইন ইন করুন' : 'Sign in')
+                    : (bn ? 'অ্যাকাউন্ট খুলুন' : 'Create account'),
+          ),
+        ),
+        // A Wrap, not a Row: "Create account" + "Forgot password?" overflowed a
+        // 390 px phone by 61 px, and any longer translation would overflow at any
+        // width. Wrap reflows instead of throwing.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 8,
+          children: <Widget>[
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                        _mode =
+                            _mode == _Mode.signIn ? _Mode.signUp : _Mode.signIn;
+                        _error = null;
+                      }),
+              child: Text(
+                _mode == _Mode.signIn
+                    ? (bn ? 'নতুন অ্যাকাউন্ট' : 'Create account')
+                    : (bn ? 'সাইন ইন' : 'Sign in'),
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+            TextButton(
+              onPressed: _busy ? null : () => unawaited(_resetPassword()),
+              child: Text(
+                bn ? 'পাসওয়ার্ড ভুলে গেছি' : 'Forgot password?',
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The greeting portrait, cropped to shoulders and masked into a circle.
+///
+/// The full namaskar render is a square portrait; in a round frame the hands are
+/// the whole point, so the crop is biased upward and the image is scaled a touch
+/// rather than letterboxed.
+class _NamaskarAvatar extends StatelessWidget {
+  const _NamaskarAvatar();
+
+  static const double _size = 152;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: _size,
+      height: _size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.mint.withValues(alpha: 0.16),
+        border: Border.all(color: Colors.white, width: 3),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.indigo.withValues(alpha: 0.18),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: const MadamImage(
+        pose: MadamPose.namaskar,
+        width: _size,
+        height: _size,
+        fit: BoxFit.cover,
+        alignment: Alignment(0, -0.25),
       ),
     );
   }

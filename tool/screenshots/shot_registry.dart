@@ -1,4 +1,5 @@
 import 'package:ai_teacher/screens/admin/admin_home_screen.dart';
+import 'package:ai_teacher/screens/auth_screen.dart';
 import 'package:ai_teacher/screens/history_screen.dart';
 import 'package:ai_teacher/screens/home_screen.dart';
 import 'package:ai_teacher/screens/premium_screen.dart';
@@ -37,7 +38,9 @@ final AppPreferences _shotPrefs = AppPreferences.inMemory(
 
 final ShotEnv env = ShotEnv(
   app: (Shot shot, Widget home) => TeacherScope(
-    services: _services!,
+    // A Bangla shot gets the Bangla preferences scope; everything else uses the
+    // shared English one, so a shot never lies about the language it renders.
+    services: shot.name.endsWith('_bangla') ? _servicesBn! : _services!,
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: shot.dark ? AppTheme.dark() : AppTheme.light(),
@@ -52,13 +55,22 @@ final ShotEnv env = ShotEnv(
       pulseController: _shotPulse,
       reviewController: _shotReview,
     );
+    _servicesBn = await buildShotServices(
+      prefs: _shotPrefsBn,
+      pulseController: _shotPulse,
+      reviewController: _shotReview,
+    );
   },
 );
 
 TeacherServices? _services;
+TeacherServices? _servicesBn;
 
 final List<Shot> shots = <Shot>[
   Shot(name: 'home', build: () => const HomeScreen()),
+  Shot(name: 'login', build: () => const AuthScreen(onFinished: null)),
+  Shot(
+      name: 'login_bangla', build: () => _BanglaLoginShot(prefs: _shotPrefsBn)),
   Shot(name: 'premium', build: () => const PremiumScreen(embedded: true)),
   Shot(name: 'history', build: () => const HistoryScreen()),
   Shot(name: 'admin', build: () => const AdminHomeScreen()),
@@ -73,6 +85,27 @@ final List<Shot> shots = <Shot>[
 ];
 
 /// In-memory services for offline screenshot rendering.
+/// The login screen in Bangla, which is the default for the home market and the
+/// layout most likely to overflow: Bangla strings run longer than English.
+class _BanglaLoginShot extends StatelessWidget {
+  const _BanglaLoginShot({required this.prefs});
+
+  final AppPreferences prefs;
+
+  @override
+  Widget build(BuildContext context) => AuthScreen(
+        onFinished: null,
+        key: ValueKey<String>('login-${prefs.isBangla}'),
+      );
+}
+
+/// A Bangla copy of the shared preferences, so the Bangla shot really renders
+/// Bangla instead of re-using the English scope.
+final AppPreferences _shotPrefsBn = AppPreferences.inMemory(
+  themeMode: ThemeMode.light,
+  isBangla: true,
+);
+
 Future<TeacherServices> buildShotServices({
   required AppPreferences prefs,
   required AppPulseController pulseController,

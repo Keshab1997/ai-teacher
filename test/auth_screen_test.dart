@@ -88,15 +88,43 @@ void main() {
     await tester.pumpWidget(_wrap(services, const AuthScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('My account'), findsOneWidget);
-    expect(find.text('Sign in'), findsWidgets);
-    // No Supabase in the test build → the explainer note is shown up top.
+    // Option B: the lowest-friction door is the primary button, and the email
+    // form starts folded so the first screen holds one decision, not five.
+    expect(find.text('Start now — no login'), findsOneWidget);
+    // AnimatedCrossFade keeps the folded form in the tree, so assert on what is
+    // actually reachable rather than what merely exists.
+    expect(find.byType(TextField).hitTestable(), findsNothing);
+
+    // No Supabase in the test build → the explainer note is shown up top, but
+    // the guest door is still offered (it just cannot complete).
     expect(
       find.textContaining('Supabase is not configured in this build'),
       findsOneWidget,
     );
-    await _reveal(tester, find.text('Continue as guest'));
-    expect(find.text('Continue as guest'), findsOneWidget);
+
+    // Opening the email form reveals the sign-in path.
+    await _reveal(tester, find.text('Already have an account?'));
+    await tester.tap(find.text('Already have an account?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in'), findsWidgets);
+  });
+
+  testWidgets('the email form is reachable in one tap',
+      (WidgetTester tester) async {
+    final services = await _services();
+    await tester.pumpWidget(_wrap(services, const AuthScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField).hitTestable(), findsNothing);
+    await _reveal(tester, find.text('Already have an account?'));
+    await tester.tap(find.text('Already have an account?'));
+    await tester.pumpAndSettle();
+
+    // The form is below the fold after expanding, so scroll to it before
+    // asserting it is genuinely usable, not merely present in the tree.
+    await _reveal(tester, find.byType(TextField).first);
+    expect(find.byType(TextField).hitTestable(), findsWidgets);
+    expect(find.text('Continue with Google'), findsOneWidget);
   });
 
   testWidgets('guest button finishes the step and reports the choice',
@@ -108,8 +136,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await _reveal(tester, find.text('Continue as guest'));
-    await tester.tap(find.text('Continue as guest'));
+    await _reveal(tester, find.text('Start now — no login'));
+    await tester.tap(find.text('Start now — no login'));
     await tester.pumpAndSettle();
     expect(finished, isTrue);
   });
@@ -126,6 +154,11 @@ void main() {
       ),
     );
     await tester.pumpWidget(_wrap(services, const AuthScreen()));
+    await tester.pumpAndSettle();
+
+    // The form is folded by default now, so open it before typing.
+    await _reveal(tester, find.text('Already have an account?'));
+    await tester.tap(find.text('Already have an account?'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, 'riya@example.com');
