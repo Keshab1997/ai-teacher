@@ -20,6 +20,36 @@ important controls; the token itself is not a secret once shipped.
 | **R8 / minify / shrinkResources** | `android/app/build.gradle.kts` release block | Raises the cost of basic string patching; it is not a security boundary. |
 | **Local cache** | `SmartPaywallController` preferences | Offline convenience only, not proof of entitlement. |
 
+## Learning-profile permissions
+
+Migration `0016_profile_role_lockdown.sql` restricts authenticated profile writes
+at the database boundary. Students may read their own row and insert/update
+learning fields (`display_name`, `class_level`, `language`, `board`, `subjects`).
+`role` and `created_at` are not client-writable, and client profile deletion is
+not granted. Each allowed operation is also owner-scoped by RLS.
+
+The `id` column is included in INSERT/UPDATE grants solely to preserve the
+existing PostgREST upsert payload. An invoker trigger rejects any actual ID,
+role or creation-time change by `authenticated`/`anon`; the same-ID upsert is
+allowed. This trigger is defence in depth, not a substitute for column grants.
+Service-role operations and trusted server-side provisioning remain available;
+an admin signed in through a client still cannot directly edit role fields.
+Do not reapply old broad grants without reapplying this hardening migration.
+
+Run the isolated PostgreSQL-engine regression suite (no live credentials):
+
+```bash
+npm install --prefix /var/tmp/profile-security @electric-sql/pglite@0.6.1
+PGLITE_MODULE=file:///var/tmp/profile-security/node_modules/@electric-sql/pglite/dist/index.js \
+  node tool/test_profile_security.mjs
+```
+
+The runner creates a fresh in-memory PostgreSQL instance, applies the migration
+twice and checks allowed profile edits/upserts, denied role/identity changes,
+RLS isolation, stale column grants, admin gating and trusted provisioning. Never
+run its fixture against an application database. Live verification should read
+privilege/policy/trigger metadata, not attempt privilege changes on real users.
+
 ## Important routing consequence
 
 With Hub-first routing, calls answered by AI Key Hub **do not pass through the
