@@ -1,6 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
+import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
+
 import '../models/study_memory.dart';
 import '../services/entitlement_service.dart';
 import '../services/teacher_services.dart';
@@ -55,9 +58,11 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
       if (owner != s.supabase?.userId) throw StateError('Account changed');
       final evidence = s.memory.contextFor(question, subject: _subject);
       if (evidence.isEmpty) {
-        setState(() => _error = s.isBangla
-            ? 'এই বিষয় বা তারিখের উপযুক্ত memory পাওয়া যায়নি। নিচের record দেখো বা অন্যভাবে প্রশ্ন করো।'
-            : 'No matching memory for this subject or date. Check the recorded entries or try another question.');
+        setState(
+          () => _error = s.isBangla
+              ? 'এই বিষয় বা তারিখের উপযুক্ত memory পাওয়া যায়নি। নিচের record দেখো বা অন্যভাবে প্রশ্ন করো।'
+              : 'No matching memory for this subject or date. Check the recorded entries or try another question.',
+        );
         return;
       }
       if (!await s.entitlement.consume(MeteredFeature.doubt)) {
@@ -79,9 +84,11 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
       // Retrieval answers are not re-ingested: this prevents self-reinforcing memories.
     } catch (_) {
       if (mounted) {
-        setState(() => _error = s.isBangla
-            ? 'উত্তর পাওয়া যায়নি। সংযোগ ও account দেখে আবার চেষ্টা করো।'
-            : 'Could not answer. Check connection and account, then retry.');
+        setState(
+          () => _error = s.isBangla
+              ? 'উত্তর পাওয়া যায়নি। সংযোগ ও account দেখে আবার চেষ্টা করো।'
+              : 'Could not answer. Check connection and account, then retry.',
+        );
       }
     } finally {
       if (mounted) setState(() => _asking = false);
@@ -93,26 +100,34 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
     final bn = s.isBangla;
     final owner = s.supabase?.userId;
     final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-                title: Text(bn ? 'Memory মুছবে?' : 'Delete memory?'),
-                content: Text(bn
-                    ? 'এটি ফিরিয়ে আনা যাবে না। Saved chat ও Homework খাতা মুছবে না।'
-                    : 'This cannot be undone. Saved chats and the homework notebook will stay unchanged.'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(c, false),
-                      child: Text(bn ? 'বাতিল' : 'Cancel')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(c, true),
-                      child: Text(bn ? 'মুছে দাও' : 'Delete'))
-                ]));
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(bn ? 'Memory মুছবে?' : 'Delete memory?'),
+        content: Text(
+          bn
+              ? 'এটি ফিরিয়ে আনা যাবে না। Saved chat ও Homework খাতা মুছবে না।'
+              : 'This cannot be undone. Saved chats and the homework notebook will stay unchanged.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(bn ? 'বাতিল' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(bn ? 'মুছে দাও' : 'Delete'),
+          ),
+        ],
+      ),
+    );
     if (confirmed != true) return;
     if (owner != s.supabase?.userId) {
       if (mounted) {
-        setState(() => _error = bn
-            ? 'অ্যাকাউন্ট বদলেছে। আবার খোলো।'
-            : 'Account changed. Please reopen memory.');
+        setState(
+          () => _error = bn
+              ? 'অ্যাকাউন্ট বদলেছে। আবার খোলো।'
+              : 'Account changed. Please reopen memory.',
+        );
       }
       return;
     }
@@ -125,8 +140,10 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
       if (mounted) setState(() => _answer = '');
     } catch (_) {
       if (mounted) {
-        setState(() => _error =
-            bn ? 'মোছা হয়নি। আবার চেষ্টা করো।' : 'Not deleted. Please retry.');
+        setState(
+          () => _error =
+              bn ? 'মোছা হয়নি। আবার চেষ্টা করো।' : 'Not deleted. Please retry.',
+        );
       }
     }
   }
@@ -137,189 +154,273 @@ class _StudyMemoryScreenState extends State<StudyMemoryScreen> {
     final bn = s.isBangla;
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-        appBar: AppBar(
-            title: Text(bn ? 'Deepa-র Memory' : 'Deepa’s memory'),
-            actions: [
-              IconButton(
-                  tooltip: bn ? 'সব memory মুছো' : 'Clear all memory',
-                  onPressed: _asking ? null : () => _delete(),
-                  icon: const Icon(Icons.delete_sweep_outlined))
-            ]),
-        body: ListenableBuilder(
-            listenable: s.memory,
-            builder: (context, _) {
-              final subjects = s.memory.records
-                  .map((r) => r.subject)
-                  .where((v) => v.isNotEmpty)
-                  .toSet()
-                  .toList()
-                ..sort();
-              final visible = s.memory.records
-                  .where((r) => _subject.isEmpty || r.subject == _subject)
-                  .toList();
-              final sameOwner = _answerOwner == s.supabase?.userId;
-              return RefreshIndicator(
-                  onRefresh: s.memory.refresh,
-                  child: ListView(padding: const EdgeInsets.all(20), children: [
-                    Container(
-                        padding: const EdgeInsets.all(22),
-                        decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                                colors: [Color(0xFF28256C), Color(0xFF5142B7)]),
-                            borderRadius: BorderRadius.circular(28)),
-                        child: Row(children: [
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                Text(
-                                    bn
-                                        ? 'গতকালের পড়া, আজকের সাহায্য'
-                                        : 'Yesterday’s learning.\nToday’s little help.',
-                                    style: const TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w800,
-                                        color: Colors.white)),
-                                const SizedBox(height: 10),
-                                Text(
-                                    bn
-                                        ? 'তোমার পড়াশোনার আলাদা স্মৃতির খাতা'
-                                        : 'Your own little book of study memories',
-                                    style: const TextStyle(
-                                        color: Color(0xFFFFDF87), height: 1.5))
-                              ])),
-                          const ClayIcon('books', size: 64)
-                        ])),
-                    const SizedBox(height: 16),
-                    Text(
-                        bn
-                            ? 'পাঠের ব্যাখ্যা, প্রশ্নোত্তর ও Homework activity নিজে থেকে জমে। সাধারণ chat-এ এগুলো পাঠানো হয় না—শুধু এখানে প্রশ্ন করলে ব্যবহার হয়। মূল photo/PDF ফাইল রাখা হয় না।'
-                            : 'Lesson explanations, questions, answers and homework activity are recorded automatically. Ordinary chat does not receive this history; ask here to use it. Original photo/PDF files are not stored.',
-                        style: TextStyle(
-                            color: colors.onSurfaceVariant, height: 1.5)),
-                    const SizedBox(height: 8),
-                    Text(
-                        s.memory.isCloud
-                            ? (bn
-                                ? 'নিজের account-এ private sync। নিচে যা জমেছে দেখতে ও মুছতে পারো।'
-                                : 'Private sync to your account. Review or delete recorded information below.')
-                            : (bn
-                                ? 'Cloud সংযোগ নেই—শুধু এই device-এ থাকে।'
-                                : 'No cloud configured: stored on this device only.'),
-                        style: const TextStyle(fontSize: 12)),
-                    if (s.memory.busy) const LinearProgressIndicator(),
-                    if (s.memory.error != null || s.memory.hasPending)
-                      Card(
-                          child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Column(children: [
-                                Text(bn
-                                    ? 'কিছু memory এখনও cloud-এ sync হয়নি। এই device-এ থাকা তথ্য দেখা যাচ্ছে।'
-                                    : 'Some memories are not synced yet. Showing records available on this device.'),
-                                TextButton(
-                                    onPressed:
-                                        s.memory.busy ? null : s.memory.refresh,
-                                    child: Text(
-                                        bn ? 'আবার sync করো' : 'Retry sync'))
-                              ]))),
-                    const SizedBox(height: 18),
-                    Text(bn ? 'Memory থেকে জিজ্ঞেস করো' : 'Ask from memory',
-                        style: const TextStyle(
-                            fontSize: 19, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 8),
-                    Wrap(spacing: 8, runSpacing: 6, children: [
-                      for (final v in ['', ...subjects])
-                        ChoiceChip(
-                            label: Text(v.isEmpty
-                                ? (bn ? 'সব বিষয়' : 'All subjects')
-                                : v),
-                            selected: _subject == v,
-                            labelStyle: TextStyle(
-                                color: _subject == v
-                                    ? colors.onPrimary
-                                    : colors.onSurface,
-                                fontSize: 12),
-                            selectedColor: colors.primary,
-                            checkmarkColor: colors.onPrimary,
-                            onSelected: _asking
-                                ? null
-                                : (_) => setState(() {
-                                      _subject = v;
-                                      _answer = '';
-                                    }))
-                    ]),
-                    const SizedBox(height: 12),
-                    TextField(
-                        key: const ValueKey('memory-question'),
-                        controller: _input,
-                        maxLines: 3,
-                        maxLength: 2000,
-                        decoration: InputDecoration(
-                            labelText: bn
-                                ? 'আগের পড়া নিয়ে তোমার প্রশ্ন'
-                                : 'Your question about earlier learning',
-                            hintText: bn
-                                ? 'আমি আগে কোথায় ভুল করেছিলাম?'
-                                : 'Which practice questions did I get wrong?')),
-                    FilledButton.icon(
-                        key: const ValueKey('ask-memory'),
-                        onPressed: _asking ? null : _ask,
-                        icon: const Icon(Icons.psychology_alt_outlined),
-                        label: Text(_asking
-                            ? (bn ? 'খুঁজে দেখছি…' : 'Looking back…')
-                            : (bn
-                                ? 'Memory থেকে উত্তর · ১ doubt credit'
-                                : 'Answer from memory · 1 doubt credit'))),
-                    Text(
-                        bn
-                            ? 'Memory জমাতে ও দেখতে AI খরচ নেই। উত্তরে প্রাসঙ্গিক কিছু record ব্যবহার হয়, সব ইতিহাস নয়।'
-                            : 'Recording and browsing use no AI calls. Answers use selected relevant records, not the entire history.',
-                        style: const TextStyle(fontSize: 12, height: 1.6)),
-                    if (_error.isNotEmpty)
-                      Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(_error,
-                              style: TextStyle(color: colors.error))),
-                    if (_answer.isNotEmpty && sameOwner)
-                      Card(
-                          child: Padding(
-                              padding: const EdgeInsets.all(18),
-                              child: LessonRichText(_answer))),
-                    const SizedBox(height: 22),
-                    Text(
-                        bn
-                            ? 'যা মনে আছে · ${visible.length}'
-                            : 'Recorded memories · ${visible.length}',
-                        style: const TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w800)),
-                    if (visible.isEmpty)
-                      Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Text(bn
-                              ? 'এখনও কিছু জমেনি। পরের পাঠ থেকে এখানে জমবে।'
-                              : 'Nothing recorded yet. Your next lesson will start this notebook.')),
-                    for (final r in visible)
-                      Card(
-                          child: ExpansionTile(
-                              key: ValueKey('memory-${r.id}'),
-                              title:
-                                  Text(r.title.isEmpty ? r.subject : r.title),
-                              subtitle: Text(
-                                  '${r.subject} · ${r.createdAtIso.substring(0, 10)} · ${r.kind}'),
-                              childrenPadding: const EdgeInsets.all(16),
-                              expandedCrossAxisAlignment:
-                                  CrossAxisAlignment.stretch,
-                              children: [
-                            SelectableText(r.content),
-                            const SizedBox(height: 8),
-                            TextButton.icon(
-                                onPressed: _asking ? null : () => _delete(r),
-                                icon: const Icon(Icons.delete_outline),
-                                label: Text(bn
-                                    ? 'এই memory মুছো'
-                                    : 'Delete this memory'))
-                          ])),
-                  ]));
-            }));
+      appBar: AppBar(
+        title: Text(bn ? 'Deepa-র Memory' : 'Deepa’s memory'),
+        actions: [
+          IconButton(
+            tooltip: bn ? 'সব memory মুছো' : 'Clear all memory',
+            onPressed: _asking ? null : () => _delete(),
+            icon: const Icon(Icons.delete_sweep_outlined),
+          ),
+        ],
+      ),
+      body: ListenableBuilder(
+        listenable: s.memory,
+        builder: (context, _) {
+          final subjects = s.memory.records
+              .map((r) => r.subject)
+              .where((v) => v.isNotEmpty)
+              .toSet()
+              .toList()
+            ..sort();
+          final visible = s.memory.records
+              .where((r) => _subject.isEmpty || r.subject == _subject)
+              .toList();
+          final sameOwner = _answerOwner == s.supabase?.userId;
+          return RefreshIndicator(
+            onRefresh: s.memory.refresh,
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF28256C), Color(0xFF5142B7)],
+                    ),
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              bn
+                                  ? 'গতকালের পড়া, আজকের সাহায্য'
+                                  : 'Yesterday’s learning.\nToday’s little help.',
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              bn
+                                  ? 'তোমার পড়াশোনার আলাদা স্মৃতির খাতা'
+                                  : 'Your own little book of study memories',
+                              style: const TextStyle(
+                                color: Color(0xFFFFDF87),
+                                height: 1.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const ClayIcon('books', size: 64),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  bn
+                      ? 'পাঠের ব্যাখ্যা, প্রশ্নোত্তর ও Homework activity নিজে থেকে জমে। সাধারণ chat-এ এগুলো পাঠানো হয় না—শুধু এখানে প্রশ্ন করলে ব্যবহার হয়। মূল photo/PDF ফাইল রাখা হয় না।'
+                      : 'Lesson explanations, questions, answers and homework activity are recorded automatically. Ordinary chat does not receive this history; ask here to use it. Original photo/PDF files are not stored.',
+                  style: TextStyle(color: colors.onSurfaceVariant, height: 1.5),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  s.memory.isCloud
+                      ? (bn
+                          ? 'নিজের account-এ private sync। নিচে যা জমেছে দেখতে ও মুছতে পারো।'
+                          : 'Private sync to your account. Review or delete recorded information below.')
+                      : (bn
+                          ? 'Cloud সংযোগ নেই—শুধু এই device-এ থাকে।'
+                          : 'No cloud configured: stored on this device only.'),
+                  style: const TextStyle(fontSize: 12),
+                ),
+                if (s.memory.busy) const LinearProgressIndicator(),
+                if (s.memory.error != null || s.memory.hasPending)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        children: [
+                          Text(
+                            bn
+                                ? 'কিছু memory এখনও cloud-এ sync হয়নি। এই device-এ থাকা তথ্য দেখা যাচ্ছে।'
+                                : 'Some memories are not synced yet. Showing records available on this device.',
+                          ),
+                          TextButton(
+                            onPressed: s.memory.busy ? null : s.memory.refresh,
+                            child: Text(bn ? 'আবার sync করো' : 'Retry sync'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 18),
+                Text(
+                  bn ? 'Memory থেকে জিজ্ঞেস করো' : 'Ask from memory',
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final v in ['', ...subjects])
+                      ChoiceChip(
+                        label: Text(
+                          v.isEmpty ? (bn ? 'সব বিষয়' : 'All subjects') : v,
+                        ),
+                        selected: _subject == v,
+                        labelStyle: TextStyle(
+                          color: _subject == v
+                              ? colors.onPrimary
+                              : colors.onSurface,
+                          fontSize: 12,
+                        ),
+                        selectedColor: colors.primary,
+                        checkmarkColor: colors.onPrimary,
+                        onSelected: _asking
+                            ? null
+                            : (_) => setState(() {
+                                  _subject = v;
+                                  _answer = '';
+                                }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('memory-question'),
+                  controller: _input,
+                  maxLines: 3,
+                  maxLength: 2000,
+                  decoration: InputDecoration(
+                    labelText: bn
+                        ? 'আগের পড়া নিয়ে তোমার প্রশ্ন'
+                        : 'Your question about earlier learning',
+                    hintText: bn
+                        ? 'আমি আগে কোথায় ভুল করেছিলাম?'
+                        : 'Which practice questions did I get wrong?',
+                  ),
+                ),
+                FilledButton.icon(
+                  key: const ValueKey('ask-memory'),
+                  onPressed: _asking ? null : _ask,
+                  icon: const Icon(Icons.psychology_alt_outlined),
+                  label: Text(
+                    _asking
+                        ? (bn ? 'খুঁজে দেখছি…' : 'Looking back…')
+                        : (bn
+                            ? 'Memory থেকে উত্তর · ১ doubt credit'
+                            : 'Answer from memory · 1 doubt credit'),
+                  ),
+                ),
+                Text(
+                  bn
+                      ? 'Memory জমাতে ও দেখতে AI খরচ নেই। উত্তরে প্রাসঙ্গিক কিছু record ব্যবহার হয়, সব ইতিহাস নয়।'
+                      : 'Recording and browsing use no AI calls. Answers use selected relevant records, not the entire history.',
+                  style: const TextStyle(fontSize: 12, height: 1.6),
+                ),
+                if (_error.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(_error, style: TextStyle(color: colors.error)),
+                  ),
+                if (_answer.isNotEmpty && sameOwner)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          LessonRichText(_answer),
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  bn
+                                      ? 'AI-এর তৈরি উত্তর — পাঠ্যবই বা নিজের record-এর সাথে যাচাই করো।'
+                                      : 'AI-generated answer — verify against your textbook or saved records.',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    height: 1.4,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              if (s.legalController != null)
+                                AiReportFlagButton(
+                                  controller: s.legalController!,
+                                  responseText: _answer,
+                                  promptText: _input.text.trim(),
+                                  strings: bn
+                                      ? const LegalStrings.bn()
+                                      : const LegalStrings(),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 22),
+                Text(
+                  bn
+                      ? 'যা মনে আছে · ${visible.length}'
+                      : 'Recorded memories · ${visible.length}',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (visible.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      bn
+                          ? 'এখনও কিছু জমেনি। পরের পাঠ থেকে এখানে জমবে।'
+                          : 'Nothing recorded yet. Your next lesson will start this notebook.',
+                    ),
+                  ),
+                for (final r in visible)
+                  Card(
+                    child: ExpansionTile(
+                      key: ValueKey('memory-${r.id}'),
+                      title: Text(r.title.isEmpty ? r.subject : r.title),
+                      subtitle: Text(
+                        '${r.subject} · ${r.createdAtIso.substring(0, 10)} · ${r.kind}',
+                      ),
+                      childrenPadding: const EdgeInsets.all(16),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SelectableText(r.content),
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: _asking ? null : () => _delete(r),
+                          icon: const Icon(Icons.delete_outline),
+                          label: Text(
+                            bn ? 'এই memory মুছো' : 'Delete this memory',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 }
