@@ -93,6 +93,8 @@ void main() {
     addTearDown(service.dispose);
     await openEditor(tester, service);
     expect(find.widgetWithText(FilterChip, 'Physical Science'), findsOneWidget);
+    await tester
+        .ensureVisible(find.byKey(const ValueKey<String>('profile-board')));
     await tester.tap(find.byKey(const ValueKey<String>('profile-board')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('CBSE').last);

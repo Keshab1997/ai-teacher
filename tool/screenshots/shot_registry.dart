@@ -152,7 +152,7 @@ final List<Shot> shots = <Shot>[
   Shot(
       name: 'subject_picker',
       dark: false,
-      logicalSize: const Size(390, 1050),
+      logicalSize: const Size(390, 1250),
       build: () => Scaffold(
           body: SafeArea(
               child: StudentProfileEditor(

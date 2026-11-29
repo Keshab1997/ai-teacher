@@ -807,194 +807,398 @@ class _ProfileEditorState extends State<StudentProfileEditor> {
         _grade == 'other' ? _class.text : (_grade ?? ''));
     final options = <String>{...suggestions, ..._selected}.toList();
     final colors = Theme.of(context).colorScheme;
-    return Padding(
-        padding: EdgeInsets.fromLTRB(
-            22, 0, 22, MediaQuery.viewInsetsOf(context).bottom + 22),
-        child: SingleChildScrollView(
-            child: Form(
-                key: _form,
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                          bn ? 'তোমার পড়াশোনার পরিচয়' : 'Your learning profile',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 16),
-                      _field(_name, bn ? 'তোমার নাম' : 'Your name', 80),
-                      DropdownButtonFormField<String>(
-                          key: const ValueKey<String>('profile-class'),
-                          initialValue: _grade,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                              labelText: bn ? 'ক্লাস' : 'Class / grade'),
-                          items: <DropdownMenuItem<String>>[
-                            for (int i = 1; i <= 12; i++)
-                              DropdownMenuItem(
-                                  value: '$i',
-                                  child: Text('${bn ? 'ক্লাস' : 'Class'} $i')),
-                            DropdownMenuItem(
-                                value: 'other',
-                                child: Text(bn
-                                    ? 'অন্য ক্লাস / নিজে লিখব'
-                                    : 'Other / enter manually')),
-                          ],
-                          onChanged: _saving
-                              ? null
-                              : (value) => setState(() => _grade = value),
-                          validator: (value) => value == null
-                              ? (bn ? 'ক্লাস বেছে নাও' : 'Choose your class')
-                              : null),
-                      const SizedBox(height: 14),
-                      if (_grade == 'other')
-                        _field(_class,
-                            bn ? 'তোমার ক্লাস লিখো' : 'Enter your class', 40,
-                            refresh: true),
-                      DropdownButtonFormField<String>(
-                          key: const ValueKey<String>('profile-board'),
-                          initialValue: _selectedBoard,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                              labelText: bn ? 'বোর্ড' : 'Education board'),
-                          items: <DropdownMenuItem<String>>[
-                            ...SubjectCatalog.boards.map((s) =>
-                                DropdownMenuItem(value: s, child: Text(s))),
-                            DropdownMenuItem(
-                                value: 'other',
-                                child: Text(bn
-                                    ? 'অন্য বোর্ড / নিজে লিখব'
-                                    : 'Other / enter manually')),
-                          ],
-                          onChanged: _saving
-                              ? null
-                              : (value) =>
-                                  setState(() => _selectedBoard = value),
-                          validator: (value) => value == null
-                              ? (bn ? 'বোর্ড বেছে নাও' : 'Choose your board')
-                              : null),
-                      const SizedBox(height: 14),
-                      if (_selectedBoard == 'other')
-                        _field(_board,
-                            bn ? 'তোমার বোর্ড লিখো' : 'Enter your board', 80,
-                            refresh: true),
-                      Text(
-                          bn
-                              ? 'বিষয়গুলো টিক দাও (${_selected.length}/২০)'
-                              : 'Choose your subjects (${_selected.length}/20)',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 15)),
-                      const SizedBox(height: 8),
-                      Text(
-                          bn
-                              ? 'ক্লাস ও বোর্ড অনুযায়ী কিছু প্রস্তাব। স্কুল/স্ট্রিম অনুযায়ী বিষয় আলাদা হতে পারে—নিজের বিষয়গুলোই বেছে নাও।'
-                              : 'Starter suggestions for your class and board, not an official syllabus. Choose only your school/stream subjects.',
-                          style: TextStyle(
-                              color: colors.onSurfaceVariant,
-                              fontSize: 12,
-                              height: 1.5)),
-                      if (suggestions.isEmpty)
-                        Padding(
-                            padding: const EdgeInsets.only(top: 10),
-                            child: Text(
+    return Theme(
+        data: Theme.of(context).copyWith(
+          inputDecorationTheme: InputDecorationTheme(
+            filled: true,
+            fillColor: colors.surfaceContainerLow,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: colors.outlineVariant)),
+            enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(
+                    color: colors.outlineVariant.withValues(alpha: 0.6))),
+            focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: colors.primary, width: 1.5)),
+          ),
+        ),
+        child: Padding(
+            padding: EdgeInsets.fromLTRB(
+                22, 0, 22, MediaQuery.viewInsetsOf(context).bottom + 22),
+            child: SingleChildScrollView(
+                child: Form(
+                    key: _form,
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          _editorHero(bn),
+                          const SizedBox(height: 18),
+                          _editorCard(context, <Widget>[
+                            _stepLabel(
+                                '01', bn ? 'তোমার পরিচয়' : 'Your classroom'),
+                            const SizedBox(height: 18),
+                            _field(_name, bn ? 'তোমার নাম' : 'Your name', 80),
+                            DropdownButtonFormField<String>(
+                                key: const ValueKey<String>('profile-class'),
+                                initialValue: _grade,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                    labelText: bn ? 'ক্লাস' : 'Class / grade'),
+                                items: <DropdownMenuItem<String>>[
+                                  for (int i = 1; i <= 12; i++)
+                                    DropdownMenuItem(
+                                        value: '$i',
+                                        child: Text(
+                                            '${bn ? 'ক্লাস' : 'Class'} $i')),
+                                  DropdownMenuItem(
+                                      value: 'other',
+                                      child: Text(bn
+                                          ? 'অন্য ক্লাস / নিজে লিখব'
+                                          : 'Other / enter manually')),
+                                ],
+                                onChanged: _saving
+                                    ? null
+                                    : (value) => setState(() => _grade = value),
+                                validator: (value) => value == null
+                                    ? (bn
+                                        ? 'ক্লাস বেছে নাও'
+                                        : 'Choose your class')
+                                    : null),
+                            const SizedBox(height: 14),
+                            if (_grade == 'other')
+                              _field(
+                                  _class,
+                                  bn ? 'তোমার ক্লাস লিখো' : 'Enter your class',
+                                  40,
+                                  refresh: true),
+                            DropdownButtonFormField<String>(
+                                key: const ValueKey<String>('profile-board'),
+                                initialValue: _selectedBoard,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                    labelText:
+                                        bn ? 'বোর্ড' : 'Education board'),
+                                items: <DropdownMenuItem<String>>[
+                                  ...SubjectCatalog.boards.map((s) =>
+                                      DropdownMenuItem(
+                                          value: s, child: Text(s))),
+                                  DropdownMenuItem(
+                                      value: 'other',
+                                      child: Text(bn
+                                          ? 'অন্য বোর্ড / নিজে লিখব'
+                                          : 'Other / enter manually')),
+                                ],
+                                onChanged: _saving
+                                    ? null
+                                    : (value) =>
+                                        setState(() => _selectedBoard = value),
+                                validator: (value) => value == null
+                                    ? (bn
+                                        ? 'বোর্ড বেছে নাও'
+                                        : 'Choose your board')
+                                    : null),
+                            const SizedBox(height: 14),
+                            if (_selectedBoard == 'other')
+                              _field(
+                                  _board,
+                                  bn ? 'তোমার বোর্ড লিখো' : 'Enter your board',
+                                  80,
+                                  refresh: true),
+                          ]),
+                          const SizedBox(height: 16),
+                          _editorCard(context, <Widget>[
+                            _stepLabel('02',
+                                bn ? 'তোমার বিষয়গুলো' : 'Build your book bag'),
+                            const SizedBox(height: 14),
+                            Text(
                                 bn
-                                    ? 'এই ক্লাস/বোর্ডের তালিকা নেই। নিচে নিজের বিষয় যোগ করো।'
-                                    : 'No preset for this class/board yet. Add your subjects below.',
+                                    ? 'বিষয়গুলো টিক দাও (${_selected.length}/২০)'
+                                    : 'Choose your subjects (${_selected.length}/20)',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800, fontSize: 15)),
+                            const SizedBox(height: 8),
+                            Text(
+                                bn
+                                    ? 'ক্লাস ও বোর্ড অনুযায়ী কিছু প্রস্তাব। স্কুল/স্ট্রিম অনুযায়ী বিষয় আলাদা হতে পারে—নিজের বিষয়গুলোই বেছে নাও।'
+                                    : 'Starter suggestions for your class and board, not an official syllabus. Choose only your school/stream subjects.',
                                 style: TextStyle(
-                                    color: colors.primary, fontSize: 12))),
-                      const SizedBox(height: 10),
-                      FormField<int>(
-                          validator: (_) => _selected.isEmpty
-                              ? (bn
-                                  ? 'অন্তত একটি বিষয় বেছে নাও বা যোগ করো'
-                                  : 'Choose or add at least one subject')
-                              : null,
-                          builder: (state) => Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Wrap(
-                                        spacing: 8,
-                                        runSpacing: 6,
-                                        children: options
-                                            .map((subject) => FilterChip(
-                                                  label: Text(
-                                                      SubjectCatalog.label(
-                                                          subject, bn)),
-                                                  selected: _selected
-                                                      .contains(subject),
-                                                  onSelected: _saving
-                                                      ? null
-                                                      : (selected) =>
-                                                          setState(() {
-                                                            if (!selected) {
-                                                              _selected.remove(
-                                                                  subject);
-                                                            } else if (_selected
-                                                                    .length <
-                                                                20) {
-                                                              _selected
-                                                                  .add(subject);
-                                                            } else {
-                                                              _customError = bn
-                                                                  ? 'সর্বোচ্চ ২০টি বিষয় বেছে নিতে পারো।'
-                                                                  : 'Choose up to 20 subjects.';
-                                                            }
-                                                          }),
-                                                ))
-                                            .toList()),
-                                    if (state.hasError)
-                                      Text(state.errorText!,
-                                          style: TextStyle(
-                                              color: colors.error,
-                                              fontSize: 12)),
-                                  ])),
-                      const SizedBox(height: 18),
-                      Text(
-                          bn
-                              ? 'তালিকায় নেই? নিজের বিষয় যোগ করো'
-                              : 'Not listed? Add your own subject',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w700, fontSize: 13)),
-                      const SizedBox(height: 8),
-                      TextField(
-                          key: const ValueKey<String>('custom-subject'),
-                          controller: _custom,
-                          enabled: !_saving,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _addCustom(),
-                          decoration: InputDecoration(
-                              hintText: bn
-                                  ? 'যেমন: সংস্কৃত, Music'
-                                  : 'e.g. Sanskrit, Music',
-                              errorText: _customError,
-                              suffixIcon: IconButton(
-                                  tooltip: bn ? 'বিষয় যোগ করো' : 'Add subject',
-                                  onPressed: _saving ? null : _addCustom,
-                                  icon: const Icon(
-                                      Icons.add_circle_outline_rounded)))),
-                      const SizedBox(height: 8),
-                      Text(
-                          bn
-                              ? 'ক্লাস বা বোর্ড বদলালেও আগের বাছাই মুছে যাবে না। প্রয়োজন না হলে টিক সরিয়ে দাও।'
-                              : 'Changing class or board keeps your selections. Untick anything you no longer study.',
-                          style: TextStyle(
-                              color: colors.onSurfaceVariant,
-                              fontSize: 11,
-                              height: 1.5)),
-                      if (_failed)
-                        Text(bn
-                            ? 'সেভ হয়নি। সংযোগ ও বিষয়গুলো দেখে আবার চেষ্টা করো।'
-                            : 'Not saved. Check your connection and subjects, then retry.'),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                          onPressed: _saving ? null : _save,
-                          child: Text(_saving
-                              ? (bn ? 'সেভ হচ্ছে…' : 'Saving…')
-                              : (bn ? 'সেভ করো' : 'Save profile'))),
-                    ]))));
+                                    color: colors.onSurfaceVariant,
+                                    fontSize: 12,
+                                    height: 1.5)),
+                            if (suggestions.isEmpty)
+                              Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: Text(
+                                      bn
+                                          ? 'এই ক্লাস/বোর্ডের তালিকা নেই। নিচে নিজের বিষয় যোগ করো।'
+                                          : 'No preset for this class/board yet. Add your subjects below.',
+                                      style: TextStyle(
+                                          color: colors.primary,
+                                          fontSize: 12))),
+                            const SizedBox(height: 10),
+                            FormField<int>(
+                                validator: (_) => _selected.isEmpty
+                                    ? (bn
+                                        ? 'অন্তত একটি বিষয় বেছে নাও বা যোগ করো'
+                                        : 'Choose or add at least one subject')
+                                    : null,
+                                builder: (state) => Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          Wrap(
+                                              spacing: 8,
+                                              runSpacing: 6,
+                                              children: options
+                                                  .map((subject) => FilterChip(
+                                                        avatar: _selected
+                                                                .contains(
+                                                                    subject)
+                                                            ? null
+                                                            : const Icon(
+                                                                Icons
+                                                                    .menu_book_rounded,
+                                                                size: 16),
+                                                        selectedColor:
+                                                            AppColors.indigo,
+                                                        checkmarkColor:
+                                                            Colors.white,
+                                                        backgroundColor: colors
+                                                            .surfaceContainerLow,
+                                                        side: BorderSide(
+                                                            color: _selected
+                                                                    .contains(
+                                                                        subject)
+                                                                ? AppColors
+                                                                    .indigo
+                                                                : colors
+                                                                    .outlineVariant),
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                                horizontal: 10,
+                                                                vertical: 10),
+                                                        labelStyle: TextStyle(
+                                                            color: _selected
+                                                                    .contains(
+                                                                        subject)
+                                                                ? Colors.white
+                                                                : colors
+                                                                    .onSurface,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            fontSize: 12),
+                                                        shape: RoundedRectangleBorder(
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                                        14)),
+                                                        label: Text(
+                                                            SubjectCatalog
+                                                                .label(subject,
+                                                                    bn)),
+                                                        selected: _selected
+                                                            .contains(subject),
+                                                        onSelected: _saving
+                                                            ? null
+                                                            : (selected) =>
+                                                                setState(() {
+                                                                  if (!selected) {
+                                                                    _selected
+                                                                        .remove(
+                                                                            subject);
+                                                                  } else if (_selected
+                                                                          .length <
+                                                                      20) {
+                                                                    _selected.add(
+                                                                        subject);
+                                                                  } else {
+                                                                    _customError = bn
+                                                                        ? 'সর্বোচ্চ ২০টি বিষয় বেছে নিতে পারো।'
+                                                                        : 'Choose up to 20 subjects.';
+                                                                  }
+                                                                }),
+                                                      ))
+                                                  .toList()),
+                                          if (state.hasError)
+                                            Text(state.errorText!,
+                                                style: TextStyle(
+                                                    color: colors.error,
+                                                    fontSize: 12)),
+                                        ])),
+                            const SizedBox(height: 18),
+                          ]),
+                          const SizedBox(height: 16),
+                          _editorCard(
+                              context,
+                              <Widget>[
+                                const Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Icon(
+                                        Icons.add_circle_outline_rounded,
+                                        color: AppColors.indigo,
+                                        size: 26)),
+                                const SizedBox(height: 10),
+                                Text(
+                                    bn
+                                        ? 'তালিকায় নেই? নিজের বিষয় যোগ করো'
+                                        : 'Not listed? Add your own subject',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13)),
+                                const SizedBox(height: 8),
+                                TextField(
+                                    key: const ValueKey<String>(
+                                        'custom-subject'),
+                                    controller: _custom,
+                                    enabled: !_saving,
+                                    textInputAction: TextInputAction.done,
+                                    onSubmitted: (_) => _addCustom(),
+                                    decoration: InputDecoration(
+                                        hintText: bn
+                                            ? 'যেমন: সংস্কৃত, Music'
+                                            : 'e.g. Sanskrit, Music',
+                                        errorText: _customError,
+                                        suffixIcon: IconButton(
+                                            tooltip: bn
+                                                ? 'বিষয় যোগ করো'
+                                                : 'Add subject',
+                                            onPressed:
+                                                _saving ? null : _addCustom,
+                                            icon: const Icon(Icons
+                                                .add_circle_outline_rounded)))),
+                                const SizedBox(height: 8),
+                                Text(
+                                    bn
+                                        ? 'ক্লাস বা বোর্ড বদলালেও আগের বাছাই মুছে যাবে না। প্রয়োজন না হলে টিক সরিয়ে দাও।'
+                                        : 'Changing class or board keeps your selections. Untick anything you no longer study.',
+                                    style: TextStyle(
+                                        color: colors.onSurfaceVariant,
+                                        fontSize: 11,
+                                        height: 1.5)),
+                              ],
+                              accent: true),
+                          if (_failed)
+                            Text(bn
+                                ? 'সেভ হয়নি। সংযোগ ও বিষয়গুলো দেখে আবার চেষ্টা করো।'
+                                : 'Not saved. Check your connection and subjects, then retry.'),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                              icon: const Icon(
+                                  Icons.check_circle_outline_rounded),
+                              style: FilledButton.styleFrom(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 19),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18))),
+                              onPressed: _saving ? null : _save,
+                              label: Text(_saving
+                                  ? (bn ? 'সেভ হচ্ছে…' : 'Saving…')
+                                  : (bn ? 'সেভ করো' : 'Save profile'))),
+                        ])))));
   }
+
+  Widget _editorHero(bool bn) => Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+            color: const Color(0xFFFFF1D9),
+            borderRadius: BorderRadius.circular(26)),
+        child: Stack(children: <Widget>[
+          Positioned.fill(
+              child: Image.asset('assets/madam/study_desk.jpg',
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topRight,
+                  excludeFromSemantics: true)),
+          const Positioned.fill(
+              child: DecoratedBox(
+                  decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: <Color>[
+            Color(0xFFFFF2DF),
+            Color(0xEFFFF2DF),
+            Color(0x00FFF2DF)
+          ], stops: <double>[
+            0,
+            0.35,
+            0.72
+          ])))),
+          Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 152, 22),
+              child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(bn ? 'তোমার জন্যই' : 'MADE FOR YOU',
+                        style: const TextStyle(
+                            color: AppColors.indigo,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2)),
+                    const SizedBox(height: 10),
+                    Text(
+                        bn
+                            ? 'তোমার শেখা,\nতোমার মতো।'
+                            : 'Your learning.\nYour way.',
+                        style: const TextStyle(
+                            color: AppColors.indigoDeep,
+                            fontSize: 24,
+                            height: 1.15,
+                            letterSpacing: -0.6,
+                            fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 10),
+                    Text(
+                        bn
+                            ? 'দীপা সরকারকে তোমার পড়াশোনার পরিচয় দাও।'
+                            : 'Help Deepa Sarkar get to know your classroom.',
+                        style: const TextStyle(
+                            color: AppColors.inkSoft,
+                            fontSize: 11,
+                            height: 1.5)),
+                  ])),
+        ]),
+      );
+
+  Widget _editorCard(BuildContext context, List<Widget> children,
+      {bool accent = false}) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+            color: accent
+                ? colors.secondaryContainer.withValues(alpha: 0.35)
+                : colors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+                color: colors.outlineVariant.withValues(alpha: 0.5))),
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: children));
+  }
+
+  Widget _stepLabel(String number, String title) => Row(children: <Widget>[
+        Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: AppColors.indigo,
+                borderRadius: BorderRadius.circular(10)),
+            child: Text(number,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800))),
+        const SizedBox(width: 10),
+        Expanded(
+            child: Text(title,
+                style: const TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w800))),
+      ]);
 
   Widget _field(TextEditingController controller, String label, int max,
           {bool refresh = false}) =>
