@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models/scan_record.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
+import '../widgets/madam_art.dart';
 import 'explain_screen.dart';
 import 'history_screen.dart';
 import 'pdf_reader_screen.dart';
@@ -81,26 +82,24 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
                 Text(
                     config.homeTitle.isNotEmpty
                         ? config.homeTitle
-                        : (bn
-                            ? 'তোমার বই।\nতোমার গতিতে শেখা।'
-                            : 'Your books.\nYour pace of learning.'),
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1,
-                        height: 1.18)),
-                const SizedBox(height: 10),
+                        : (bn ? 'আজ কী পড়বে?' : 'What shall we study today?'),
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
                 Text(
                     config.homeTagline.isNotEmpty
                         ? config.homeTagline
                         : (bn
-                            ? 'বইয়ের পাতা বা PDF দাও। শিক্ষক সহজ করে বোঝাবেন, আর তুমি প্রশ্ন করবে।'
-                            : 'Bring a book page or PDF. Your teacher explains it simply, and you ask the questions.'),
+                            ? 'তোমার বই নিয়ে এসো, বাকিটা ম্যাডাম বোঝাবেন।'
+                            : 'Bring your books. Let Madam make it simple.'),
                     style:
-                        TextStyle(color: colors.onSurfaceVariant, height: 1.6)),
+                        TextStyle(color: colors.onSurfaceVariant, height: 1.5)),
                 if (config.notice.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 16),
                   _Notice(text: config.notice),
@@ -113,50 +112,23 @@ class HomeScreen extends StatelessWidget {
                           : services.strings.aiPaused),
                 ],
                 const SizedBox(height: 24),
-                Container(
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                        colors: <Color>[AppColors.indigoDeep, AppColors.indigo],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight),
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      const Align(
-                          alignment: Alignment.centerLeft,
-                          child: Icon(Icons.upload_file_rounded,
-                              color: AppColors.marigold, size: 36)),
-                      const SizedBox(height: 18),
-                      Text(bn ? 'আজ কী পড়বে?' : 'What are we reading today?',
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 8),
-                      Text(
-                          bn
-                              ? 'PDF আপলোড করো, পাতা বেছে নাও, শেখা শুরু করো।'
-                              : 'Upload a PDF, choose a page, and start learning.',
-                          style: const TextStyle(
-                              color: Color(0xFFDFE2FF), height: 1.5)),
-                      const SizedBox(height: 22),
-                      FilledButton.icon(
-                        key: const ValueKey<String>('home-upload-pdf'),
-                        style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.marigold,
-                            foregroundColor: AppColors.ink,
-                            padding: const EdgeInsets.symmetric(vertical: 16)),
-                        onPressed: aiOn
-                            ? () => _open(context, const PdfReaderScreen())
-                            : null,
-                        icon: const Icon(Icons.add_rounded),
-                        label: Text(bn ? 'PDF আপলোড করো' : 'Upload PDF'),
-                      ),
-                    ],
-                  ),
+                _IllustratedLesson(bn: bn),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  key: const ValueKey<String>('home-upload-pdf'),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.indigo,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 19),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20))),
+                  onPressed: aiOn
+                      ? () => _open(context, const PdfReaderScreen())
+                      : null,
+                  icon: const Icon(Icons.upload_file_rounded, size: 26),
+                  label: Text(bn ? 'PDF আপলোড করো' : 'Upload PDF',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 16)),
                 ),
                 const SizedBox(height: 12),
                 Card(
@@ -331,6 +303,92 @@ class _StudyStep extends StatelessWidget {
         const SizedBox(width: 8),
         Text(number,
             style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+      ]),
+    );
+  }
+}
+
+/// Keeps the original illustrated teacher identity at the heart of the home.
+class _IllustratedLesson extends StatelessWidget {
+  const _IllustratedLesson({required this.bn});
+  final bool bn;
+
+  @override
+  Widget build(BuildContext context) {
+    // Grow the hero with accessibility text instead of clipping its copy.
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+    return Container(
+      height: 280 * scale,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(30),
+        gradient: const LinearGradient(
+            colors: <Color>[Color(0xFFFFF1D6), Color(0xFFF0EDFF)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight),
+      ),
+      child: Stack(children: <Widget>[
+        Positioned(
+            right: -48,
+            top: 12,
+            child: Container(
+                width: 215,
+                height: 215,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.marigold.withValues(alpha: 0.20)))),
+        const Positioned(
+            right: -22,
+            bottom: -5,
+            top: 16,
+            child: MadamImage(pose: MadamPose.hero, fit: BoxFit.contain)),
+        Positioned(
+            left: 20,
+            top: 24,
+            right: 156,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Icon(Icons.auto_awesome_rounded,
+                      color: AppColors.indigo, size: 24),
+                  const SizedBox(height: 14),
+                  Text(
+                      bn
+                          ? 'পড়ো, বোঝো,\nপ্রশ্ন করো।'
+                          : 'Read.\nUnderstand.\nAsk away.',
+                      style: const TextStyle(
+                          color: AppColors.indigoDeep,
+                          fontSize: 25,
+                          height: 1.15,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.7)),
+                  const SizedBox(height: 12),
+                  Text(
+                      bn
+                          ? 'প্রতি পাতায় পাশে\nতোমার AI ম্যাডাম'
+                          : 'Your AI Madam,\nwith you on every page.',
+                      style: const TextStyle(
+                          color: AppColors.inkSoft, fontSize: 12, height: 1.5)),
+                ])),
+        Positioned(
+            left: 18,
+            bottom: 18,
+            child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(
+                    color: AppColors.indigo,
+                    borderRadius: BorderRadius.circular(30)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                  const Icon(Icons.school_rounded,
+                      color: Colors.white, size: 16),
+                  const SizedBox(width: 7),
+                  Text(bn ? 'AI ম্যাডাম' : 'AI Madam',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700)),
+                ]))),
       ]),
     );
   }

@@ -67,7 +67,7 @@ TeacherServices? _services;
 TeacherServices? _servicesBn;
 
 final List<Shot> shots = <Shot>[
-  Shot(name: 'home', build: () => const HomeScreen()),
+  Shot(name: 'home', dark: false, build: () => const HomeScreen()),
   Shot(name: 'login', build: () => const AuthScreen(onFinished: null)),
   Shot(
       name: 'login_bangla', build: () => _BanglaLoginShot(prefs: _shotPrefsBn)),

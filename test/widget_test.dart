@@ -82,8 +82,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Reading a paper book?'), findsOneWidget);
     expect(find.text('Upload PDF'), findsOneWidget);
+    expect(find.text('AI Madam'), findsOneWidget);
     expect(find.byType(NavigationDestination), findsNWidgets(3));
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
@@ -103,6 +103,9 @@ void main() {
     final services = await _buildServices();
     await tester.pumpWidget(
         TeacherApp(services: services, initialShowOnboarding: false));
+    await tester.pumpAndSettle();
+    await tester
+        .ensureVisible(find.byKey(const ValueKey<String>('home-upload-pdf')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('home-upload-pdf')));
     await tester.pumpAndSettle();
@@ -147,6 +150,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('কাগজের বই থেকে পড়ো'), 150,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('কাগজের বই থেকে পড়ো'), findsOneWidget);
     expect(find.text('PDF আপলোড করো'), findsOneWidget);
   });
