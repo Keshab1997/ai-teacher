@@ -12,10 +12,8 @@ import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 import 'app_config.dart';
 import 'screens/app_shell.dart';
 import 'screens/auth_screen.dart';
-import 'services/admin_key_pool.dart';
 import 'services/admin_service.dart';
 import 'services/ai_teacher_service.dart';
-import 'services/firebase_bootstrap.dart';
 import 'services/app_preferences.dart';
 import 'services/billing_service.dart';
 import 'services/entitlement_service.dart';
@@ -60,9 +58,6 @@ const List<OnboardingSlide> kTeacherOnboardingSlides = <OnboardingSlide>[
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   installGlobalErrorWidget();
-
-  // Firebase is optional: only the admin key pool needs it.
-  unawaited(FirebaseBootstrap.init().then((_) => AdminKeyPool.bootstrap()));
 
   final onboardingController = OnboardingController();
   final preferences = await AppPreferences.load();

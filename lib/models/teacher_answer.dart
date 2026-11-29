@@ -16,7 +16,7 @@ class TeacherAnswer {
   /// Short provider/model label for the debug line under the bubble.
   final String modelLabel;
 
-  /// e.g. "Saved ~1460 tokens (91.8% reduction)" from the OCR bridge.
+  /// Optional cache/token-savings detail returned by the AI backend.
   final String? tokensSavedLabel;
 
   static const TeacherAnswer empty = TeacherAnswer(text: '');
@@ -24,10 +24,17 @@ class TeacherAnswer {
 
 /// Raised when the AI cannot be reached or is not configured yet.
 class AiTeacherException implements Exception {
-  const AiTeacherException(this.message, {this.needsConfiguration = false});
+  const AiTeacherException(
+    this.message, {
+    this.needsConfiguration = false,
+    this.stopFallback = false,
+  });
 
   final String message;
   final bool needsConfiguration;
+
+  /// Prevents a later backend from bypassing a central quota or app kill switch.
+  final bool stopFallback;
 
   @override
   String toString() => 'AiTeacherException: $message';

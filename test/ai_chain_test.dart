@@ -1,16 +1,24 @@
 import 'dart:typed_data';
 
+import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:ai_teacher/models/teacher_answer.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 
 /// A backend that either answers or throws, and records how often it was used.
 class FakeBackend extends TeacherBackend {
-  FakeBackend(this.label, {this.failure, this.configured = true});
+  FakeBackend(
+    this.label, {
+    this.failure,
+    this.configured = true,
+    this.stopFallback = false,
+  });
 
   final String label;
   final String? failure;
   final bool configured;
+  final bool stopFallback;
   int calls = 0;
 
   @override
@@ -18,7 +26,9 @@ class FakeBackend extends TeacherBackend {
 
   Future<TeacherAnswer> _answer() async {
     calls++;
-    if (failure != null) throw AiTeacherException(failure!);
+    if (failure != null) {
+      throw AiTeacherException(failure!, stopFallback: stopFallback);
+    }
     return TeacherAnswer(text: 'answered by $label');
   }
 
@@ -43,10 +53,18 @@ class FakeBackend extends TeacherBackend {
       _answer();
 }
 
+AiHubClient testHubClient() => AiHubClient(
+      supabaseUrl: 'https://hub.example.test',
+      appId: 'ai-teacher',
+      appToken: 'test-app-token',
+      enableLocalCache: false,
+      httpClient: MockClient((_) async => throw StateError('not used')),
+    );
+
 void main() {
   test('falls through to the next backend when the first cannot answer',
       () async {
-    final pool = FakeBackend('pool', failure: 'no_api_key');
+    final pool = FakeBackend('hub', failure: 'temporary outage');
     final server = FakeBackend('server');
     final chain = ChainedTeacherBackend(<TeacherBackend>[pool, server]);
 
@@ -64,8 +82,8 @@ void main() {
 
   test('a premium_required answer is never fallen through', () async {
     final server = FakeBackend('server', failure: 'premium_required');
-    final pool = FakeBackend('pool');
-    final chain = ChainedTeacherBackend(<TeacherBackend>[server, pool]);
+    final hub = FakeBackend('hub');
+    final chain = ChainedTeacherBackend(<TeacherBackend>[server, hub]);
 
     await expectLater(
       chain.explainText(
@@ -77,7 +95,29 @@ void main() {
       throwsA(isA<AiTeacherException>().having(
           (AiTeacherException e) => e.message, 'message', 'premium_required')),
     );
-    expect(pool.calls, 0, reason: 'the paywall must not be bypassed');
+    expect(hub.calls, 0, reason: 'the paywall must not be bypassed');
+  });
+
+  test('a Hub quota/kill-switch error blocks fallback', () async {
+    final hub = FakeBackend(
+      'hub',
+      failure: 'app quota exceeded',
+      stopFallback: true,
+    );
+    final server = FakeBackend('server');
+    final chain = ChainedTeacherBackend(<TeacherBackend>[hub, server]);
+
+    await expectLater(
+      chain.explainText(
+        text: 'x',
+        subject: 's',
+        language: 'en',
+        mode: ExplainMode.explain,
+      ),
+      throwsA(isA<AiTeacherException>().having(
+          (AiTeacherException e) => e.stopFallback, 'stopFallback', isTrue)),
+    );
+    expect(server.calls, 0);
   });
 
   test('unconfigured backends are skipped', () async {
@@ -97,7 +137,7 @@ void main() {
 
   test('when everything fails the last error surfaces', () async {
     final chain = ChainedTeacherBackend(<TeacherBackend>[
-      FakeBackend('pool', failure: 'no_api_key'),
+      FakeBackend('hub', failure: 'hub unavailable'),
       FakeBackend('server', failure: 'network down'),
     ]);
     await expectLater(
@@ -112,22 +152,20 @@ void main() {
     );
   });
 
-  test('the service reports which paths it can use', () {
+  test('hub is identified separately from the legacy server route', () {
+    final TeacherBackend hub = HubTeacherBackend(client: testHubClient());
+    final TeacherBackend edge = EdgeTeacherBackend();
     final service = AiTeacherService(
-      backend: ChainedTeacherBackend(<TeacherBackend>[
-        KitTeacherBackend(),
-        EdgeTeacherBackend(),
-      ]),
+      backend: ChainedTeacherBackend(<TeacherBackend>[hub, edge]),
     );
     expect(service.isConfigured, isTrue);
-    expect(service.isPoolBacked, isTrue);
+    expect(service.isHubBacked, isTrue);
     expect(service.isServerGated, isTrue);
 
-    // A chain with no Edge backend is not server-gated.
-    final poolOnly = AiTeacherService(
-      backend: ChainedTeacherBackend(<TeacherBackend>[KitTeacherBackend()]),
+    final hubOnly = AiTeacherService(
+      backend: ChainedTeacherBackend(<TeacherBackend>[hub]),
     );
-    expect(poolOnly.isServerGated, isFalse);
-    expect(poolOnly.isPoolBacked, isTrue);
+    expect(hubOnly.isServerGated, isFalse);
+    expect(hubOnly.isHubBacked, isTrue);
   });
 }

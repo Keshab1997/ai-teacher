@@ -39,9 +39,24 @@ class AppConfig {
     defaultValue: '',
   );
 
-  /// Server-gated AI endpoint. The client never holds an LLM key, so a patched
-  /// APK cannot mint free AI calls: the function checks the caller's
-  /// subscription row before spending a token.
+  /// AI Key Hub proxy endpoint (the permanent Vercel URL fronts Supabase).
+  static const String aiHubUrl = String.fromEnvironment(
+    'AI_HUB_URL',
+    defaultValue: 'https://ai-key-hub-pi.vercel.app',
+  );
+  static const String aiHubAppId = String.fromEnvironment(
+    'AI_HUB_APP_ID',
+    defaultValue: 'ai-teacher',
+  );
+  static const String aiHubToken = String.fromEnvironment('AI_HUB_TOKEN');
+  static const String aiHubDashboardUrl = 'https://ai-key-hub-pi.vercel.app';
+  static bool get aiHubConfigured =>
+      aiHubUrl.trim().isNotEmpty &&
+      aiHubAppId.trim().isNotEmpty &&
+      aiHubToken.trim().isNotEmpty;
+
+  /// Optional legacy server-gated AI endpoint, used as fallback when the Hub
+  /// is unavailable or when `AI_BACKEND=server`.
   static const String aiExplainEndpoint = String.fromEnvironment(
     'AI_EXPLAIN_ENDPOINT',
     defaultValue: '',
@@ -53,9 +68,8 @@ class AppConfig {
     defaultValue: '',
   );
 
-  /// Which teacher backend wins: `auto` (device key pool first when it holds a
-  /// healthy key, else the server), `pool` (QuizBaaz-style: server as fallback)
-  /// or `server` (always the patch-proof Edge Function).
+  /// Which teacher backend wins: `auto` / `hub` (AI Key Hub first, server
+  /// fallback) or `server` (the legacy subscription-gated Edge Function only).
   static const String aiBackendMode = String.fromEnvironment(
     'AI_BACKEND',
     defaultValue: 'auto',

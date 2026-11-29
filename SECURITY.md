@@ -1,67 +1,63 @@
 # AI Teacher — security & anti-patch notes
 
-The app is premium (paid), so the question is not "can someone decompile the
-APK" — they can — but **"what do they gain by patching it?"** The design goal is
-that a patched client gains *nothing worth the effort*, because the value lives on
-the server.
+AI Teacher uses the central AI Key Hub as its primary model gateway. Provider
+API keys stay in Hub-side storage and Edge Functions. The client sends a
+per-app Hub token, which is revocable but **extractable from the APK**. Hub
+quotas, provider allowlists and the connected-app kill switch are therefore
+important controls; the token itself is not a secret once shipped.
 
-## What is already implemented
+## What is implemented
 
-| Layer | Where | What it stops |
+| Layer | Where | What it helps protect |
 |---|---|---|
-| **Server-side entitlement** | `public.subscriptions` + `public.is_premium()` (RLS, service-role writes only) | Flipping `isPremium` in the client. The `explain` function asks the database, not the app. |
-| **Server-side free meter** | `public.ai_usage` + daily count inside `explain` | Resetting the local 3-scans/day counter, reinstalling, clearing app data. A patch that edits `EntitlementService` changes nothing: the function still returns `402 premium_required`. |
-| **No LLM key in the APK** | `supabase/functions/explain` holds `GEMINI_API_KEY` | Extracting an API key out of the binary and using it directly. There is nothing to extract. |
-| **Purchase verified with Google** | `supabase/functions/verify-purchase` (Play Developer API `subscriptionsv2`) | A fake "purchase success" callback. Entitlement is only written when Google says the token is active. |
-| **Play Billing only** | `in_app_purchase` + `PlayBillingBackend` | Unofficial payment bypasses; also keeps the app compliant with Play's payments policy. |
-| **Admin RPCs are server-guarded** | `is_admin()` + `admin-config` Edge Function (re-checks the JWT) | Using the admin console from a non-admin account, or writing `app_config` / subscriptions directly. |
-| **Key pool is not in the APK** | Firestore `admin_api_keys` + per-key cooldowns and auto-deactivation after 3 auth failures | Extracting model keys from the binary; a leaked key stops working by itself. |
-| **App Check (Play Integrity) on Firestore** | `FirebaseBootstrap._activateAppCheck` + console enforcement | Anyone reading the Firestore key pool from a rebuilt/foreign client — important because **this repository is public**. |
-| **R8 / minify / shrinkResources** | `android/app/build.gradle.kts` release block | Trivial string-based patching, sloppy symbol names, dead code. |
-| **Local cache is a cache** | `SmartPaywallController` prefs | Offline convenience only — the server re-checks on every AI call. |
+| **Central provider keys** | AI Key Hub dashboard + server-side Supabase functions | Raw Gemini/OpenRouter/provider keys are not stored in this app or shipped in its APK. |
+| **Hub app limits** | AI Key Hub connected-app quota, provider allowlist and kill switch | Caps usage from a copied/rebuilt client and lets the app token be revoked. |
+| **Hub token** | `AI_HUB_TOKEN` build define | A revocable client credential, **not** a provider key; assume it can be extracted and set conservative Hub limits. |
+| **Legacy server entitlement** | `public.subscriptions` + `public.is_premium()` inside the old `explain` Edge Function | The Edge route checks entitlement server-side. It is a fallback, not the default route when Hub is configured. |
+| **Purchase verification** | `supabase/functions/verify-purchase` (Play Developer API `subscriptionsv2`) | A fake purchase callback; entitlement is written only after Google confirms the token. |
+| **Play Billing only** | `in_app_purchase` + `PlayBillingBackend` | Keeps the subscription flow on Google Play Billing. |
+| **Admin RPCs** | `is_admin()` + `admin-config` Edge Function | Re-checks the JWT for admin-only settings and subscription operations. |
+| **R8 / minify / shrinkResources** | `android/app/build.gradle.kts` release block | Raises the cost of basic string patching; it is not a security boundary. |
+| **Local cache** | `SmartPaywallController` preferences | Offline convenience only, not proof of entitlement. |
 
-## Ship-step checklist (do these before the Play upload)
+## Important routing consequence
 
-1. **Play Integrity API** — call `IntegrityManager` on cold start and send the
-   token to a `verify-integrity` function; refuse AI calls whose verdict says
-   `MEETS_DEVICE_INTEGRITY == false` *and* whose app signature does not match the
-   Play certificate. This is the one remaining strong signal we recommend adding
-   before scale, and it needs a Play Console project number.
-2. **Obfuscated builds** — CI should pass
-   `flutter build appbundle --obfuscate --split-debug-info=build/symbols`.
-   Keep the symbol files (needed to read crash stacks) out of git.
-3. **Signature pinning** — add the release certificate SHA-256 to the
-   `verify-integrity` function allow-list, so a re-signed rebuild is rejected
-   server-side even if it gets installed.
-4. **Rotate secrets** — `GEMINI_API_KEY` and `PLAY_SERVICE_ACCOUNT_JSON` live
-   only in Supabase secrets; never in the repo, never in `--dart-define` for a
-   release build.
-5. **Rate-limit the function** — Supabase's default limits plus the
-   `ai_usage` ledger already cap spend; add a per-IP cap if you see abuse.
+With Hub-first routing, calls answered by AI Key Hub **do not pass through the
+legacy `explain` Edge Function's per-student premium check**. Hub quotas and the
+app kill switch limit central spend, but they are not a substitute for checking
+Play entitlement for each student. This was an intentional routing choice for
+this integration. If strict server-side subscription enforcement is required
+for every AI call, route the app through a trusted backend that verifies the
+student and then proxies to AI Key Hub; do not expose a provider key or rely on a
+client-only premium check.
 
-## What we deliberately did *not* do
+AI Key Hub quota exhaustion and a disabled app are treated as terminal; the
+client does not fall through to another backend and bypass those Hub controls.
+Transient Hub/network errors may use the legacy Edge fallback when it is
+configured. `AI_BACKEND=hub` disables that fallback; `AI_BACKEND=server` selects
+the legacy route only.
 
-- No fake "root detection" theatre. Root checks are trivially bypassed and cost
-  real users (custom ROMs, some Xiaomi builds) access to the app.
-- No client-side licence key embedded in Dart. Anything in the APK is public.
-- No `dart-define` LLM key path in release builds — `AI_EXPLAIN_ENDPOINT` is a
-  URL, not a secret.
+## Ship checklist
+
+1. Register `ai-teacher` in the AI Key Hub dashboard. Add provider keys there,
+   restrict allowed providers/models, set a conservative daily quota, and keep
+   the kill switch available.
+2. Provide the generated per-app token to the approved build workflow as a
+   secret. Do not commit it or put it in a tracked define file. Rotate/revoke it
+   from the dashboard if a build is leaked.
+3. Keep `PLAY_SERVICE_ACCOUNT_JSON` only in Supabase secrets; never in the repo.
+4. Obfuscate release builds and keep `--split-debug-info` symbols out of git.
+5. If strict per-student entitlement is required, make the Hub call from a
+   trusted server path that validates the caller before proxying.
 
 ## Public repository
 
-`Keshab1997/ai-teacher` is public, which is a deliberate trade: free/unlimited
-Actions minutes and no hidden client behaviour. What that changes:
-
-- The **client** code is readable by everyone — assume any "secret" you put in
-  Dart is public. That is why the LLM key is server-side and the key pool is
-  App-Check-gated.
-- `google-services.json`, `firebase_defines.json`, `key.properties`, `*.jks` and
-  every token stay out of git (`.gitignore` + `tool/preflight.py` secret guard).
-- The Firebase **API key** is a client identifier by design; it is still kept in
-  Actions secrets rather than committed, and the committed example file carries a
-  placeholder.
-- Competitors can copy the UI. The moat is the content/prompt quality and the
-  server, not the widget tree.
+`Keshab1997/ai-teacher` is public. Assume all client code and any build-time
+`--dart-define` value can be recovered from a compiled app. Keep provider API
+keys and other long-lived secrets out of Dart, git and logs. The app token is
+revocable and quota-limited, but should still be handled as sensitive build
+configuration. `tool/preflight.py` and the repository secret guard help prevent
+accidental commits; they cannot make an embedded client token secret.
 
 ## Reporting
 

@@ -1,15 +1,12 @@
 import 'dart:async';
 
-import 'package:admin_api_key_manager/admin_api_key_manager.dart';
-import 'admin_key_pool_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_config.dart';
 import '../../models/remote_settings.dart';
-import '../../services/admin_key_pool.dart';
 import '../../services/admin_service.dart';
-import '../../services/firebase_bootstrap.dart';
 import '../../services/teacher_services.dart';
 import '../../theme/app_theme.dart';
 import 'admin_subscriptions_screen.dart';
@@ -18,12 +15,11 @@ import 'admin_users_screen.dart';
 
 /// The admin console: everything Keshab needs in one place.
 ///
-/// * **Overview** — live counters and key-pool health.
+/// * **Overview** — live counters and AI Key Hub setup status.
 /// * **Students** — every profile with plan + AI usage, manual grant/revoke.
 /// * **Plans** — active/historical subscriptions, one-tap revoke.
 /// * **Usage** — server-side AI ledger: daily chart, tokens, heaviest users.
-/// * **API keys** — the `admin_api_key_manager` screens (keys, groups, error
-///   logs, free-model explorer) over a Firestore-backed pool.
+/// * **API keys** — manage provider keys in the central AI Key Hub dashboard.
 /// * **App config** — welcome video, notice banner, free-tier meters,
 ///   maintenance mode (saved locally, pushed to Supabase when configured).
 /// * **Promo codes** — generate `AIT-XXXX-XXXX` codes + SHA-256 hashes.
@@ -102,7 +98,6 @@ class _OverviewTab extends StatelessWidget {
           doubtsUsedToday: services.entitlement.doubtsUsedToday,
           premiumActive: services.entitlement.isPremium,
         );
-        final keys = AdminKeyPool.health();
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: <Widget>[
@@ -131,35 +126,31 @@ class _OverviewTab extends StatelessWidget {
                   icon: Icons.workspace_premium_rounded,
                 ),
                 _StatCard(
-                  label: 'API keys',
-                  value: '${snapshot.keysHealthy}/${snapshot.keysTotal}',
-                  icon: Icons.vpn_key_rounded,
-                  warn: snapshot.keysTotal > 0 && snapshot.keysHealthy == 0,
+                  label: 'AI Key Hub',
+                  value: snapshot.aiHubConfigured ? 'Configured' : 'Setup',
+                  icon: Icons.hub_rounded,
+                  warn: !snapshot.aiHubConfigured,
                 ),
               ],
             ),
             const SizedBox(height: 20),
-            if (snapshot.keysTotal > 0 && snapshot.keysHealthy == 0)
+            if (!snapshot.aiHubConfigured)
               const _Banner(
-                color: AppColors.coral,
-                icon: Icons.warning_amber_rounded,
-                title: 'Every API key is down',
-                body: 'Students cannot get an explanation until a key is '
-                    'healthy again. Open API keys → check cooldowns.',
+                color: AppColors.marigold,
+                icon: Icons.hub_outlined,
+                title: 'AI Key Hub needs setup',
+                body: 'Register AI Teacher in the Hub dashboard, then build '
+                    'with AI_HUB_TOKEN. The app will use its server fallback '
+                    'until the Hub token is configured.',
               ),
             const SizedBox(height: 8),
-            Text('Key pool health',
+            Text('Central provider routing',
                 style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
-            if (keys.isEmpty)
-              const _EmptyNote(
-                'No keys loaded. Connect Firebase (Server tab) and add a key '
-                'in the API keys tab. Until then the app falls back to the '
-                'server-gated endpoint.',
-              )
-            else
-              ...keys.map(
-                  (Map<String, dynamic> row) => _KeyHealthRow(health: row)),
+            const _EmptyNote(
+              'Provider keys, failover, quotas and health are managed in the '
+              'AI Key Hub dashboard. The app never stores provider API keys.',
+            ),
           ],
         );
       },
@@ -212,57 +203,6 @@ class _StatCard extends StatelessWidget {
   }
 }
 
-class _KeyHealthRow extends StatelessWidget {
-  const _KeyHealthRow({required this.health});
-
-  final Map<String, dynamic> health;
-
-  @override
-  Widget build(BuildContext context) {
-    final bool healthy = health['isHealthy'] == true;
-    final String cooldown = health['cooldownUntil'] as String? ?? '';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: <Widget>[
-          Icon(
-            healthy ? Icons.check_circle_rounded : Icons.timer_outlined,
-            size: 18,
-            color: healthy ? AppColors.mint : AppColors.marigold,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  (health['name'] as String?)?.isNotEmpty == true
-                      ? health['name'] as String
-                      : (health['id'] as String? ?? 'key'),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 13),
-                ),
-                Text(
-                  '${health['provider'] ?? ''} · ${health['usageCount'] ?? 0} uses · '
-                  '${health['errorCount'] ?? 0} errors'
-                  '${cooldown.isEmpty ? '' : ' · cooling until ${cooldown.substring(11, 16)}'}',
-                  style:
-                      const TextStyle(fontSize: 11, color: AppColors.inkSoft),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 // ────────────────────────────── API keys ────────────────────────────────────
 
 class _KeysTab extends StatelessWidget {
@@ -270,69 +210,41 @@ class _KeysTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool ready = AdminKeyPool.canUse;
+    final bool configured = AppConfig.aiHubConfigured;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: <Widget>[
+        _Banner(
+          color: configured ? AppColors.mint : AppColors.marigold,
+          icon: configured ? Icons.hub_rounded : Icons.hub_outlined,
+          title: configured ? 'AI Key Hub configured' : 'Configure AI Key Hub',
+          body: configured
+              ? 'AI Teacher is registered as ${AppConfig.aiHubAppId}. Provider '
+                  'keys stay in the Hub; this app uses a revocable app token.'
+              : 'Register AI Teacher in the Hub dashboard, create its app token, '
+                  'and supply AI_HUB_TOKEN when building the app.',
+        ),
+        const SizedBox(height: 12),
         _AdminTile(
-          icon: Icons.vpn_key_rounded,
-          title: 'API key pool',
-          subtitle: 'Add, test, disable — the app uses these right away',
+          icon: Icons.open_in_new_rounded,
+          title: 'Open AI Key Hub dashboard',
+          subtitle: 'Manage provider keys, failover, app quota and usage there',
           enabled: true,
-          onTap: () => _push(context, const AdminKeyPoolScreen()),
-        ),
-        if (!ready)
-          const _Banner(
-            color: AppColors.marigold,
-            icon: Icons.cloud_off_rounded,
-            title: 'Optional: Firestore pool',
-            body: 'The tiles below need Firebase + an admin claim. '
-                'The Supabase pool above works without them — you can ignore '
-                'these and the app is fully functional.',
-          ),
-        _AdminTile(
-          icon: Icons.vpn_key_outlined,
-          title: 'Firestore key pool (optional)',
-          subtitle: 'admin_api_key_manager — needs Firebase admin claim',
-          enabled: ready,
-          onTap: () => _push(context, const AdminApiKeysScreen()),
-        ),
-        _AdminTile(
-          icon: Icons.tune_rounded,
-          title: 'Provider groups & cooldowns',
-          subtitle: 'Priority, model, cooldown durations per provider',
-          enabled: ready,
-          onTap: () => _push(context, const AdminKeyGroupsScreen()),
-        ),
-        _AdminTile(
-          icon: Icons.receipt_long_rounded,
-          title: 'Error logs',
-          subtitle: 'Rate limits, auth failures, 5xx — last 200 rows',
-          enabled: ready,
-          onTap: () => _push(context, const AdminErrorLogsScreen()),
-        ),
-        _AdminTile(
-          icon: Icons.explore_rounded,
-          title: 'Free model explorer',
-          subtitle: 'Live free models from OpenRouter, copy id in one tap',
-          enabled: ready,
-          onTap: () => _push(context, const AdminFreeModelsScreen()),
+          onTap: () async {
+            await launchUrl(
+              Uri.parse(AppConfig.aiHubDashboardUrl),
+              mode: LaunchMode.externalApplication,
+            );
+          },
         ),
         const SizedBox(height: 12),
         const _EmptyNote(
-          'The pool is Firestore-backed, so every device picks up a new key '
-          'within seconds. The same pool is bound to smart_ocr_ai_bridge, which '
-          'is what lets the on-device scan → explain path call a model.',
+          'For a new key, add it in the AI Key Hub dashboard under API Keys. '
+          'Then add the connected app id “ai-teacher” and use its revocable '
+          'app token as the AI_HUB_TOKEN build define. Never paste provider '
+          'API keys into this app or commit the app token.',
         ),
       ],
-    );
-  }
-
-  void _push(BuildContext context, Widget screen) {
-    unawaited(
-      Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(builder: (BuildContext _) => screen),
-      ),
     );
   }
 }
@@ -623,18 +535,13 @@ class _ServerTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
-    final bool firebaseReady = FirebaseBootstrap.isReady;
     final List<(String, bool, String)> rows = <(String, bool, String)>[
       (
-        'Firebase (key pool)',
-        firebaseReady,
-        firebaseReady
-            ? (FirebaseBootstrap.anonymousSignedIn
-                ? 'Connected — Firestore pool syncing.'
-                : 'Connected, but anonymous sign-in failed. Enable '
-                    'Authentication → Anonymous, or Firestore will reject the '
-                    'key reads.')
-            : FirebaseBootstrap.setupHint,
+        'AI Key Hub',
+        AppConfig.aiHubConfigured,
+        AppConfig.aiHubConfigured
+            ? 'Connected — provider keys and quotas are managed centrally.'
+            : 'Register AI Teacher in the dashboard and build with AI_HUB_TOKEN.',
       ),
       (
         'Supabase (app backend)',
@@ -646,8 +553,8 @@ class _ServerTab extends StatelessWidget {
       (
         'Server-gated AI',
         AppConfig.aiExplainEndpoint.trim().isNotEmpty,
-        'Ship with AI_EXPLAIN_ENDPOINT so a patched APK cannot mint free calls '
-            '(see SECURITY.md).',
+        'Optional fallback only; AI Key Hub is the default primary route. '
+            'See SECURITY.md for the Hub token/quota model.',
       ),
       (
         'Play Billing products',
@@ -700,9 +607,9 @@ class _ServerTab extends StatelessWidget {
           ),
         const SizedBox(height: 8),
         const _EmptyNote(
-          'Deploy steps: supabase db push · functions deploy explain, '
-          'verify-purchase, admin-config · secrets set GEMINI_API_KEY, '
-          'PLAY_SERVICE_ACCOUNT_JSON. The full checklist is in SECURITY.md.',
+          'Add provider keys, connected-app quotas and the AI Teacher app token '
+          'in the AI Key Hub dashboard. The per-app token is supplied to the '
+          'approved build workflow as AI_HUB_TOKEN. See docs/AI_KEY_HUB_SETUP.md.',
         ),
       ],
     );

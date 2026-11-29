@@ -16,16 +16,17 @@ Full design board: [`docs/design/design_board.html`](docs/design/design_board.ht
 
 ## What it does
 
-1. **Scan a page** — camera or gallery → on-device ML Kit OCR (`smart_ocr_ai_bridge`,
-   ~90% fewer AI tokens) → blurry/Bengali pages automatically fall back to vision.
+1. **Scan a page** — camera or gallery → AI Key Hub vision-aware routing →
+   the madam explains the page in বাংলা or English.
 2. **Madam explains** — gist → numbered steps → worked maths → one exam tip, in
    বাংলা or English, and can read the answer aloud (TTS) in the right locale.
 3. **PDF, page-wise** — pick a PDF, every page's text is extracted locally, study
    page by page. First 3 pages free, the rest with premium.
 4. **Doubts by voice** — hold the mic, ask, get an answer in the same thread.
 5. **My study** — saved pages and explanations, offline-first.
-6. **Premium** — ₹99/month or ₹799/year through Google Play Billing; the
-   entitlement is verified server-side (see [SECURITY.md](SECURITY.md)).
+6. **Premium** — ₹99/month or ₹799/year through Google Play Billing. Hub-first
+   calls use Hub app quotas; see [SECURITY.md](SECURITY.md) for the routing and
+   entitlement trade-off.
 7. **Welcome video** — the madam greets students on first launch.
 
 ## Run
@@ -33,14 +34,16 @@ Full design board: [`docs/design/design_board.html`](docs/design/design_board.ht
 ```bash
 flutter pub get
 flutter run \
-  --dart-define=AI_EXPLAIN_ENDPOINT=https://<project>.supabase.co/functions/v1/explain \
+  --dart-define=AI_HUB_APP_ID=ai-teacher \
+  --dart-define=AI_HUB_TOKEN=<revocable app token> \
   --dart-define=SUPABASE_URL=https://<project>.supabase.co \
   --dart-define=SUPABASE_ANON_KEY=<anon key>
 ```
 
-Without `AI_EXPLAIN_ENDPOINT` the app uses the on-device kit backend
-(`smart_ocr_ai_bridge` + `admin_api_key_manager` key pool) — fine for development,
-but **ship with the Edge Function** so AI calls are gated server-side.
+AI Key Hub is the primary provider gateway. Provider API keys stay in the Hub;
+the app uses a revocable per-app token, which is still extractable from a client
+build. Set Hub quotas and allowed providers. See
+[`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md).
 
 ## Backend (Supabase)
 
@@ -77,55 +80,27 @@ builds). Eight tabs, all in one place:
 
 | Tab | What it holds |
 |---|---|
-| **Overview** | saved pages, scans/doubts today, plan state, key-pool health + a loud warning when *every* key is cooling down |
+| **Overview** | saved pages, scans/doubts today, plan state and AI Key Hub connection status |
 | **Students** | every profile with plan, pages, 30-day AI calls and tokens; search by name/class/id; grant 30 days, 1 year or revoke premium by hand |
 | **Plans** | subscriptions from Play / promo / manual with expiry, active-vs-history filter, plan mix and one-tap revoke |
-| **Usage** | server-side AI ledger: students, premium share, active users, tokens, per-day scans/doubts chart and the heaviest users (cost control) |
-| **API keys** | the [`admin_api_key_manager`](https://github.com/Keshab1997/admin_api_key_manager) screens: add/edit/test/disable keys, provider groups & cooldowns, error logs, free-model explorer |
+| **Usage** | AI usage ledger: students, premium share, active users, tokens, per-day scans/doubts chart and the heaviest users (cost control) |
+| **API keys** | opens the central AI Key Hub dashboard to manage provider keys, quotas, failover and usage |
 | **App config** | welcome video URL, EN/বাংলা notice banner, free scans/doubts per day, maintenance mode → `app_config` |
 | **Promos** | generate `AIT-XXXX-XXXX` codes with their SHA-256 hashes, copy as `code,hash` |
-| **Server** | what is configured (Firebase / Supabase / server-gated AI / Play products) and what is still missing |
+| **Server** | what is configured (AI Key Hub / Supabase / legacy AI fallback / Play products) and what is still missing |
 
 ### Which AI backend answers
 
-`AiTeacherService` runs a chain: the **device key pool** (`admin_api_key_manager`,
-the same engine QuizBaaz's AI Book Buddy uses) and the **`explain` Edge
-Function**. `AI_BACKEND=auto|pool|server` pins the order; a failed backend falls
-through to the next, but `premium_required` never does. Setup, the exact
-Firestore document shape and the honest key-exposure tradeoff:
-[`docs/KEY_POOL_SETUP.md`](docs/KEY_POOL_SETUP.md).
+`AiTeacherService` uses `ai_key_hub_client` to send image or text prompts to AI
+Key Hub first, then the legacy `explain` Edge Function when Hub is unavailable.
+`AI_BACKEND=hub` disables fallback; `AI_BACKEND=server` uses the old Edge
+Function only. Hub app quotas and the kill switch are enforced centrally.
+Configure the connected app and token using
+[`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md).
 
-### How the key pool is wired
-
-`admin_api_key_manager` is Firestore-backed, and booting it **binds the pool to
-`smart_ocr_ai_bridge`**:
-
-```dart
-await Hive.initFlutter();
-await KeyCache.init();
-await ApiKeyManager.instance.initialize();
-SmartOcrAiBridge.instance.bindApiKeyManager(ApiKeyManager.instance);
-```
-
-That binding is what lets the on-device scan → explain path call a model with key
-rotation, per-key cooldowns and 429/401 handling. Add a key in the console and
-every device picks it up within seconds. A key that keeps returning 401 is
-auto-deactivated after 3 tries, so a leaked key stops burning quota by itself.
-
-Firebase is **optional at build time** — the student app only needs Supabase:
-
-```bash
-flutter run \
-  --dart-define=FIREBASE_API_KEY=... \
-  --dart-define=FIREBASE_PROJECT_ID=... \
-  --dart-define=FIREBASE_APP_ID=... \
-  --dart-define=FIREBASE_MESSAGING_SENDER_ID=...
-```
-
-Without those, the Admin → API keys tab explains what to add instead of crashing.
-Step-by-step console instructions (registering the Android app, Firestore,
-anonymous auth, `firestore.rules`, the admin custom claim):
-**[docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)**
+The previous Firebase/Firestore and app-local Supabase API-key editors are no
+longer used. The legacy Supabase migration file is retained for existing database
+history; this app migration does not delete previously stored keys or data.
 
 ### Admin access
 
@@ -194,7 +169,7 @@ flutter test test/widget_test.dart            # home → scanner flow, EN/বা
 python3 tool/local_screenshots.py --shot home  # offline UI screenshots
 ```
 
-## Sign-in, admin and keys (what changed in 2026-11-28)
+## Sign-in, admin and keys (AI Key Hub migration)
 
 | Thing | How it works now |
 | --- | --- |
@@ -203,5 +178,5 @@ python3 tool/local_screenshots.py --shot home  # offline UI screenshots
 | API keys | Admin → **API key pool** writes `public.api_keys` (Supabase). Add a Gemini key and the next scan uses it; no rebuild, no server secret |
 
 Guides: [`docs/GOOGLE_LOGIN_SETUP.md`](docs/GOOGLE_LOGIN_SETUP.md),
-[`docs/KEY_POOL_SETUP.md`](docs/KEY_POOL_SETUP.md).
+[`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md).
 

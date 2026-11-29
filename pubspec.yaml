@@ -10,6 +10,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  ai_key_hub_client:
+    git:
+      url: https://github.com/Keshab1997/ai_key_hub.git
+      path: client_dart
+      ref: main
   app_pulse_kit:
     git:
       url: https://github.com/Keshab1997/app_pulse_kit.git
@@ -20,9 +25,6 @@ dependencies:
     git:
       url: https://github.com/Keshab1997/local_vault_backup.git
   shared_preferences: ^2.2.2
-  admin_api_key_manager:
-    git:
-      url: https://github.com/Keshab1997/admin_api_key_manager.git
   smart_ai_chat_kit:
     git:
       url: https://github.com/Keshab1997/smart_ai_chat_kit.git
@@ -41,9 +43,6 @@ dependencies:
   smart_notify_kit:
     git:
       url: https://github.com/Keshab1997/smart_notify_kit.git
-  smart_ocr_ai_bridge:
-    git:
-      url: https://github.com/Keshab1997/smart_ocr_ai_bridge.git
   smart_paywall_pro_kit:
     git:
       url: https://github.com/Keshab1997/smart_paywall_pro_kit.git
@@ -98,10 +97,6 @@ dependencies:
   speech_to_text: ^7.0.0
   video_player: ^2.9.2
   in_app_purchase: ^3.2.0
-  hive_flutter: ^1.1.0
-  firebase_core: ^3.0.0
-  firebase_auth: ^5.3.0
-  firebase_app_check: ^0.3.1
   app_links: ^7.2.2
   url_launcher: ^6.3.3
   crypto: ^3.0.8

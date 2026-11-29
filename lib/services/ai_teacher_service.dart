@@ -1,12 +1,11 @@
 import 'dart:convert';
 
+import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:smart_ocr_ai_bridge/smart_ocr_ai_bridge.dart';
 
 import '../app_config.dart';
 import '../models/teacher_answer.dart';
-import 'supabase_key_pool.dart';
 import 'supabase_session.dart';
 import 'usage_reporter.dart';
 
@@ -15,10 +14,8 @@ enum ExplainMode { explain, simpler, example, doubt, summarise }
 
 /// One pluggable way of getting an explanation.
 ///
-/// The app ships two: [EdgeTeacherBackend] (preferred — the LLM key lives on the
-/// server and the subscription is checked there, so a patched APK cannot mint
-/// free calls) and [KitTeacherBackend] (on-device OCR + the key pool from
-/// `admin_api_key_manager`, used as a fallback/dev path).
+/// The app ships [HubTeacherBackend] for centralized key rotation/failover and
+/// [EdgeTeacherBackend] as an optional legacy server-side fallback.
 abstract class TeacherBackend {
   const TeacherBackend();
 
@@ -229,15 +226,29 @@ class EdgeTeacherBackend extends TeacherBackend {
   }
 }
 
-/// On-device OCR + `admin_api_key_manager` key pool via `smart_ocr_ai_bridge`.
-class KitTeacherBackend extends TeacherBackend {
-  KitTeacherBackend({SmartOcrAiBridge? bridge})
-      : _bridge = bridge ?? SmartOcrAiBridge.instance;
+/// AI Key Hub backend. Provider keys stay server-side in the central hub;
+/// the app only carries a revocable per-app token and can send either page
+/// images or extracted text through the shared, failover-enabled gateway.
+class HubTeacherBackend extends TeacherBackend {
+  HubTeacherBackend({AiHubClient? client})
+      : _client = client ?? _configuredClient();
 
-  final SmartOcrAiBridge _bridge;
+  final AiHubClient? _client;
+
+  static AiHubClient? _configuredClient() {
+    if (!AppConfig.aiHubConfigured) return null;
+    return AiHubClient(
+      supabaseUrl: AppConfig.aiHubUrl,
+      appId: AppConfig.aiHubAppId,
+      appToken: AppConfig.aiHubToken,
+      defaultEcoMode: false,
+      enableServerCache: true,
+      enableLocalCache: true,
+    );
+  }
 
   @override
-  bool get isConfigured => true;
+  bool get isConfigured => _client != null;
 
   @override
   Future<TeacherAnswer> explainImage({
@@ -247,31 +258,23 @@ class KitTeacherBackend extends TeacherBackend {
     required ExplainMode mode,
     String? question,
   }) async {
-    try {
-      final result = await _bridge.analyzeImage(
-        imageBytes: imageBytes,
-        systemPrompt: TeacherPrompts.system(language),
-        userPrompt: TeacherPrompts.user(
-          subject: subject,
-          language: language,
-          mode: mode,
-          question: question,
-          hasText: false,
+    final response = await _complete(
+      messages: <AiMessage>[
+        AiMessage.system(TeacherPrompts.system(language)),
+        AiMessage.userWithImage(
+          imageBytes: imageBytes,
+          prompt: TeacherPrompts.user(
+            subject: subject,
+            language: language,
+            mode: mode,
+            question: question,
+            hasText: false,
+          ),
         ),
-        routingMode: OcrRoutingMode.hybridAuto,
-        featureTag: 'ai_teacher_page',
-      );
-      return TeacherAnswer(
-        text: result.aiResponse.trim(),
-        extractedText: result.extractedText,
-        modelLabel: result.modelUsed,
-        tokensSavedLabel: result.tokenSavings.summaryLabel,
-      );
-    } on AiTeacherException {
-      rethrow;
-    } catch (error) {
-      throw AiTeacherException('$error', needsConfiguration: true);
-    }
+      ],
+      feature: 'ai_teacher_page',
+    );
+    return _answer(response);
   }
 
   @override
@@ -282,296 +285,72 @@ class KitTeacherBackend extends TeacherBackend {
     required ExplainMode mode,
     String? question,
   }) async {
-    try {
-      final result = await _bridge.analyzeExtractedText(
-        extractedText: text,
-        systemPrompt: TeacherPrompts.system(language),
-        userPrompt: TeacherPrompts.user(
-          subject: subject,
-          language: language,
-          mode: mode,
-          question: question,
+    final response = await _complete(
+      messages: <AiMessage>[
+        AiMessage.system(TeacherPrompts.system(language)),
+        AiMessage.user(
+          '${TeacherPrompts.user(subject: subject, language: language, mode: mode, question: question)}\n\n=== PAGE TEXT ===\n$text',
         ),
-        featureTag: 'ai_teacher_text',
-      );
-      return TeacherAnswer(
-        text: result.aiResponse.trim(),
-        extractedText:
-            result.extractedText.isEmpty ? text : result.extractedText,
-        modelLabel: result.modelUsed,
-        tokensSavedLabel: result.tokenSavings.summaryLabel,
-      );
-    } on AiTeacherException {
-      rethrow;
-    } catch (error) {
-      throw AiTeacherException('$error', needsConfiguration: true);
-    }
+      ],
+      feature: 'ai_teacher_text',
+    );
+    return _answer(response, extractedText: text);
   }
-}
 
-/// Runs a list of backends in order, falling through to the next one when a
-/// backend cannot serve the request (no key in the pool, provider down, 5xx).
-///
-/// The **paywall answer is never fallen through**: a `premium_required` reply
-/// from the server ends the request, so the device key pool can never be used
-/// to dodge the subscription check.
-
-/// Serves a page straight from the keys the admin added in the Supabase pool
-/// (`public.api_keys`). This is the path that works out of the box: no Firebase
-/// project, no custom claims and no server secret — the admin console writes a
-/// key and the very next scan uses it.
-class PoolTeacherBackend extends TeacherBackend {
-  PoolTeacherBackend({this.pool, http.Client? client})
-      : _client = client ?? http.Client();
-
-  final SupabaseKeyPool? pool;
-  final http.Client _client;
-
-  @override
-  bool get isConfigured => pool != null && pool!.isConfigured;
-
-  Future<PoolKey> _nextKey({bool needVision = false}) async {
-    final SupabaseKeyPool? keys = pool;
-    if (keys == null || !keys.isConfigured) {
-      throw const AiTeacherException('no key pool', needsConfiguration: true);
-    }
-    if (keys.cached.isEmpty) await keys.refresh();
-    final PoolKey? key = needVision
-        ? keys.cached
-            .where((PoolKey k) => k.isHealthy && k.isGoogle)
-            .cast<PoolKey?>()
-            .firstWhere((PoolKey? _) => true, orElse: () => null)
-        : keys.pick();
-    if (key == null) {
+  Future<AiChatResponse> _complete({
+    required List<AiMessage> messages,
+    required String feature,
+  }) async {
+    final AiHubClient? client = _client;
+    if (client == null) {
       throw const AiTeacherException(
-        'No healthy API key in the pool',
+        'AI Key Hub is not configured. Add AI_HUB_TOKEN to the build.',
         needsConfiguration: true,
       );
     }
-    return key;
-  }
-
-  @override
-  Future<TeacherAnswer> explainText({
-    required String text,
-    required String subject,
-    required String language,
-    required ExplainMode mode,
-    String? question,
-  }) async {
-    final PoolKey key = await _nextKey();
-    final String system = TeacherPrompts.system(language);
-    final String user = TeacherPrompts.user(
-      subject: subject,
-      language: language,
-      mode: mode,
-      question: question,
-      hasText: true,
-    );
-    final String prompt = '$user\n\n=== PAGE TEXT ===\n$text';
     try {
-      final String answer = await _chat(key, system: system, user: prompt);
-      await pool?.reportSuccess(key);
-      return TeacherAnswer(
-        text: answer,
-        extractedText: text,
-        modelLabel: '${key.provider}/${key.model}',
-        tokensSavedLabel: 'key pool',
+      return await client.chat(
+        messages: messages,
+        feature: feature,
+        temperature: 0.4,
+        maxTokens: 2048,
+        cache: true,
       );
-    } on AiTeacherException catch (error) {
-      if (error.message == 'premium_required') rethrow;
-      await pool?.reportFailure(key, error.message);
-      rethrow;
+    } on AiHubException catch (error) {
+      throw AiTeacherException(
+        error.message,
+        needsConfiguration: error.isAuthError,
+        stopFallback: error.isQuotaExceeded || error.isAppDisabled,
+      );
     } catch (error) {
-      await pool?.reportFailure(key, '$error');
-      throw AiTeacherException('$error', needsConfiguration: true);
+      throw AiTeacherException('$error');
     }
   }
 
-  @override
-  Future<TeacherAnswer> explainImage({
-    required Uint8List imageBytes,
-    required String subject,
-    required String language,
-    required ExplainMode mode,
-    String? question,
-  }) async {
-    final PoolKey key = await _nextKey(needVision: true);
-    final String base64Image = base64Encode(imageBytes);
-    final Map<String, dynamic> body = <String, dynamic>{
-      'contents': <dynamic>[
-        <String, dynamic>{
-          'role': 'user',
-          'parts': <dynamic>[
-            <String, dynamic>{
-              'inline_data': <String, String>{
-                'mime_type': 'image/jpeg',
-                'data': base64Image,
-              },
-            },
-            <String, dynamic>{
-              'text': TeacherPrompts.user(
-                subject: subject,
-                language: language,
-                mode: mode,
-                question: question,
-                hasText: false,
-              ),
-            },
-          ],
-        },
-      ],
-      'systemInstruction': <String, dynamic>{
-        'parts': <dynamic>[
-          <String, dynamic>{'text': TeacherPrompts.system(language)},
-        ],
-      },
-      'generationConfig': <String, dynamic>{
-        'temperature': 0.4,
-        'maxOutputTokens': 2048,
-      },
-    };
-    try {
-      final String answer = await _gemini(key, body);
-      await pool?.reportSuccess(key);
-      return TeacherAnswer(
-        text: answer,
-        extractedText: '',
-        modelLabel: '${key.provider}/${key.model}',
-        tokensSavedLabel: 'key pool',
-      );
-    } on AiTeacherException catch (error) {
-      await pool?.reportFailure(key, error.message);
-      rethrow;
-    } catch (error) {
-      await pool?.reportFailure(key, '$error');
-      throw AiTeacherException('$error', needsConfiguration: true);
+  TeacherAnswer _answer(AiChatResponse response, {String extractedText = ''}) {
+    final String answer = response.text.trim();
+    if (answer.isEmpty) {
+      throw const AiTeacherException(
+          'The AI Key Hub returned an empty answer.');
     }
-  }
-
-  String _baseUrl(PoolKey key) {
-    final String raw = key.baseUrl.trim().isEmpty
-        ? SupabaseKeyPool.defaultBaseUrl(key.provider)
-        : key.baseUrl.trim();
-    return raw.replaceAll(RegExp(r'/+$'), '');
-  }
-
-  /// Gemini and OpenAI-compatible endpoints, same body shape the server uses.
-  Future<String> _gemini(PoolKey key, Map<String, dynamic> body) async {
-    final String base = _baseUrl(key);
-    final Uri uri = Uri.parse(
-      '$base/models/${key.model}:generateContent'
-      '?key=${Uri.encodeQueryComponent(key.apiKey)}',
+    final String provider = response.provider.trim();
+    final String model = response.model.trim();
+    return TeacherAnswer(
+      text: answer,
+      extractedText: extractedText,
+      modelLabel: <String>[provider, model]
+          .where((String part) => part.isNotEmpty)
+          .join('/'),
+      tokensSavedLabel: response.cached
+          ? 'AI Key Hub cache · saved ${response.savedTokens} tokens'
+          : 'AI Key Hub',
     );
-    final http.Response response = await _client
-        .post(uri,
-            headers: <String, String>{'Content-Type': 'application/json'},
-            body: jsonEncode(body))
-        .timeout(const Duration(seconds: 90));
-    _throwFor(response);
-    final Map<String, dynamic> json =
-        jsonDecode(response.body) as Map<String, dynamic>;
-    final List<dynamic> candidates =
-        json['candidates'] as List<dynamic>? ?? <dynamic>[];
-    if (candidates.isEmpty) {
-      throw const AiTeacherException('The model returned no answer.');
-    }
-    final Map<String, dynamic> content = (candidates.first
-            as Map<String, dynamic>)['content'] as Map<String, dynamic>? ??
-        <String, dynamic>{};
-    final List<dynamic> parts =
-        content['parts'] as List<dynamic>? ?? <dynamic>[];
-    final String text = parts
-        .whereType<Map<String, dynamic>>()
-        .map((Map<String, dynamic> part) => '${part['text'] ?? ''}')
-        .join()
-        .trim();
-    if (text.isEmpty) {
-      throw const AiTeacherException('The model returned no answer.');
-    }
-    return text;
-  }
-
-  Future<String> _chat(
-    PoolKey key, {
-    required String system,
-    required String user,
-  }) async {
-    if (key.isGoogle) {
-      return _gemini(key, <String, dynamic>{
-        'systemInstruction': <String, dynamic>{
-          'parts': <dynamic>[
-            <String, dynamic>{'text': system},
-          ],
-        },
-        'contents': <dynamic>[
-          <String, dynamic>{
-            'role': 'user',
-            'parts': <dynamic>[
-              <String, dynamic>{'text': user},
-            ],
-          },
-        ],
-        'generationConfig': <String, dynamic>{
-          'temperature': 0.4,
-          'maxOutputTokens': 2048,
-        },
-      });
-    }
-    final String base = _baseUrl(key);
-    final Uri uri = Uri.parse('$base/chat/completions');
-    final http.Response response = await _client
-        .post(
-          uri,
-          headers: <String, String>{
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ${key.apiKey}',
-          },
-          body: jsonEncode(<String, dynamic>{
-            'model': key.model,
-            'temperature': 0.4,
-            'messages': <dynamic>[
-              <String, String>{'role': 'system', 'content': system},
-              <String, String>{'role': 'user', 'content': user},
-            ],
-          }),
-        )
-        .timeout(const Duration(seconds: 90));
-    _throwFor(response);
-    final Map<String, dynamic> json =
-        jsonDecode(response.body) as Map<String, dynamic>;
-    final List<dynamic> choices =
-        json['choices'] as List<dynamic>? ?? <dynamic>[];
-    if (choices.isEmpty) {
-      throw const AiTeacherException('The model returned no answer.');
-    }
-    final Map<String, dynamic> message = (choices.first
-            as Map<String, dynamic>)['message'] as Map<String, dynamic>? ??
-        <String, dynamic>{};
-    final String text = '${message['content'] ?? ''}'.trim();
-    if (text.isEmpty) {
-      throw const AiTeacherException('The model returned no answer.');
-    }
-    return text;
-  }
-
-  void _throwFor(http.Response response) {
-    if (response.statusCode < 400) return;
-    final int code = response.statusCode;
-    final String body = response.body.length > 200
-        ? response.body.substring(0, 200)
-        : response.body;
-    if (code == 401 || code == 403) {
-      throw AiTeacherException('Key rejected by the provider ($code).',
-          needsConfiguration: true);
-    }
-    if (code == 429) {
-      throw const AiTeacherException('Provider rate-limited this key (429).');
-    }
-    throw AiTeacherException('Provider error $code — $body');
   }
 }
 
+/// Tries backends in priority order and falls through on service/network errors.
+/// Hub quota exhaustion or an app kill-switch is terminal; it must not be
+/// bypassed by the legacy Edge Function.
 class ChainedTeacherBackend extends TeacherBackend {
   ChainedTeacherBackend(this.backends);
 
@@ -595,7 +374,7 @@ class ChainedTeacherBackend extends TeacherBackend {
         lastServed = backend;
         return answer;
       } on AiTeacherException catch (error) {
-        if (error.message == 'premium_required') rethrow;
+        if (error.message == 'premium_required' || error.stopFallback) rethrow;
         debugPrint('AI Teacher: ${backend.runtimeType} failed → $error');
         lastError = error;
       } catch (error) {
@@ -649,37 +428,27 @@ class ChainedTeacherBackend extends TeacherBackend {
   }
 }
 
-/// Facade the screens talk to. Picks the safest configured backend and never
-/// leaks which key/provider was used into the UI.
+/// Facade the screens talk to. Picks the configured backend and keeps
+/// provider-key details out of the UI.
 class AiTeacherService {
   AiTeacherService({TeacherBackend? backend, SupabaseSessionService? session})
       : _session = session,
         backend = backend ?? _defaultChain(session);
 
-  /// Same order the QuizBaaz AI Book Buddy uses: the device key pool
-  /// (`admin_api_key_manager`) serves the request when it holds a healthy key,
-  /// and the server-gated `explain` function is the fallback — so the app keeps
-  /// working before any Supabase secret is set, and the patch-proof path takes
-  /// over when the pool is empty or a provider is down.
-  ///
-  /// `--dart-define=AI_BACKEND=pool|server|auto` pins the order.
+  /// AI Key Hub is the primary model gateway; the legacy server-gated
+  /// `explain` endpoint remains an optional fallback. Hub per-app quotas and
+  /// kill switches are enforced centrally. `AI_BACKEND=server` pins the legacy
+  /// endpoint only; `AI_BACKEND=hub` disables fallback.
   static TeacherBackend _defaultChain(SupabaseSessionService? session) {
-    final TeacherBackend kit = KitTeacherBackend();
+    final TeacherBackend hub = HubTeacherBackend();
     final TeacherBackend edge = EdgeTeacherBackend(session: session);
-    final TeacherBackend pool = PoolTeacherBackend(
-      pool: session == null ? null : SupabaseKeyPool(session: session),
-    );
     switch (AppConfig.aiBackendMode) {
       case 'server':
         return ChainedTeacherBackend(<TeacherBackend>[edge]);
-      case 'pool':
-        return ChainedTeacherBackend(<TeacherBackend>[pool, edge, kit]);
-      case 'firestore':
-        return ChainedTeacherBackend(<TeacherBackend>[edge, kit]);
+      case 'hub':
+        return ChainedTeacherBackend(<TeacherBackend>[hub]);
       default:
-        // The Supabase pool (filled in Admin → API keys) first, then the
-        // patch-proof server path, then the legacy Firestore pool.
-        return ChainedTeacherBackend(<TeacherBackend>[pool, edge, kit]);
+        return ChainedTeacherBackend(<TeacherBackend>[hub, edge]);
     }
   }
 
@@ -688,9 +457,9 @@ class AiTeacherService {
   /// Anonymous Supabase session used by [EdgeTeacherBackend]; `null` in tests.
   final SupabaseSessionService? _session;
 
-  /// True when the last answer came from the device key pool rather than the
-  /// server, i.e. the Edge Function did not write the `ai_usage` row itself.
-  bool _servedByPool = false;
+  /// True when the last answer came from AI Key Hub, so the app also mirrors
+  /// usage into its own admin ledger.
+  bool _servedByHub = false;
 
   /// The Edge Function rejects requests without a real user JWT, so make sure
   /// there is one before the first AI call.
@@ -715,19 +484,19 @@ class AiTeacherService {
 
   /// The pool path answers on the device, so the app reports the call to
   /// `public.ai_usage` itself; the Edge path is metered server-side.
-  Future<void> _reportPoolCall(String kind) async {
+  Future<void> _reportHubCall(String kind) async {
     final SupabaseSessionService? session = _session;
-    if (!_servedByPool || session == null) return;
+    if (!_servedByHub || session == null) return;
     await UsageReporter(session: session).logCall(kind: kind);
   }
 
-  /// True when a device-side key pool is in the chain.
-  bool get isPoolBacked =>
-      backend is KitTeacherBackend ||
-      backend is PoolTeacherBackend ||
+  /// True when AI Key Hub is in the selected backend chain.
+  bool get isHubBacked =>
+      backend is HubTeacherBackend ||
       (backend is ChainedTeacherBackend &&
-          (backend as ChainedTeacherBackend).backends.any((TeacherBackend b) =>
-              b is KitTeacherBackend || b is PoolTeacherBackend));
+          (backend as ChainedTeacherBackend)
+              .backends
+              .any((TeacherBackend b) => b is HubTeacherBackend));
 
   Future<TeacherAnswer> explainPage({
     required Uint8List imageBytes,
@@ -745,22 +514,18 @@ class AiTeacherService {
       mode: mode,
       question: question,
     );
-    _servedByPool = _poolServed();
-    await _reportPoolCall(mode == ExplainMode.doubt ? 'doubt' : 'scan');
+    _servedByHub = _hubServed();
+    await _reportHubCall(mode == ExplainMode.doubt ? 'doubt' : 'scan');
     return answer;
   }
 
-  /// Did the device key pool answer this turn?
-  bool _poolServed() {
+  /// Did AI Key Hub answer this turn? Hub usage is tracked there as well as
+  /// in this app's usage ledger for the admin console.
+  bool _hubServed() {
     final TeacherBackend current = backend;
-    if (current is KitTeacherBackend || current is PoolTeacherBackend) {
-      return true;
-    }
-    if (current is ChainedTeacherBackend) {
-      final TeacherBackend? served = current.lastServed;
-      return served is KitTeacherBackend || served is PoolTeacherBackend;
-    }
-    return false;
+    if (current is HubTeacherBackend) return true;
+    return current is ChainedTeacherBackend &&
+        current.lastServed is HubTeacherBackend;
   }
 
   Future<TeacherAnswer> explainPageText({
@@ -778,8 +543,8 @@ class AiTeacherService {
       mode: mode,
       question: question,
     );
-    _servedByPool = _poolServed();
-    await _reportPoolCall(mode == ExplainMode.doubt ? 'doubt' : 'scan');
+    _servedByHub = _hubServed();
+    await _reportHubCall(mode == ExplainMode.doubt ? 'doubt' : 'scan');
     return answer;
   }
 }

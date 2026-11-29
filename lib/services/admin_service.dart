@@ -9,8 +9,6 @@ import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
 import '../app_config.dart';
 import '../models/remote_settings.dart';
 import 'admin_console_service.dart';
-import 'admin_key_pool.dart';
-import 'firebase_bootstrap.dart';
 
 /// Result of an admin sign-in attempt.
 class AdminAccessResult {
@@ -29,9 +27,7 @@ class AdminSnapshot {
     required this.scansUsedToday,
     required this.doubtsUsedToday,
     required this.premiumActive,
-    required this.keysTotal,
-    required this.keysHealthy,
-    required this.firebaseState,
+    required this.aiHubConfigured,
     required this.supabaseConfigured,
   });
 
@@ -39,9 +35,7 @@ class AdminSnapshot {
   final int scansUsedToday;
   final int doubtsUsedToday;
   final bool premiumActive;
-  final int keysTotal;
-  final int keysHealthy;
-  final FirebaseState firebaseState;
+  final bool aiHubConfigured;
   final bool supabaseConfigured;
 }
 
@@ -299,9 +293,7 @@ class AdminService extends ChangeNotifier {
       scansUsedToday: scansUsedToday,
       doubtsUsedToday: doubtsUsedToday,
       premiumActive: premiumActive,
-      keysTotal: AdminKeyPool.totalKeys,
-      keysHealthy: AdminKeyPool.healthyKeys,
-      firebaseState: FirebaseBootstrap.state,
+      aiHubConfigured: AppConfig.aiHubConfigured,
       supabaseConfigured: supabaseConfigured,
     );
   }
