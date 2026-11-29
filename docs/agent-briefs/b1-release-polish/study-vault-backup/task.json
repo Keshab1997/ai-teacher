@@ -1,0 +1,19 @@
+{
+  "repo": "Keshab1997/ai-teacher",
+  "worker": "B",
+  "task": "study-vault-backup",
+  "allowed": [
+    "lib/services/local_first_store.dart",
+    "lib/services/app_preferences.dart",
+    "lib/services/study_vault_backup.dart",
+    "lib/screens/settings_screen.dart",
+    "test/study_vault_backup_test.dart"
+  ],
+  "commit": "feat(backup): include owner-scoped Hive study records in encrypted vault backup",
+  "check": {
+    "kind": "preflight"
+  },
+  "base_branch": "main",
+  "base_sha": "5e4609f4fce1e6c11a1e53049a4d237af6544340",
+  "tracker": null
+}

@@ -1,0 +1,19 @@
+{
+  "repo": "Keshab1997/ai-teacher",
+  "worker": "A",
+  "task": "ai-safety-reporting",
+  "allowed": [
+    "lib/widgets/lesson_message_bubble.dart",
+    "lib/screens/explain_screen.dart",
+    "lib/screens/homework_screen.dart",
+    "lib/screens/study_memory_screen.dart",
+    "test/ai_safety_report_test.dart"
+  ],
+  "commit": "feat(safety): add Play Store AI output report flags and disclaimers",
+  "check": {
+    "kind": "preflight"
+  },
+  "base_branch": "main",
+  "base_sha": "5e4609f4fce1e6c11a1e53049a4d237af6544340",
+  "tracker": null
+}

@@ -1,0 +1,23 @@
+{
+  "repo": "Keshab1997/ai-teacher",
+  "worker": "C",
+  "task": "p0-05-privacy-pages-docs",
+  "allowed": [
+    "PRIVACY_POLICY.md",
+    "SECURITY.md",
+    "README.md",
+    "docs/ACCOUNT_DELETION.md",
+    "docs/SUPABASE_SETUP.md",
+    "docs/GOOGLE_LOGIN_SETUP.md",
+    "site/index.html",
+    "site/privacy/index.html",
+    "site/delete-account/index.html"
+  ],
+  "commit": "docs(privacy): complete P0-05 disclosures, hosted privacy/deletion pages and setup sync",
+  "check": {
+    "kind": "preflight"
+  },
+  "base_branch": "main",
+  "base_sha": "5e4609f4fce1e6c11a1e53049a4d237af6544340",
+  "tracker": null
+}
