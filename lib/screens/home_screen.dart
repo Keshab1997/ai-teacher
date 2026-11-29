@@ -77,15 +77,23 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
+                          // Admin-written headline wins; the built-in greeting
+                          // is the fallback so an empty config changes nothing.
                           Text(
-                            strings.greeting,
+                            services.remoteConfig.homeTitle.isNotEmpty
+                                ? services.remoteConfig.homeTitle
+                                : strings.greeting,
                             style: theme.textTheme.titleLarge?.copyWith(
                               fontWeight: FontWeight.w800,
                               letterSpacing: -0.5,
                             ),
                           ),
                           Text(
-                            bn ? 'আজ কী পড়ব?' : 'What shall we study today?',
+                            services.remoteConfig.homeTagline.isNotEmpty
+                                ? services.remoteConfig.homeTagline
+                                : (bn
+                                    ? 'আজ কী পড়ব?'
+                                    : 'What shall we study today?'),
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: AppColors.inkSoft,
                             ),
@@ -96,7 +104,28 @@ class _HomeScreenState extends State<HomeScreen> {
                     _StreakChip(count: streak, label: strings.streakLabel),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+                if (services.remoteConfig.notice.isNotEmpty) ...<Widget>[
+                  _ConfigBanner(
+                    icon: Icons.campaign_rounded,
+                    colour: AppColors.marigold,
+                    text: services.remoteConfig.notice,
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                if (!services.remoteConfig.aiEnabled) ...<Widget>[
+                  _ConfigBanner(
+                    icon: Icons.pause_circle_outline_rounded,
+                    colour: AppColors.coral,
+                    text: services.remoteConfig.aiNotice.isNotEmpty
+                        ? services.remoteConfig.aiNotice
+                        : (bn
+                            ? 'AI এখন বন্ধ আছে — একটু পরে আবার চেষ্টা করুন।'
+                            : 'AI is paused right now — please try again shortly.'),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                const SizedBox(height: 6),
                 _HeroCard(
                   tagline:
                       bn ? 'পড়াটা সহজ করে দিই, চলো!' : 'Let me make it easy!',
@@ -144,7 +173,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
-                if (!services.entitlement.hasAiAccess) ...<Widget>[
+                // The upsell only exists when an admin is actually selling.
+                // Sheets launches free-first, so this banner is hidden unless
+                // both premium_enabled and paywall_enabled are on.
+                if (!services.entitlement.hasAiAccess &&
+                    services.remoteConfig.paywallEnabled) ...<Widget>[
                   const SizedBox(height: 18),
                   _PremiumBanner(
                     strings: strings,
@@ -196,6 +229,50 @@ class _HomeScreenState extends State<HomeScreen> {
       cursor = cursor.subtract(const Duration(days: 1));
     }
     return streak;
+  }
+}
+
+/// A one-line, admin-written banner (holiday notice, AI-paused message).
+/// Deliberately plain: an admin changing copy should never restyle the screen.
+class _ConfigBanner extends StatelessWidget {
+  const _ConfigBanner({
+    required this.icon,
+    required this.colour,
+    required this.text,
+  });
+
+  final IconData icon;
+  final Color colour;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: colour.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colour.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(icon, size: 18, color: AppColors.ink),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.45,
+                color: AppColors.ink,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
