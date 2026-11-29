@@ -246,6 +246,41 @@ class _AuthScreenState extends State<AuthScreen> {
     });
   }
 
+  /// The free-quota sentence on the login screen, built from the live meters so
+  /// it degrades honestly: unlimited, chained amounts, or no mention at all when
+  /// an admin has closed the feature.
+  String _quotaSentence({required bool bn, required TeacherServices services}) {
+    final int scans = services.entitlement.freeScansPerDay;
+    final int doubts = services.entitlement.freeDoubtsPerDay;
+    final bool unlimitedScans = scans < 0;
+    final bool unlimitedDoubts = doubts < 0;
+
+    if (unlimitedScans && unlimitedDoubts) {
+      return bn
+          ? 'গেস্ট হিসেবেও সব স্ক্যান ও প্রশ্ন ফ্রি। পরে যখন খুশি অ্যাকাউন্ট খুলতে পারবেন।'
+          : 'Guests get unlimited scans and questions for now. You can create an '
+              'account whenever you like.';
+    }
+
+    final String scansText = unlimitedScans
+        ? (bn ? 'আনলিমিটেড পাতা' : 'unlimited pages')
+        : (bn ? '$scansটি পাতা/দিন' : '$scans pages/day');
+    final String doubtsText = unlimitedDoubts
+        ? (bn ? 'আনলিমিটেড প্রশ্ন' : 'unlimited questions')
+        : (bn ? '$doubtsটি প্রশ্ন/দিন' : '$doubts questions/day');
+
+    if (scans == 0 && doubts == 0) {
+      return bn
+          ? 'অ্যাকাউন্ট খুললে সব ফিচার পাবেন।'
+          : 'Create an account to use the app.';
+    }
+
+    return bn
+        ? 'গেস্ট হিসেবেও $scansText ও $doubtsText ফ্রি। পরে যখন খুশি অ্যাকাউন্ট খুলতে পারবেন।'
+        : 'Guests also get $scansText and $doubtsText. You can create an account '
+            'whenever you like.';
+  }
+
   Future<void> _continueAsGuest() async {
     final SupabaseSessionService? session = _session;
     if (session != null && session.isConfigured && !session.isSignedIn) {
@@ -282,10 +317,21 @@ class _AuthScreenState extends State<AuthScreen> {
     final SupabaseSessionService? session = services.supabase;
     final bool configured = session?.isConfigured ?? false;
     final bool signedIn = (session?.email ?? '').isNotEmpty;
+    // Everything below is admin-controlled: the title/subtitle copy, whether
+    // "continue as guest" exists at all, and the free-quota sentence, which used
+    // to hardcode 3 and 2 and would have lied the moment a limit changed.
+    final config = services.remoteConfig;
+    final String titleCopy = config.authTitle;
+    final String subtitleCopy = config.authSubtitle;
+    final bool guestAllowed = config.guestLoginEnabled;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(bn ? 'আমার অ্যাকাউন্ট' : 'My account'),
+        title: Text(
+          titleCopy.isNotEmpty
+              ? titleCopy
+              : (bn ? 'আমার অ্যাকাউন্ট' : 'My account'),
+        ),
         actions: <Widget>[
           if (widget.onFinished != null)
             TextButton(
@@ -297,6 +343,17 @@ class _AuthScreenState extends State<AuthScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: <Widget>[
+          if (subtitleCopy.isNotEmpty) ...<Widget>[
+            Text(
+              subtitleCopy,
+              style: const TextStyle(
+                fontSize: 13.5,
+                height: 1.5,
+                color: AppColors.inkSoft,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: <Widget>[
               const MadamImage(pose: MadamPose.wave, height: 96, width: 96),
@@ -447,24 +504,22 @@ class _AuthScreenState extends State<AuthScreen> {
                 child: Text(bn ? 'পাসওয়ার্ড ভুলে গেছি' : 'Forgot password?'),
               ),
             ),
-            const Divider(height: 28),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : () => unawaited(_continueAsGuest()),
-              icon: const Icon(Icons.person_outline_rounded),
-              label: Text(
-                bn ? 'গেস্ট হিসেবে চালিয়ে যান' : 'Continue as guest',
+            if (guestAllowed) ...<Widget>[
+              const Divider(height: 28),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : () => unawaited(_continueAsGuest()),
+                icon: const Icon(Icons.person_outline_rounded),
+                label: Text(
+                  bn ? 'গেস্ট হিসেবে চালিয়ে যান' : 'Continue as guest',
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              bn
-                  ? 'গেস্ট হিসেবেও ৩টি পাতা/দিন ও ২টি প্রশ্ন/দিন ফ্রি। পরে যখন খুশি '
-                      'অ্যাকাউন্ট খুলতে পারবেন।'
-                  : 'Guests still get 3 pages + 2 questions a day. You can create '
-                      'an account whenever you like.',
-              style: const TextStyle(
-                  fontSize: 11, height: 1.5, color: AppColors.inkSoft),
-            ),
+              const SizedBox(height: 10),
+              Text(
+                _quotaSentence(bn: bn, services: services),
+                style: const TextStyle(
+                    fontSize: 11, height: 1.5, color: AppColors.inkSoft),
+              ),
+            ],
           ],
           const SizedBox(height: 20),
           _Note(
