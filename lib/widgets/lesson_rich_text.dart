@@ -5,9 +5,11 @@ import 'package:markdown/markdown.dart' as md;
 
 /// Shared, offline-only lesson rendering. Images and links never fetch content.
 class LessonRichText extends StatelessWidget {
-  const LessonRichText(this.text, {super.key, this.style});
+  const LessonRichText(this.text,
+      {super.key, this.style, this.selectable = true});
   final String text;
   final TextStyle? style;
+  final bool selectable;
 
   @override
   Widget build(BuildContext context) {
@@ -16,7 +18,7 @@ class LessonRichText extends StatelessWidget {
     return LayoutBuilder(
         builder: (context, constraints) => MarkdownBody(
               data: text,
-              selectable: true,
+              selectable: selectable,
               softLineBreak: true,
               extensionSet: md.ExtensionSet.gitHubFlavored,
               blockSyntaxes: const [LessonMathBlock()],

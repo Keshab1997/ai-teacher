@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../models/homework_task.dart';
 import '../services/entitlement_service.dart';
@@ -54,12 +53,15 @@ class _HomeworkListScreenState extends State<HomeworkListScreen> {
                           ? 'অল্প অল্প অনুশীলন,\nপড়াটা আরও সহজ!'
                           : 'Little practice.\nBig confidence.',
                       subtitle: bn
-                          ? 'যে পাঠ পড়েছ, সেই পাঠের কাজ।'
-                          : 'A little homework from the lesson you studied.'),
+                          ? 'MCQ practice আর বড় প্রশ্নের পড়ার পরামর্শ।'
+                          : 'MCQ practice and long-answer study suggestions.'),
                   const SizedBox(height: 18),
                   Wrap(spacing: 8, runSpacing: 6, children: [
                     for (final status in ['pending', 'submitted', 'reviewed'])
                       FilterChip(
+                          labelStyle: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context).colorScheme.onSurface),
                           label: Text(
                               '${homeworkStatus(status, bn)} · ${store.records.where((r) => r.status == status).length}'),
                           selected: _status == status,
@@ -137,28 +139,22 @@ class HomeworkScreen extends StatefulWidget {
       this.topic = '',
       this.lessonContext = '',
       this.sourceImage,
-      this.onCreated,
-      this.picker});
+      this.onCreated});
   final String? existingId;
   final String subject, topic, lessonContext;
   final Uint8List? sourceImage;
   final ValueChanged<String>? onCreated;
-  final ImagePicker? picker;
   @override
   State<HomeworkScreen> createState() => _HomeworkScreenState();
 }
 
 class _HomeworkScreenState extends State<HomeworkScreen> {
-  final _input = TextEditingController();
-  final _hints = <int>{};
   late final String _id = widget.existingId ?? ScanStore.newId();
+  final Map<int, int> _selected = {};
+  final ScrollController _scroll = ScrollController();
   HomeworkTask? _generated;
-  Uint8List? _photo;
-  bool _busy = false;
-  bool _bound = false;
-  String? _owner;
-  String? _error;
-  bool _loadedInput = false;
+  bool _busy = false, _bound = false, _loaded = false, _suggestions = false;
+  String? _owner, _error;
   TeacherServices get _services => TeacherScope.of(context);
   @override
   void didChangeDependencies() {
@@ -171,7 +167,7 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
 
   @override
   void dispose() {
-    _input.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -181,7 +177,7 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
     }
   }
 
-  Future<bool> _gate({bool spend = true}) async {
+  Future<bool> _generationGate() async {
     final services = _services;
     _assertOwner();
     if (!services.remoteConfig.aiEnabled) {
@@ -194,15 +190,12 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
     }
     if (!mounted) return false;
     _assertOwner();
-    final allowed = spend
-        ? await services.entitlement.consume(MeteredFeature.doubt)
-        : services.entitlement.canUse(MeteredFeature.doubt);
-    if (!mounted) return false;
-    _assertOwner();
-    if (!allowed) {
-      await showUpgradeSheet(context);
+    if (!await services.entitlement.consume(MeteredFeature.doubt)) {
+      if (mounted) await showUpgradeSheet(context);
       return false;
     }
+    if (!mounted) return false;
+    _assertOwner();
     return services.remoteConfig.aiEnabled;
   }
 
@@ -215,10 +208,10 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
     try {
       final services = _services;
       if (_generated == null) {
-        if (!await _gate()) return;
+        if (!await _generationGate()) return;
         final profile = services.studentProfile.profile?.aiContext ??
             'Class and board not supplied. Use gentle introductory questions.';
-        final questions = await services.ai.createHomework(
+        final pack = await services.ai.createMcqHomework(
             subject: widget.subject,
             lessonContext: widget.lessonContext,
             studentContext: profile,
@@ -229,9 +222,11 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
         _generated = HomeworkTask(
             id: _id,
             title:
-                '${widget.topic.isEmpty ? widget.subject : widget.topic} · Homework',
+                '${widget.topic.isEmpty ? widget.subject : widget.topic} · Practice',
             subject: widget.subject,
-            questions: questions,
+            questions: pack.questions,
+            format: 'mcq',
+            suggestions: pack.suggestions,
             lessonContext: widget.lessonContext,
             studentContext: profile,
             createdAtIso: DateTime.now().toUtc().toIso8601String());
@@ -245,64 +240,42 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
     } catch (_) {
       if (mounted) {
         setState(() => _error = _services.isBangla
-            ? 'Homework নেওয়া হয়নি। আবার চেষ্টা করো। তৈরি হয়ে থাকলে নতুন AI খরচ ছাড়াই সেভের চেষ্টা হবে।'
-            : 'Could not take homework. Retry; if questions were generated, we’ll retry saving without another AI call.');
+            ? 'Practice নেওয়া হয়নি। আবার চেষ্টা করো। তৈরি হয়ে থাকলে নতুন AI খরচ ছাড়াই সেভের চেষ্টা হবে।'
+            : 'Could not take practice. Retry; if generated, we’ll retry saving without another AI call.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _pick([ImageSource source = ImageSource.gallery]) async {
+  /// Local comparison only: no AI, photo upload, kill-switch or quota spend.
+  Future<void> _finish(HomeworkTask task, {bool restart = false}) async {
     if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      final file = await (widget.picker ?? ImagePicker())
-          .pickImage(source: source, maxWidth: 1800, imageQuality: 90);
-      if (file == null) return;
-      final bytes = await file.readAsBytes();
-      if (!mounted) return;
-      _assertOwner();
-      if (bytes.length > 12 * 1024 * 1024) throw StateError('Photo too large');
-      setState(() {
-        _photo = bytes;
-        _error = null;
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() => _error = _services.isBangla
-            ? 'ছবি খোলা যায়নি। ১২ MB-এর মধ্যে পরিষ্কার ছবি দাও।'
-            : 'Could not open photo. Choose a clear photo under 12 MB.');
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _submit(HomeworkTask task) async {
-    if (_busy || (_input.text.trim().isEmpty && _photo == null)) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final services = _services;
-      if (!await _gate(spend: false)) return;
-      final submitted = task.submit(_input.text.trim(), _photo != null);
-      await services.homework.add(submitted);
+      _assertOwner();
+      final updated = restart
+          ? task.restart()
+          : task.grade(_selected, bangla: _services.isBangla);
+      await _services.homework.add(updated);
       if (!mounted) return;
       _assertOwner();
-      if (!await _gate()) return;
-      final review = await services.ai.checkHomework(
-          task: submitted, language: services.languageCode, imageBytes: _photo);
-      if (!mounted) return;
-      _assertOwner();
-      await services.homework.add(submitted.withReview(review));
+      if (restart) _selected.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) {
+          _scroll.animateTo(0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut);
+        }
+      });
     } catch (_) {
       if (mounted) {
         setState(() => _error = _services.isBangla
-            ? 'জমা / check সম্পূর্ণ হয়নি। নিচের status দেখে আবার চেষ্টা করো। ছবির লেখা অস্পষ্ট হলে পরিষ্কার ছবি দাও।'
-            : 'Submission/check did not finish. Check the status below and retry. Use a clearer photo if needed.');
+            ? 'ফল সেভ হয়নি। উত্তরগুলো আছে—সংযোগ দেখে আবার চেষ্টা করো।'
+            : 'Could not save the result. Your choices are kept; check your connection and retry.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -315,7 +288,8 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
     final bn = services.isBangla;
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(bn ? 'আজকের Homework' : 'Today’s homework')),
+      appBar: AppBar(
+          title: Text(bn ? 'MCQ ও পড়ার পরামর্শ' : 'Practice & study guide')),
       body: ListenableBuilder(
           listenable: services.homework,
           builder: (context, _) {
@@ -333,210 +307,326 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
                       ? 'কাজটি আর পাওয়া যাচ্ছে না।'
                       : 'This homework is no longer available.'));
             }
-            if (task != null && !_loadedInput) {
-              _input.text = task.submission;
-              _loadedInput = true;
+            if (task != null && !_loaded) {
+              _selected.addAll(task.answers);
+              _loaded = true;
             }
-            return ListView(padding: const EdgeInsets.all(20), children: [
-              _HomeworkHero(
-                  bn: bn,
-                  title: task == null
-                      ? (bn ? 'এবার নিজে করে দেখি!' : 'Your turn to shine!')
-                      : task.title,
-                  subtitle: task == null
+            final completed = task?.status == 'reviewed';
+            return ListView(
+                controller: _scroll,
+                padding: const EdgeInsets.all(20),
+                children: [
+                  _HomeworkHero(
+                      bn: bn,
+                      title: task == null
+                          ? (bn
+                              ? 'বেছে নাও,\nবুঝে নাও!'
+                              : 'Choose. Discover.\nGrow confident.')
+                          : task.title,
+                      subtitle: task == null
+                          ? (bn
+                              ? '৫টি MCQ + বড় প্রশ্নের পড়ার পরামর্শ।'
+                              : '5 MCQs + your teacher’s long-answer study guide.')
+                          : '${task.subject} · ${homeworkStatus(task.status, bn)}'),
+                  const SizedBox(height: 16),
+                  if (_busy) const LinearProgressIndicator(),
+                  if (_error != null)
+                    Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(_error!,
+                            style: TextStyle(
+                                color: colors.error,
+                                height: 1.5,
+                                fontSize: 12))),
+                  if (task == null) ...[
+                    _note(bn
+                        ? 'একবার তৈরি করো। তারপর যতবার খুশি practice, ফল আর ব্যাখ্যা দেখো—check-এ AI লাগবে না।'
+                        : 'Create once. Practise, check results and read explanations again — without another AI call.'),
+                    const SizedBox(height: 18),
+                    FilledButton.icon(
+                        key: const ValueKey('take-homework'),
+                        onPressed: _busy ? null : _take,
+                        icon: const Icon(Icons.quiz_outlined),
+                        label: Text(bn ? 'Practice নাও' : 'Take practice')),
+                    const SizedBox(height: 12),
+                    _note(bn
+                        ? 'শুধু তৈরি করতে ১টি doubt credit। MCQ ও পরামর্শ একসঙ্গে সেভ হবে, chat history নয়।'
+                        : 'Only generation uses 1 doubt credit. MCQs and study suggestions are saved together, separately from chat history.'),
+                  ] else if (!task.isMcq) ...[
+                    _note(bn
+                        ? 'আগের লিখিত Homework · শুধু পড়ার কপি। নতুন Homework এখন MCQ ও study suggestion—ছবি দিয়ে AI check নয়।'
+                        : 'Earlier written homework · read-only. New homework uses MCQs and study suggestions, not AI photo checking.'),
+                    const SizedBox(height: 14),
+                    for (final q in task.questions)
+                      _card([
+                        Text('${bn ? 'প্রশ্ন' : 'Question'} ${q.id}',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 8),
+                        LessonRichText(q.prompt)
+                      ]),
+                    if (task.submission.isNotEmpty)
+                      _card([
+                        Text(
+                            bn
+                                ? 'তোমার জমা দেওয়া উত্তর'
+                                : 'Your submitted answers',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 8),
+                        LessonRichText(task.submission)
+                      ]),
+                    if (task.review != null)
+                      _card([
+                        LessonRichText(task.review!.summary),
+                        for (final item in task.review!.items)
+                          Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: LessonRichText(
+                                  '${item['id']}. ${item['feedback']}'))
+                      ]),
+                  ] else ...[
+                    Wrap(spacing: 8, runSpacing: 6, children: [
+                      ChoiceChip(
+                          key: const ValueKey('homework-mcq-tab'),
+                          selectedColor: colors.primary,
+                          checkmarkColor: colors.onPrimary,
+                          labelStyle: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: !_suggestions
+                                  ? colors.onPrimary
+                                  : colors.onSurfaceVariant),
+                          selected: !_suggestions,
+                          label: Text(bn ? 'MCQ অনুশীলন' : 'MCQ practice'),
+                          onSelected: (_) =>
+                              setState(() => _suggestions = false)),
+                      ChoiceChip(
+                          key: const ValueKey('homework-study-tab'),
+                          selectedColor: colors.primary,
+                          checkmarkColor: colors.onPrimary,
+                          labelStyle: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: _suggestions
+                                  ? colors.onPrimary
+                                  : colors.onSurfaceVariant),
+                          selected: _suggestions,
+                          label: Text(
+                              bn ? 'বড় প্রশ্নের পরামর্শ' : 'Study suggestions'),
+                          onSelected: (_) =>
+                              setState(() => _suggestions = true)),
+                    ]),
+                    const SizedBox(height: 14),
+                    if (_suggestions) ...[
+                      _note(bn
+                          ? 'এই বড় প্রশ্নগুলো ভালো করে প্রস্তুত করো। এগুলো পড়ার পরামর্শ—পরীক্ষায় আসবেই এমন নিশ্চয়তা নয়। নিজের খাতায় লিখে অনুশীলন করো; AI check দরকার নেই।'
+                          : 'Prepare these long answers carefully. These are study recommendations, not guaranteed exam questions. Practise in your notebook; no AI checking is needed.'),
+                      const SizedBox(height: 14),
+                      for (var i = 0; i < task.suggestions.length; i++)
+                        _suggestion(task.suggestions[i], i + 1, bn),
+                    ] else ...[
+                      if (completed)
+                        _card([
+                          Row(children: [
+                            const Icon(Icons.emoji_events_rounded,
+                                color: AppColors.marigold, size: 38),
+                            const SizedBox(width: 12),
+                            Expanded(
+                                child: Text(
+                                    '${task.score} / ${task.questions.length}',
+                                    style: const TextStyle(
+                                        fontSize: 30,
+                                        fontWeight: FontWeight.w800)))
+                          ]),
+                          const SizedBox(height: 8),
+                          _note(bn
+                              ? 'অনুশীলনের ফল · AI-এর তৈরি answer key থেকে app মিলিয়েছে। এটি স্কুলের নম্বর নয়।'
+                              : 'Practice score · Checked by the app against the AI-generated key, not an official school grade.'),
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                              key: const ValueKey('homework-retry'),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _finish(task, restart: true),
+                              icon: const Icon(Icons.replay_rounded),
+                              label: Text(bn
+                                  ? 'আবার practice · AI খরচ নেই'
+                                  : 'Practise again · No AI cost')),
+                        ])
+                      else
+                        Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _note(bn
+                                ? '${_selected.length} / ৫টি উত্তর বাছা হয়েছে · ফল দেখার আগে সঠিক উত্তর লুকানো থাকবে।'
+                                : '${_selected.length} / 5 answered · Correct answers stay hidden until you check.')),
+                      for (final q in task.questions)
+                        _question(q, task, bn, completed),
+                      if (!completed)
+                        FilledButton.icon(
+                            key: const ValueKey('submit-homework'),
+                            onPressed: _busy ||
+                                    _selected.length != task.questions.length
+                                ? null
+                                : () => _finish(task),
+                            icon: const Icon(Icons.task_alt_rounded),
+                            label: Text(bn
+                                ? 'ফল দেখো · AI খরচ নেই'
+                                : 'Check results · No AI cost')),
+                      const SizedBox(height: 12),
+                      _note(bn
+                          ? 'উত্তর মেলানো ও আবার practice-এ কোনো token বা doubt credit লাগে না।'
+                          : 'Checking and retrying use no AI tokens or doubt credits.'),
+                    ],
+                  ],
+                  const SizedBox(height: 14),
+                  _note(services.homework.isCloud
                       ? (bn
-                          ? 'পড়া পাঠ থেকে ৩–৫টি ছোট প্রশ্ন। উত্তর আগে দেখাব না।'
-                          : '3–5 little questions from your lesson. No answers upfront.')
-                      : '${task.subject} · ${homeworkStatus(task.status, bn)}'),
-              const SizedBox(height: 16),
-              if (_busy) const LinearProgressIndicator(),
-              if (_error != null)
-                Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(_error!,
-                        style: TextStyle(
-                            color: colors.error, fontSize: 12, height: 1.5))),
-              if (task == null) ...[
-                _note(bn
-                    ? 'একটি সহজ প্রশ্ন, কিছু অনুশীলন আর একটি ভাবনার প্রশ্ন। আটকে গেলে Hint দেখবে।'
-                    : 'An easy question, some practice and a little thinking. Reveal a hint if you get stuck.'),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                    key: const ValueKey('take-homework'),
-                    onPressed: _busy ? null : _take,
-                    icon: const Icon(Icons.edit_note_rounded),
-                    label: Text(bn ? 'Homework নাও' : 'Take homework')),
-                const SizedBox(height: 10),
-                _note(bn
-                    ? 'তৈরি করতে ১টি doubt credit লাগবে। এই বাটন চাপলেই Homework আলাদা খাতায় সেভ হবে—chat history নয়।'
-                    : 'Uses 1 doubt credit to generate. Taking homework saves it separately, not as chat history.'),
-              ] else ...[
-                for (final question in task.questions)
-                  Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Card(
-                          child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Text(
-                                        '${bn ? 'প্রশ্ন' : 'QUESTION'} ${question.id.toString().padLeft(2, '0')}',
-                                        style: TextStyle(
-                                            color: colors.primary,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: .8)),
-                                    const SizedBox(height: 10),
-                                    LessonRichText(question.prompt,
-                                        style: const TextStyle(fontSize: 16)),
-                                    Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: TextButton.icon(
-                                            onPressed: () => setState(() =>
-                                                _hints.contains(question.id)
-                                                    ? _hints.remove(question.id)
-                                                    : _hints.add(question.id)),
-                                            icon: const Icon(
-                                                Icons.lightbulb_outline_rounded,
-                                                size: 17),
-                                            label: Text(bn
-                                                ? 'একটু Hint'
-                                                : 'A little hint'))),
-                                    if (_hints.contains(question.id))
-                                      _note(question.hint),
-                                  ])))),
-                if (task.review != null) ...[
-                  const SizedBox(height: 8),
-                  Text(bn ? 'ম্যাডামের feedback' : 'A note from Madam',
-                      style: const TextStyle(
-                          fontSize: 20, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 10),
-                  _note(bn
-                      ? 'AI practice feedback—স্কুলের নিশ্চিত নম্বর নয়।'
-                      : 'AI practice feedback — not an official school grade.'),
-                  const SizedBox(height: 10),
-                  LessonRichText(task.review!.summary),
-                  for (final item in task.review!.items)
-                    Container(
-                        margin: const EdgeInsets.only(top: 12),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                            color: (item['status'] == 'correct'
-                                    ? AppColors.mint
-                                    : AppColors.marigold)
-                                .withValues(alpha: .12),
-                            borderRadius: BorderRadius.circular(18)),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                  '${bn ? 'প্রশ্ন' : 'Question'} ${item['id']} · ${item['status'] == 'correct' ? (bn ? 'ঠিক হয়েছে' : 'Well done') : item['status'] == 'unclear' ? (bn ? 'পরিষ্কার উত্তর চাই' : 'Clearer answer needed') : (bn ? 'আরেকটু চেষ্টা' : 'Let’s improve')}',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 12)),
-                              const SizedBox(height: 8),
-                              LessonRichText(item['feedback'] as String),
-                            ])),
-                  const SizedBox(height: 20),
-                ],
-                Card(
-                    child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(bn ? 'তোমার উত্তর' : 'Your answers',
-                                  style: const TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800)),
-                              const SizedBox(height: 8),
-                              TextField(
-                                  key: const ValueKey('homework-answer'),
-                                  controller: _input,
-                                  enabled: !_busy,
-                                  minLines: 4,
-                                  maxLines: 10,
-                                  maxLength: 12000,
-                                  decoration: InputDecoration(
-                                      hintText: bn
-                                          ? '১, ২, ৩ নম্বর দিয়ে উত্তর লেখো…'
-                                          : 'Number your answers: 1, 2, 3…',
-                                      border: const OutlineInputBorder())),
-                              const SizedBox(height: 8),
-                              OutlinedButton.icon(
-                                  onPressed: _busy ? null : _pick,
-                                  icon:
-                                      const Icon(Icons.photo_library_outlined),
-                                  label: Text(bn
-                                      ? 'খাতার ছবি দাও'
-                                      : 'Attach notebook photo')),
-                              Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: TextButton.icon(
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _pick(ImageSource.camera),
-                                      icon: const Icon(
-                                          Icons.photo_camera_outlined,
-                                          size: 18),
-                                      label: Text(bn
-                                          ? 'এখনই ছবি তোলো'
-                                          : 'Take answer photo'))),
-                              if (_photo != null) ...[
-                                const SizedBox(height: 10),
-                                Image.memory(_photo!,
-                                    height: 160, fit: BoxFit.contain),
-                                TextButton(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => setState(() => _photo = null),
-                                    child:
-                                        Text(bn ? 'ছবি সরাও' : 'Remove photo')),
-                              ],
-                              if (task.photoSubmitted && _photo == null)
-                                _note(bn
-                                    ? 'আগের ছবির ফাইল সেভ রাখা হয়নি। আবার check করতে ছবিটি নতুন করে দাও বা উত্তর লেখো।'
-                                    : 'The previous photo file was not stored. Reattach it or type your answers to check again.'),
-                              const SizedBox(height: 10),
-                              FilledButton.icon(
-                                  key: const ValueKey('submit-homework'),
-                                  onPressed: _busy
-                                      ? null
-                                      : () {
-                                          if (_input.text.trim().isEmpty &&
-                                              _photo == null) {
-                                            setState(() => _error = bn
-                                                ? 'আগে উত্তর লেখো বা ছবি দাও।'
-                                                : 'Type your answers or attach a photo first.');
-                                            return;
-                                          }
-                                          unawaited(_submit(task));
-                                        },
-                                  icon: const Icon(Icons.task_alt_rounded),
-                                  label: Text(bn
-                                      ? 'জমা দাও ও check করো'
-                                      : 'Submit & check')),
-                              const SizedBox(height: 10),
-                              _note(bn
-                                  ? 'প্রতিবার check-এ ১টি doubt credit। ছবি শুধু AI-কে পাঠানো হয়; ফাইল সেভ রাখা হয় না।'
-                                  : 'Each check uses 1 doubt credit. Photos go to AI for review; the image file is not stored.'),
-                            ]))),
-              ],
-              const SizedBox(height: 12),
-              _note(services.homework.isCloud
-                  ? (bn
-                      ? 'Homework তোমার account-এ আলাদা করে সেভ থাকে।'
-                      : 'Homework is saved separately to your account.')
-                  : (bn
-                      ? 'এই ডিভাইসে সেভ থাকে; cloud সংযোগ নেই।'
-                      : 'Saved on this device only; cloud is not configured.')),
-            ]);
+                          ? 'তোমার account-এ আলাদা খাতায় সেভ থাকে।'
+                          : 'Saved separately to your account.')
+                      : (bn
+                          ? 'শুধু এই ডিভাইসে সেভ থাকে।'
+                          : 'Saved on this device only.')),
+                ]);
           }),
     );
   }
 
+  Widget _question(
+      HomeworkQuestion q, HomeworkTask task, bool bn, bool completed) {
+    final colors = Theme.of(context).colorScheme;
+    final chosen = completed ? task.answers[q.id] : _selected[q.id];
+    return _card([
+      Text('${bn ? 'প্রশ্ন' : 'QUESTION'} ${q.id.toString().padLeft(2, '0')}',
+          style: TextStyle(
+              fontSize: 10,
+              letterSpacing: .8,
+              fontWeight: FontWeight.w800,
+              color: colors.primary)),
+      const SizedBox(height: 10),
+      LessonRichText(q.prompt, style: const TextStyle(fontSize: 16)),
+      const SizedBox(height: 12),
+      for (var option = 0; option < q.options.length; option++)
+        Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Semantics(
+              button: true,
+              selected: chosen == option,
+              child: Material(
+                color: completed && option == q.correctIndex
+                    ? AppColors.mint.withValues(alpha: .14)
+                    : chosen == option
+                        ? colors.primary.withValues(alpha: .09)
+                        : colors.surface,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(
+                        color: chosen == option
+                            ? colors.primary
+                            : colors.outlineVariant)),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: ValueKey('mcq-${q.id}-option-$option'),
+                  onTap: _busy || completed
+                      ? null
+                      : () => setState(() => _selected[q.id] = option),
+                  child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(String.fromCharCode(65 + option),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.primary)),
+                            const SizedBox(width: 12),
+                            Expanded(
+                                child: LessonRichText(q.options[option],
+                                    selectable: false)),
+                            if (completed && option == q.correctIndex)
+                              const Icon(Icons.check_circle_rounded,
+                                  color: AppColors.mint, size: 20)
+                            else
+                              Icon(
+                                  chosen == option
+                                      ? Icons.radio_button_checked
+                                      : Icons.radio_button_unchecked,
+                                  color: chosen == option
+                                      ? colors.primary
+                                      : colors.outline,
+                                  size: 20),
+                          ])),
+                ),
+              ),
+            )),
+      if (completed)
+        Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: (chosen == q.correctIndex
+                        ? AppColors.mint
+                        : AppColors.marigold)
+                    .withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(14)),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                      chosen == q.correctIndex
+                          ? (bn ? 'ঠিক হয়েছে!' : 'Well done!')
+                          : (bn ? 'আবার বুঝে নিই' : 'Let’s understand'),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 12)),
+                  const SizedBox(height: 6),
+                  Text(
+                      '${bn ? 'সঠিক উত্তর' : 'Correct answer'}: ${String.fromCharCode(65 + q.correctIndex!)}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 12)),
+                  const SizedBox(height: 8),
+                  LessonRichText(q.explanation),
+                ])),
+    ]);
+  }
+
+  Widget _suggestion(StudySuggestion s, int number, bool bn) => _card([
+        Text(
+            '${bn ? 'প্রস্তুতি' : 'PREPARE'} ${number.toString().padLeft(2, '0')}',
+            style: TextStyle(
+                fontSize: 10,
+                letterSpacing: .8,
+                fontWeight: FontWeight.w800,
+                color: Theme.of(context).colorScheme.primary)),
+        const SizedBox(height: 10),
+        LessonRichText(s.question,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 14),
+        Text(bn ? 'উত্তরে এই point-গুলো রাখো' : 'Include these points',
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+        const SizedBox(height: 8),
+        LessonRichText(s.keyPoints.map((point) => '- $point').join('\n')),
+        const SizedBox(height: 12),
+        Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: AppColors.marigold.withValues(alpha: .15),
+                borderRadius: BorderRadius.circular(14)),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(bn ? 'আরেকবার দেখে নাও' : 'Revise once more',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 12)),
+              const SizedBox(height: 6),
+              LessonRichText(s.revise)
+            ])),
+      ]);
+  Widget _card(List<Widget> children) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Card(
+          child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children))));
   Widget _note(String text) => Text(text,
       style: TextStyle(
           fontSize: 12,

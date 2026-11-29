@@ -56,7 +56,91 @@ HomeworkReview review({bool readable = true}) => HomeworkReview.parse(
     }),
     questions);
 
+const mcqQuestions = [
+  HomeworkQuestion(
+      id: 1,
+      prompt: 'What gives plants the energy to make food?',
+      hint: '',
+      options: ['Sunlight', 'Plastic', 'Sand', 'Sound'],
+      correctIndex: 0,
+      explanation: 'Sunlight supplies the energy for photosynthesis.'),
+  HomeworkQuestion(
+      id: 2,
+      prompt: 'Where do roots usually absorb water from?',
+      hint: '',
+      options: ['Clouds directly', 'The soil', 'Flowers', 'Sunlight'],
+      correctIndex: 1,
+      explanation: 'Roots absorb water from the soil.'),
+  HomeworkQuestion(
+      id: 3,
+      prompt: 'What do green leaves make during photosynthesis?',
+      hint: '',
+      options: ['Metal', 'Plastic', 'Food', 'Stones'],
+      correctIndex: 2,
+      explanation: 'Green leaves use sunlight to make food for the plant.'),
+  HomeworkQuestion(
+      id: 4,
+      prompt: 'Which substance helps leaves capture light?',
+      hint: '',
+      options: ['Salt', 'Glass', 'Sand', 'Chlorophyll'],
+      correctIndex: 3,
+      explanation: 'Chlorophyll is the green pigment that captures light.'),
+  HomeworkQuestion(
+      id: 5,
+      prompt: 'Why might a plant struggle in a dark room?',
+      hint: '',
+      options: [
+        'It gets too much sunlight',
+        'It cannot capture enough light to make food',
+        'Its leaves turn into roots',
+        'It no longer needs water'
+      ],
+      correctIndex: 1,
+      explanation:
+          'Without enough light, photosynthesis is limited and the plant cannot make enough food.'),
+];
+const studySuggestions = [
+  StudySuggestion(
+      question: 'Explain how plants make food.',
+      keyPoints: [
+        'Sunlight supplies energy.',
+        'Leaves use water and carbon dioxide.'
+      ],
+      revise: 'Revise the photosynthesis diagram.'),
+  StudySuggestion(
+      question: 'Describe the role of roots.',
+      keyPoints: ['Roots absorb water.', 'Roots anchor plants.'],
+      revise: 'Revise root structure and functions.'),
+];
+HomeworkPack mcqPack() =>
+    const HomeworkPack(questions: mcqQuestions, suggestions: studySuggestions);
+HomeworkTask mcqTask() => HomeworkTask(
+    id: homeworkTask().id,
+    title: 'Plants practice',
+    subject: 'Science',
+    questions: mcqQuestions,
+    format: 'mcq',
+    suggestions: studySuggestions,
+    lessonContext: 'Plants use sunlight.',
+    studentContext: 'Class 8; WBBSE',
+    createdAtIso: '2026-11-29T12:00:00Z');
+Map<int, int> correctChoices() =>
+    {for (final q in mcqQuestions) q.id: q.correctIndex!};
+
 class HomeworkTeacher extends PageTeacher {
+  @override
+  Future<HomeworkPack> createMcqHomework(
+      {required String subject,
+      required String lessonContext,
+      required String studentContext,
+      required String language,
+      Uint8List? imageBytes}) async {
+    creations++;
+    contextReceived = lessonContext;
+    if (fail) throw StateError('Network failure');
+    return mcqPack();
+  }
+
   int creations = 0;
   int checks = 0;
   String? contextReceived;
@@ -225,10 +309,77 @@ void main() {
     session.dispose();
   });
 
+  test('MCQ pack validates options, answers, explanations and suggestions', () {
+    Map<String, dynamic> json() => {
+          'questions': mcqQuestions.map((q) => q.toJson()).toList(),
+          'suggestions': studySuggestions.map((s) => s.toJson()).toList()
+        };
+    expect(HomeworkPack.parse(jsonEncode(json())).questions.length, 5);
+    final badIndex = json();
+    (badIndex['questions'] as List)[0]['correct_index'] = 4;
+    expect(
+        () => HomeworkPack.parse(jsonEncode(badIndex)), throwsFormatException);
+    final duplicate = json();
+    (duplicate['questions'] as List)[0]['options'] = ['A', 'A', 'B', 'C'];
+    expect(
+        () => HomeworkPack.parse(jsonEncode(duplicate)), throwsFormatException);
+    final missingSuggestions = json()..['suggestions'] = [];
+    expect(() => HomeworkPack.parse(jsonEncode(missingSuggestions)),
+        throwsFormatException);
+    final shortSet = json();
+    (shortSet['questions'] as List).removeLast();
+    expect(
+        () => HomeworkPack.parse(jsonEncode(shortSet)), throwsFormatException);
+  });
+
+  test('local grading, persistence and retry retain the same generated pack',
+      () {
+    final choices = correctChoices()..[1] = 3;
+    final graded = mcqTask().grade(choices, bangla: false);
+    expect(graded.score, 4);
+    expect(graded.status, 'reviewed');
+    final copy = HomeworkTask.fromJson(graded.toJson());
+    expect(copy.answers, choices);
+    expect(copy.score, 4);
+    expect(copy.suggestions.length, 2);
+    final retry = copy.restart();
+    expect(retry.status, 'pending');
+    expect(retry.review, isNull);
+    expect(retry.answers, isEmpty);
+    expect(retry.questions, copy.questions);
+    expect(retry.suggestions, copy.suggestions);
+    expect(() => mcqTask().grade({1: 0}, bangla: false), throwsFormatException);
+    expect(HomeworkTask.fromJson(homeworkTask().toJson()).isMcq, isFalse);
+  });
+
+  test('one Hub call creates both MCQs and study advice', () async {
+    final requests = <http.Request>[];
+    final ai = AiTeacherService(
+        backend: HubTeacherBackend(client: clientFor((request) async {
+      requests.add(request);
+      return hubSuccess(
+          text: jsonEncode({
+        'questions': mcqQuestions.map((q) => q.toJson()).toList(),
+        'suggestions': studySuggestions.map((s) => s.toJson()).toList()
+      }));
+    })));
+    final pack = await ai.createMcqHomework(
+        subject: 'Science',
+        lessonContext: 'THIS LESSON ONLY',
+        studentContext: 'Class 8; WBBSE',
+        language: 'bn');
+    expect(pack.questions.length, 5);
+    expect(pack.suggestions.length, 2);
+    expect(requests.length, 1);
+    expect(requests.single.body, contains('THIS LESSON ONLY'));
+    expect(requests.single.body, contains('Class 8; WBBSE'));
+    expect(requests.single.body, contains('NEVER predictions or guarantees'));
+  });
+
   testWidgets(
-      'explicit take, local hint, submitted state and review; reopening is free',
+      'take once; no answers upfront; grade and retry without AI credits',
       (tester) async {
-    final ai = HomeworkTeacher()..pending = Completer<HomeworkReview>();
+    final ai = HomeworkTeacher();
     final services = await studyServices(ai);
     await tester.pumpWidget(TeacherScope(
         services: services,
@@ -239,94 +390,61 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('take-homework')));
     await tester.pumpAndSettle();
     expect(ai.creations, 1);
-    expect(ai.contextReceived, 'Plants use sunlight.');
-    expect(services.homework.records.single.status, 'pending');
     expect(services.entitlement.doubtsUsedToday, 1);
-    await tester.scrollUntilVisible(find.text('A little hint').first, 150,
-        scrollable: find.byType(Scrollable).first);
-    await tester.ensureVisible(find.text('A little hint').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('A little hint').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Think about sunlight.'), findsOneWidget);
-    expect(ai.creations, 1);
-    await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('homework-answer')), 200,
-        scrollable: find.byType(Scrollable).first);
-    await tester.enterText(find.byKey(const ValueKey('homework-answer')),
-        '1. Sunlight and water. 2. Water. 3. Make food.');
-    await tester.ensureVisible(find.byKey(const ValueKey('submit-homework')));
-    await tester.pumpAndSettle();
+    expect(services.homework.records.single.isMcq, isTrue);
+    expect(find.text(mcqQuestions.first.explanation), findsNothing);
+    await answerAll(tester);
     await tester.tap(find.byKey(const ValueKey('submit-homework')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(services.homework.records.single.status, 'submitted');
-    expect(ai.checks, 1);
-    ai.pending!.complete(review());
     await tester.pumpAndSettle();
+    expect(services.homework.records.single.score, 5);
     expect(services.homework.records.single.status, 'reviewed');
-    expect(services.scans.records, isEmpty);
-    final id = services.homework.records.single.id;
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(TeacherScope(
-        services: services,
-        child: MaterialApp(home: HomeworkScreen(existingId: id))));
-    await tester.pumpAndSettle();
     expect(ai.creations, 1);
-    expect(ai.checks, 1);
-    expect(services.entitlement.doubtsUsedToday, 2);
-  });
-  testWidgets(
-      'photo attachment sends nothing until submit and unclear review stays submitted',
-      (tester) async {
-    final ai = HomeworkTeacher()..pending = Completer<HomeworkReview>();
-    final services = await studyServices(ai);
-    await services.homework.add(homeworkTask());
-    final picker = LocalImagePicker();
-    await tester.pumpWidget(TeacherScope(
-        services: services,
-        child: MaterialApp(
-            home: HomeworkScreen(
-                existingId: homeworkTask().id, picker: picker))));
-    await tester.scrollUntilVisible(find.text('Attach notebook photo'), 250,
-        scrollable: find.byType(Scrollable).first);
-    await tester.ensureVisible(find.text('Attach notebook photo'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Attach notebook photo'));
-    await tester.pumpAndSettle();
     expect(ai.checks, 0);
-    await tester.ensureVisible(find.byKey(const ValueKey('submit-homework')));
+    expect(services.entitlement.doubtsUsedToday, 1);
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('homework-retry')), 150,
+        scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.byKey(const ValueKey('homework-retry')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('submit-homework')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(ai.photoReceived, picker.bytes);
-    ai.pending!.complete(review(readable: false));
+    await tester.tap(find.byKey(const ValueKey('homework-retry')));
     await tester.pumpAndSettle();
-    expect(services.homework.records.single.status, 'submitted');
-    expect(services.homework.records.single.photoSubmitted, isTrue);
+    expect(services.homework.records.single.answers, isEmpty);
+    expect(services.homework.records.single.status, 'pending');
+    expect(ai.creations, 1);
+    expect(ai.checks, 0);
     expect(services.scans.records, isEmpty);
   });
-  testWidgets('no answer means no AI call and no credit spent', (tester) async {
+
+  testWidgets(
+      'suggestions open locally; all five answers required before checking',
+      (tester) async {
     final ai = HomeworkTeacher();
     final services = await studyServices(ai);
-    await services.homework.add(homeworkTask());
+    await services.homework.add(mcqTask());
     await tester.pumpWidget(TeacherScope(
         services: services,
-        child:
-            MaterialApp(home: HomeworkScreen(existingId: homeworkTask().id))));
-    await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('submit-homework')), 250,
-        scrollable: find.byType(Scrollable).first);
-    await tester.ensureVisible(find.byKey(const ValueKey('submit-homework')));
+        child: MaterialApp(home: HomeworkScreen(existingId: mcqTask().id))));
+    await tester.tap(find.byKey(const ValueKey('homework-study-tab')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('submit-homework')));
-    await tester.pumpAndSettle();
+    expect(find.text('Explain how plants make food.'), findsOneWidget);
+    expect(
+        find.textContaining('not guaranteed exam questions'), findsOneWidget);
+    expect(ai.creations, 0);
     expect(ai.checks, 0);
+    await tester.tap(find.byKey(const ValueKey('homework-mcq-tab')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('submit-homework')), 300,
+        scrollable: find.byType(Scrollable).first);
+    expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('submit-homework')))
+            .onPressed,
+        isNull);
     expect(services.entitlement.doubtsUsedToday, 0);
   });
-  testWidgets('quota blocks homework without an AI call or a record',
-      (tester) async {
+
+  testWidgets('generation is quota gated', (tester) async {
     final ai = HomeworkTeacher();
     final services = await studyServices(ai);
     services.entitlement.applyRemoteLimits(scans: 3, doubts: 0);
@@ -342,63 +460,47 @@ void main() {
     expect(services.homework.records, isEmpty);
   });
 
-  testWidgets('failed AI check preserves Submitted and typed answers',
+  testWidgets(
+      'checking existing MCQs works at zero credits with AI switched off',
       (tester) async {
-    final ai = HomeworkTeacher()..fail = true;
-    final services = await studyServices(ai);
-    await services.homework.add(homeworkTask());
+    final ai = HomeworkTeacher();
+    final original = await studyServices(ai);
+    final services = pausedServices(original, ai);
+    services.entitlement.applyRemoteLimits(scans: 0, doubts: 0);
+    await services.homework.add(mcqTask());
     await tester.pumpWidget(TeacherScope(
         services: services,
-        child:
-            MaterialApp(home: HomeworkScreen(existingId: homeworkTask().id))));
-    await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('homework-answer')), 250,
-        scrollable: find.byType(Scrollable).first);
-    await tester.enterText(
-        find.byKey(const ValueKey('homework-answer')), '1. Sunlight');
-    await tester.ensureVisible(find.byKey(const ValueKey('submit-homework')));
-    await tester.pumpAndSettle();
+        child: MaterialApp(home: HomeworkScreen(existingId: mcqTask().id))));
+    await answerAll(tester);
     await tester.tap(find.byKey(const ValueKey('submit-homework')));
     await tester.pumpAndSettle();
-    expect(services.homework.records.single.status, 'submitted');
-    expect(services.homework.records.single.submission, '1. Sunlight');
-    expect(services.homework.records.single.review, isNull);
-    expect(services.scans.records, isEmpty);
+    expect(services.homework.records.single.score, 5);
+    expect(ai.creations, 0);
+    expect(ai.checks, 0);
+    expect(services.entitlement.doubtsUsedToday, 0);
   });
 
-  testWidgets('notebook filters and narrow Bangla homework fit without AI',
+  testWidgets(
+      'legacy written homework stays readable without paid photo checking',
       (tester) async {
-    tester.view.physicalSize = const Size(640, 1480);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
     final ai = HomeworkTeacher();
     final services = await studyServices(ai);
     await services.homework
         .add(homeworkTask().submit('1. Sunlight', false).withReview(review()));
     await tester.pumpWidget(TeacherScope(
         services: services,
-        child: const MaterialApp(home: HomeworkListScreen())));
+        child:
+            MaterialApp(home: HomeworkScreen(existingId: homeworkTask().id))));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'Reviewed · 1'));
-    await tester.pumpAndSettle();
-    expect(find.text('Plants homework'), findsOneWidget);
-    expect(ai.creations, 0);
+    expect(find.textContaining('Earlier written homework'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byKey(const ValueKey('submit-homework')), findsNothing);
     expect(ai.checks, 0);
-    await services.preferences.setBangla(true);
-    await tester.pumpWidget(TeacherScope(
-        services: services,
-        child: MaterialApp(
-            builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(1.3)),
-                child: child!),
-            home: HomeworkScreen(existingId: homeworkTask().id))));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
+    expect(ai.creations, 0);
   });
+
   testWidgets(
-      'chat opens an explicit homework choice and reopens the same task',
+      'chat reopens same pack without regenerating and does not save chat',
       (tester) async {
     final ai = HomeworkTeacher();
     final services = await studyServices(ai);
@@ -416,8 +518,6 @@ void main() {
     expect(ai.creations, 0);
     await tester.tap(find.byKey(const ValueKey('take-homework')));
     await tester.pumpAndSettle();
-    expect(ai.creations, 1);
-    expect(services.homework.records.length, 1);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.ensureVisible(entry);
@@ -429,23 +529,43 @@ void main() {
     expect(services.scans.records, isEmpty);
   });
 
-  testWidgets('AI kill switch blocks homework before quota or generation',
+  testWidgets('notebook filters and narrow Bangla practice fit without AI',
+      (tester) async {
+    tester.view.physicalSize = const Size(640, 1480);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ai = HomeworkTeacher();
+    final services = await studyServices(ai);
+    await services.homework
+        .add(mcqTask().grade(correctChoices(), bangla: false));
+    await tester.pumpWidget(TeacherScope(
+        services: services,
+        child: const MaterialApp(home: HomeworkListScreen())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'Reviewed · 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Plants practice'), findsOneWidget);
+    await services.preferences.setBangla(true);
+    await tester.pumpWidget(TeacherScope(
+        services: services,
+        child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.3)),
+                child: child!),
+            home: HomeworkScreen(existingId: mcqTask().id))));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(ai.creations, 0);
+    expect(ai.checks, 0);
+  });
+
+  testWidgets('AI kill switch blocks generation before credits',
       (tester) async {
     final ai = HomeworkTeacher();
     final original = await studyServices(ai);
-    final services = TeacherServices(
-        preferences: original.preferences,
-        entitlement: original.entitlement,
-        ai: ai,
-        scans: original.scans,
-        homework: original.homework,
-        pdf: original.pdf,
-        voice: original.voice,
-        admin: original.admin,
-        remoteConfig: PausedHomeworkConfig(),
-        supabase: original.supabase,
-        pulseController: original.pulseController,
-        reviewController: original.reviewController);
+    final services = pausedServices(original, ai);
     await tester.pumpWidget(TeacherScope(
         services: services,
         child: const MaterialApp(
@@ -459,3 +579,35 @@ void main() {
     expect(services.entitlement.doubtsUsedToday, 0);
   });
 }
+
+Future<void> answerAll(WidgetTester tester) async {
+  for (final q in mcqQuestions) {
+    final option = find.byKey(ValueKey('mcq-${q.id}-option-${q.correctIndex}'));
+    await tester.scrollUntilVisible(option, 250,
+        scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(option);
+    await tester.pumpAndSettle();
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+  }
+  final submit = find.byKey(const ValueKey('submit-homework'));
+  await tester.scrollUntilVisible(submit, 200,
+      scrollable: find.byType(Scrollable).first);
+  await tester.ensureVisible(submit);
+  await tester.pumpAndSettle();
+}
+
+TeacherServices pausedServices(TeacherServices original, HomeworkTeacher ai) =>
+    TeacherServices(
+        preferences: original.preferences,
+        entitlement: original.entitlement,
+        ai: ai,
+        scans: original.scans,
+        homework: original.homework,
+        pdf: original.pdf,
+        voice: original.voice,
+        admin: original.admin,
+        remoteConfig: PausedHomeworkConfig(),
+        supabase: original.supabase,
+        pulseController: original.pulseController,
+        reviewController: original.reviewController);
