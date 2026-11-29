@@ -158,6 +158,7 @@ class TeacherServices {
       supabase: await SupabaseSessionService.init(prefs: prefs),
       pulseController: pulseController,
       reviewController: reviewController,
+      legalController: await LegalConsentController.create(prefs: prefs),
     );
   }
 

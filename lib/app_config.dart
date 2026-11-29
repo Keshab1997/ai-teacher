@@ -16,7 +16,7 @@ class AppConfig {
   static const String pulseConfigUrl =
       'https://raw.githubusercontent.com/Keshab1997/ai-teacher/main/pulse.json';
   static const String privacyPolicyUrl =
-      'https://github.com/Keshab1997/ai-teacher/blob/main/PRIVACY_POLICY.md';
+      'https://keshab1997.github.io/ai-teacher/privacy/';
   static const String supportEmail = 'support@example.com';
   static const bool defaultBangla = true;
 
