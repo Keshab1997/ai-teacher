@@ -499,11 +499,6 @@ class _ExplainScreenState extends State<ExplainScreen> {
                           : () => unawaited(_chooseSubject()),
                       child: Text(services.isBangla ? 'বদলাও' : 'Change')),
                 )),
-            if (widget.imageBytes != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: _PagePreview(bytes: widget.imageBytes!),
-              ),
             if (widget.imageBytes == null && widget.pageText != null)
               _PageTextPreview(
                 text: widget.pageText!,
@@ -656,23 +651,6 @@ class _ExplainScreenState extends State<ExplainScreen> {
             icon: const Icon(Icons.send_rounded),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PagePreview extends StatelessWidget {
-  const _PagePreview({required this.bytes});
-
-  final Uint8List bytes;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 188),
-        child: Image.memory(bytes, fit: BoxFit.contain),
       ),
     );
   }

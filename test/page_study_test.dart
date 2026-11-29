@@ -1,4 +1,7 @@
 import 'dart:typed_data';
+import 'dart:convert';
+import 'package:image_picker/image_picker.dart';
+import 'package:ai_teacher/screens/scan_screen.dart';
 
 import 'package:ai_teacher/models/page_understanding.dart';
 import 'package:ai_teacher/screens/explain_screen.dart';
@@ -19,6 +22,7 @@ class PageTeacher extends AiTeacherService {
   int inspections = 0;
   final subjects = <String>[];
   final texts = <String?>[];
+  final images = <Uint8List?>[];
   @override
   Future<PageUnderstanding> inspectPage(
       {Uint8List? imageBytes,
@@ -43,6 +47,7 @@ class PageTeacher extends AiTeacherService {
       String? pageText,
       Uint8List? imageBytes}) async {
     subjects.add(subject);
+    images.add(imageBytes);
     texts.add(pageText);
     return 'Plants use sunlight to make food.';
   }
@@ -80,6 +85,20 @@ Future<TeacherServices> studyServices(PageTeacher ai) async {
       reviewController: review,
       ai: ai,
       pdf: LocalPdf());
+}
+
+class LocalImagePicker extends ImagePicker {
+  final Uint8List bytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+  @override
+  Future<XFile?> pickImage(
+          {required ImageSource source,
+          double? maxWidth,
+          double? maxHeight,
+          int? imageQuality,
+          CameraDevice preferredCameraDevice = CameraDevice.rear,
+          bool requestFullMetadata = true}) async =>
+      XFile.fromData(bytes, name: 'page.png', mimeType: 'image/png');
 }
 
 void main() {
@@ -155,6 +174,58 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey<String>('pdf-study-selected')),
         findsOneWidget);
+  });
+
+  testWidgets(
+      'photo preview is local; explicit button starts an image-free chat',
+      (tester) async {
+    final ai = PageTeacher();
+    final services = await studyServices(ai);
+    final picker = LocalImagePicker();
+    await tester.pumpWidget(TeacherScope(
+        services: services,
+        child: MaterialApp(home: ScanScreen(picker: picker))));
+    final action = find.byKey(const ValueKey('scan-study-photo'));
+    expect(tester.widget<FilledButton>(action).onPressed, isNull);
+    await tester.scrollUntilVisible(find.text(services.strings.gallery), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text(services.strings.gallery));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(services.strings.gallery));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('scan-page-preview')), findsOneWidget);
+    expect(ai.inspections, 0);
+    expect(ai.subjects, isEmpty);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(ai.inspections, 1);
+    expect(ai.images.single, picker.bytes);
+    expect(find.byType(ExplainScreen), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
+        findsNothing);
+    expect(find.text('Subject: Science'), findsOneWidget);
+    expect(find.text('Plants use sunlight to make food.'), findsOneWidget);
+    expect(services.scans.records, isEmpty);
+  });
+
+  testWidgets('photo entry fits a narrow screen and larger text',
+      (tester) async {
+    tester.view.physicalSize = const Size(640, 1400);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final services = await studyServices(PageTeacher());
+
+    await tester.pumpWidget(TeacherScope(
+        services: services,
+        child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.3)),
+                child: child!),
+            home: ScanScreen(picker: LocalImagePicker()))));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
