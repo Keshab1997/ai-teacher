@@ -504,10 +504,10 @@ class _BookHero extends StatelessWidget {
                       angle: .06,
                       child: ClipRRect(
                           borderRadius: BorderRadius.circular(20),
-                          child: Image.asset('assets/madam/study_desk.jpg',
+                          child: Image.asset('assets/madam/madam_teaching.png',
                               height: 148,
                               fit: BoxFit.cover,
-                              alignment: Alignment.centerRight))))),
+                              alignment: Alignment.center))))),
         ]),
       );
 }
