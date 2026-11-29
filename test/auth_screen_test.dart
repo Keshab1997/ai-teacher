@@ -5,6 +5,7 @@ import 'package:ai_teacher/services/app_preferences.dart';
 import 'package:ai_teacher/services/entitlement_service.dart';
 import 'package:ai_teacher/services/pdf_import_service.dart';
 import 'package:ai_teacher/services/scan_store.dart';
+import 'package:ai_teacher/services/remote_config_service.dart';
 import 'package:ai_teacher/services/supabase_session.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
@@ -51,6 +52,7 @@ Future<TeacherServices> _services({SupabaseSessionService? session}) async {
     pdf: PdfImportService(),
     voice: await SmartVoiceController.init(prefs: prefs),
     admin: await AdminService.init(prefs: prefs),
+    remoteConfig: await RemoteConfigService.init(prefs: prefs),
     supabase: session,
     pulseController: pulse,
     reviewController: review,

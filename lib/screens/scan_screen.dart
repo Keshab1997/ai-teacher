@@ -62,6 +62,12 @@ class _ScanScreenState extends State<ScanScreen> {
     final bytes = _bytes;
     if (bytes == null) return;
     final services = TeacherScope.of(context);
+    // Cost kill switch: an admin can close the AI from the console and this
+    // stops spending before a single token is bought.
+    if (!services.remoteConfig.aiEnabled) {
+      await showAiPausedSheet(context);
+      return;
+    }
     final bool allowed =
         await services.entitlement.consume(MeteredFeature.scan);
     if (!mounted) return;

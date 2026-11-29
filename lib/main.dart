@@ -19,6 +19,7 @@ import 'services/billing_service.dart';
 import 'services/entitlement_service.dart';
 import 'services/oauth_links.dart';
 import 'services/pdf_import_service.dart';
+import 'services/remote_config_service.dart';
 import 'services/scan_store.dart';
 import 'services/supabase_session.dart';
 import 'services/teacher_services.dart';
@@ -88,9 +89,11 @@ Future<void> main() async {
     buildVoiceController(),
     AdminService.init(prefs: sharedPrefs),
     SupabaseSessionService.init(prefs: sharedPrefs),
+    RemoteConfigService.init(prefs: sharedPrefs),
   ]);
 
   final supabaseSession = results[8] as SupabaseSessionService;
+  final remoteConfig = results[9] as RemoteConfigService;
   if (supabaseSession.isConfigured) {
     // Anonymous sign-in: the Edge Function needs a user JWT before it will
     // spend an AI token. Failure is non-fatal — the app still runs offline.
@@ -107,11 +110,28 @@ Future<void> main() async {
     entitlement: results[5] as EntitlementService,
     voice: results[6] as SmartVoiceController,
     admin: results[7] as AdminService,
+    remoteConfig: remoteConfig,
     supabase: supabaseSession,
     ai: AiTeacherService(session: supabaseSession),
     scans: ScanStore(prefs: sharedPrefs),
     pdf: PdfImportService(),
   );
+
+  // Pull the admin-controlled switches before the first frame, so a limit or a
+  // kill switch changed in the console applies to this launch. Failure is
+  // non-fatal: the cached copy (or the built-in defaults) stays in place.
+  remoteConfig.bindLanguage(isBangla: preferences.isBangla);
+  services.entitlement.applyRemoteLimits(
+    scans: remoteConfig.freeScansPerDay,
+    doubts: remoteConfig.freeDoubtsPerDay,
+  );
+  remoteConfig.addListener(() {
+    services.entitlement.applyRemoteLimits(
+      scans: remoteConfig.freeScansPerDay,
+      doubts: remoteConfig.freeDoubtsPerDay,
+    );
+  });
+  unawaited(remoteConfig.refresh());
 
   // The email-verification page hands the fresh session to the app through
   // `…://login-callback?verified=1&access_token=…`; adopt it before the first
@@ -186,6 +206,11 @@ class _TeacherAppState extends State<TeacherApp> {
           final strings = services.preferences.isBangla
               ? const PulseStrings.bn()
               : const PulseStrings.en();
+          // Admin-written copy is stored per language; re-bind before building
+          // so a language switch shows the right one immediately.
+          services.remoteConfig.bindLanguage(
+            isBangla: services.preferences.isBangla,
+          );
 
           return MaterialApp(
             title: AppConfig.appName,

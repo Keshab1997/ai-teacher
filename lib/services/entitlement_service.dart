@@ -24,6 +24,29 @@ class EntitlementService extends ChangeNotifier {
   final SharedPreferences? _prefs;
   final DateTime Function() _clock;
 
+  /// Live free-tier limits. These come from `app_config` by way of
+  /// [RemoteConfigService], **not** from the build: `AppConfig.freeScansPerDay`
+  /// is only the fallback used before the first fetch (and in offline builds).
+  /// `-1` means unlimited, `0` means the feature is closed.
+  int _freeScansPerDay = AppConfig.freeScansPerDay;
+  int _freeDoubtsPerDay = AppConfig.freeDoubtsPerDay;
+
+  /// Applies the admin-controlled meters. Called on launch and whenever the
+  /// remote config changes, so a limit edited in the console takes effect on the
+  /// next app start without a release.
+  void applyRemoteLimits({required int scans, required int doubts}) {
+    if (_freeScansPerDay == scans && _freeDoubtsPerDay == doubts) return;
+    _freeScansPerDay = scans;
+    _freeDoubtsPerDay = doubts;
+    notifyListeners();
+  }
+
+  int get freeScansPerDay => _freeScansPerDay;
+
+  int get freeDoubtsPerDay => _freeDoubtsPerDay;
+
+  bool _isUnlimited(int perDay) => perDay < 0;
+
   static const String _scanCountKey = 'ai_teacher_scan_count';
   static const String _doubtCountKey = 'ai_teacher_doubt_count';
   static const String _dayKey = 'ai_teacher_meter_day';
@@ -97,16 +120,21 @@ class EntitlementService extends ChangeNotifier {
   int get scansUsedToday => _count(_scanCountKey);
   int get doubtsUsedToday => _count(_doubtCountKey);
 
-  int get scansLeftToday => (AppConfig.freeScansPerDay - scansUsedToday)
-      .clamp(0, AppConfig.freeScansPerDay);
-  int get doubtsLeftToday => (AppConfig.freeDoubtsPerDay - doubtsUsedToday)
-      .clamp(0, AppConfig.freeDoubtsPerDay);
+  int get scansLeftToday => _isUnlimited(_freeScansPerDay)
+      ? _freeScansPerDay
+      : (_freeScansPerDay - scansUsedToday).clamp(0, _freeScansPerDay);
+  int get doubtsLeftToday => _isUnlimited(_freeDoubtsPerDay)
+      ? _freeDoubtsPerDay
+      : (_freeDoubtsPerDay - doubtsUsedToday).clamp(0, _freeDoubtsPerDay);
+
+  bool get hasUnlimitedScans => _isUnlimited(_freeScansPerDay);
+  bool get hasUnlimitedDoubts => _isUnlimited(_freeDoubtsPerDay);
 
   bool canUse(MeteredFeature feature) {
     if (hasAiAccess) return true;
     return switch (feature) {
-      MeteredFeature.scan => scansLeftToday > 0,
-      MeteredFeature.doubt => doubtsLeftToday > 0,
+      MeteredFeature.scan => hasUnlimitedScans || scansLeftToday > 0,
+      MeteredFeature.doubt => hasUnlimitedDoubts || doubtsLeftToday > 0,
     };
   }
 

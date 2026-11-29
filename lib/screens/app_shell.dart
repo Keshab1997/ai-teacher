@@ -20,6 +20,13 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
+/// Where the Settings tab sits, given whether Premium is on screen.
+///
+/// Pulled out of `build` so the console's premium switch has an obvious, testable
+/// contract: hiding Premium must move Settings with it, or the two disagree and
+/// the wrong page renders behind the selected tab.
+int settingsTabIndex({required bool premiumVisible}) => premiumVisible ? 3 : 2;
+
 class _AppShellState extends State<AppShell> {
   late int _index = widget.initialIndex;
 
@@ -35,10 +42,29 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
     final bool bn = services.isBangla;
+    // The admin console can hide the Premium tab, close the scanner and write a
+    // notice without shipping a release, so the shell rebuilds with the remote
+    // config rather than trusting the build it shipped with.
+    return ListenableBuilder(
+      listenable: services.remoteConfig,
+      builder: (BuildContext context, Widget? _) => _buildShell(context, bn),
+    );
+  }
+
+  Widget _buildShell(BuildContext context, bool bn) {
+    final services = TeacherScope.of(context);
+    final config = services.remoteConfig;
+    final bool premiumVisible = config.premiumEnabled;
+    final bool aiOn = config.aiEnabled;
+    // The page list has to shrink with the nav bar, not just the bar: when an
+    // admin hides Premium at runtime the Settings page moves from index 3 to 2,
+    // and an IndexedStack that kept four children would show the paywall body
+    // behind the Settings tab.
+    final int settingsIndex = settingsTabIndex(premiumVisible: premiumVisible);
     final pages = <Widget>[
       HomeScreen(onOpenTab: _goToTab),
       const HistoryScreen(),
-      const PremiumScreen(embedded: true),
+      if (premiumVisible) const PremiumScreen(embedded: true),
       SettingsScreen(
         pulseController: services.pulseController,
         preferences: services.preferences,
@@ -50,18 +76,25 @@ class _AppShellState extends State<AppShell> {
     ];
 
     return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
+      // A student standing on the Premium tab when an admin hides it would
+      // otherwise keep an out-of-range index and see a blank body.
+      body: IndexedStack(
+        index: _index.clamp(0, pages.length - 1),
+        children: pages,
+      ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: SizedBox(
         width: 68,
         height: 68,
         child: FloatingActionButton(
-          onPressed: () => unawaited(_openScanner()),
-          backgroundColor: AppColors.indigo,
+          onPressed: aiOn ? () => unawaited(_openScanner()) : null,
+          disabledElevation: 0,
+          backgroundColor: aiOn ? AppColors.indigo : AppColors.inkSoft,
           foregroundColor: Colors.white,
-          elevation: 6,
+          elevation: aiOn ? 6 : 0,
           shape: const CircleBorder(),
-          tooltip: services.strings.scanPage,
+          tooltip:
+              aiOn ? services.strings.scanPage : (bn ? 'AI বন্ধ' : 'AI paused'),
           child: const Icon(Icons.document_scanner_rounded, size: 30),
         ),
       ),
@@ -86,17 +119,18 @@ class _AppShellState extends State<AppShell> {
               onTap: () => _goToTab(1),
             ),
             const SizedBox(width: 68),
-            _NavItem(
-              icon: Icons.workspace_premium_rounded,
-              label: bn ? 'প্রিমিয়াম' : 'Premium',
-              selected: _index == 2,
-              onTap: () => _goToTab(2),
-            ),
+            if (premiumVisible)
+              _NavItem(
+                icon: Icons.workspace_premium_rounded,
+                label: bn ? 'প্রিমিয়াম' : 'Premium',
+                selected: _index == 2,
+                onTap: () => _goToTab(2),
+              ),
             _NavItem(
               icon: Icons.settings_rounded,
               label: bn ? 'সেটিংস' : 'Settings',
-              selected: _index == 3,
-              onTap: () => _goToTab(3),
+              selected: _index == settingsIndex,
+              onTap: () => _goToTab(settingsIndex),
             ),
           ],
         ),

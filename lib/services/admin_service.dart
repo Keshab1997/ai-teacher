@@ -243,6 +243,12 @@ class AdminService extends ChangeNotifier {
   }
 
   /// Saves locally, then pushes to Supabase when configured.
+  ///
+  /// The push **must** carry the admin's JWT: `admin-config` is deployed with
+  /// `verify_jwt = true` and re-checks `is_admin()` itself, so a request with
+  /// only `apikey` is rejected with 401 before it reaches the function. Without
+  /// the bearer header every save silently "succeeded" on the device and never
+  /// reached `app_config` — see `hasServerSession`.
   Future<bool> saveSettings(RemoteAppSettings next) async {
     _settings = next.copyWith(
       updatedAtIso: DateTime.now().toUtc().toIso8601String(),
@@ -255,12 +261,20 @@ class AdminService extends ChangeNotifier {
       _lastSyncError = null;
       return true;
     }
+    if (_accessToken.trim().isEmpty) {
+      _lastSyncError =
+          'No admin session. Unlock the console with a Supabase login first — '
+          'settings cannot reach the server without one.';
+      notifyListeners();
+      return false;
+    }
     try {
       final response = await _client
           .post(
             Uri.parse('$_supabaseUrl/functions/v1/admin-config'),
             headers: <String, String>{
               'apikey': AppConfig.supabaseAnonKey,
+              'Authorization': 'Bearer $_accessToken',
               'Content-Type': 'application/json',
             },
             body: jsonEncode(_settings.toJson()),

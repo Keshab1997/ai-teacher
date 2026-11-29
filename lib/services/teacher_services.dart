@@ -13,6 +13,7 @@ import 'ai_teacher_service.dart';
 import 'app_preferences.dart';
 import 'entitlement_service.dart';
 import 'pdf_import_service.dart';
+import 'remote_config_service.dart';
 import 'scan_store.dart';
 import 'supabase_session.dart';
 import 'teacher_strings.dart';
@@ -28,6 +29,7 @@ class TeacherServices {
     required this.pdf,
     required this.voice,
     required this.admin,
+    required this.remoteConfig,
     this.supabase,
     required this.pulseController,
     required this.reviewController,
@@ -43,6 +45,10 @@ class TeacherServices {
   final PdfImportService pdf;
   final SmartVoiceController voice;
   final AdminService admin;
+
+  /// Admin-controlled runtime switches, meters and copy (`app_config`). Every
+  /// screen that gates on a limit or shows admin-written copy reads this.
+  final RemoteConfigService remoteConfig;
 
   /// Anonymous Supabase session (JWT for the Edge Functions). `null` in tests
   /// and in builds without Supabase.
@@ -77,6 +83,7 @@ class TeacherServices {
       pdf: PdfImportService(),
       voice: await SmartVoiceController.init(prefs: prefs),
       admin: await AdminService.init(prefs: prefs),
+      remoteConfig: await RemoteConfigService.init(prefs: prefs),
       supabase: await SupabaseSessionService.init(prefs: prefs),
       pulseController: pulseController,
       reviewController: reviewController,

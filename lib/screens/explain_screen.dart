@@ -105,6 +105,10 @@ class _ExplainScreenState extends State<ExplainScreen> {
     final String text = rawText.trim();
     final AiChatController? chat = _chat;
     if (text.isEmpty || chat == null || chat.isGenerating) return;
+    if (!_services.remoteConfig.aiEnabled) {
+      await showAiPausedSheet(context);
+      return;
+    }
     final bool allowed = await _services.entitlement.consume(
       MeteredFeature.doubt,
     );
@@ -134,6 +138,10 @@ class _ExplainScreenState extends State<ExplainScreen> {
   Future<void> _retry() async {
     final AiChatController? chat = _chat;
     if (chat == null || chat.isGenerating) return;
+    if (!_services.remoteConfig.aiEnabled) {
+      await showAiPausedSheet(context);
+      return;
+    }
     final bool allowed = await _services.entitlement.consume(
       MeteredFeature.doubt,
     );

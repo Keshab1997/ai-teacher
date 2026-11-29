@@ -1,0 +1,217 @@
+import 'package:ai_teacher/models/remote_settings.dart';
+import 'package:ai_teacher/screens/app_shell.dart';
+import 'package:ai_teacher/services/entitlement_service.dart';
+import 'package:ai_teacher/services/remote_config_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
+
+/// The control plane is only worth having if the numbers in `app_config` reach
+/// the code that enforces them. These tests lock that wiring down: every switch
+/// and meter below is something an admin changes in the console, and a silent
+/// regression here is exactly the bug that made the old admin screen a no-op.
+
+Future<SharedPreferences> _prefs() async {
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+  return SharedPreferences.getInstance();
+}
+
+Future<EntitlementService> _entitlement(SharedPreferences prefs) {
+  return EntitlementService.init(
+    prefs: prefs,
+    billingBackend: FakeBillingBackend(shouldPurchaseSucceed: true),
+  );
+}
+
+void main() {
+  group('RemoteAppSettings parsing', () {
+    test('a bare row falls back to the free-first defaults', () {
+      final settings = RemoteAppSettings.fromJson(
+        <String, dynamic>{'id': 1},
+      );
+      expect(settings.aiEnabled, isTrue);
+      expect(settings.premiumEnabled, isFalse,
+          reason: 'Sheets launches free: no paywall until an admin says so');
+      expect(settings.paywallEnabled, isFalse);
+      expect(settings.guestLoginEnabled, isTrue);
+      expect(settings.freeScansPerDay, 3);
+      expect(settings.freeDoubtsPerDay, 2);
+    });
+
+    test('every control-plane column survives a round trip', () {
+      const source = RemoteAppSettings(
+        noticeEn: 'Exam week',
+        noticeBn: 'পরীক্ষার সপ্তাহ',
+        freeScansPerDay: -1,
+        freeDoubtsPerDay: 0,
+        maintenanceMode: true,
+        aiEnabled: false,
+        aiEnabledNoticeEn: 'Back at 6pm',
+        premiumEnabled: true,
+        paywallEnabled: true,
+        homeTitleEn: 'Read smarter',
+        homeTaglineBn: 'ম্যাডাম আছেন',
+        authTitleEn: 'Welcome back',
+        guestLoginEnabled: false,
+      );
+
+      final restored = RemoteAppSettings.fromJson(source.toJson());
+
+      expect(restored.aiEnabled, isFalse);
+      expect(restored.aiEnabledNoticeEn, 'Back at 6pm');
+      expect(restored.freeScansPerDay, -1);
+      expect(restored.freeDoubtsPerDay, 0);
+      expect(restored.premiumEnabled, isTrue);
+      expect(restored.paywallEnabled, isTrue);
+      expect(restored.homeTitleEn, 'Read smarter');
+      expect(restored.homeTaglineBn, 'ম্যাডাম আছেন');
+      expect(restored.authTitleEn, 'Welcome back');
+      expect(restored.guestLoginEnabled, isFalse);
+      expect(restored.noticeBn, 'পরীক্ষার সপ্তাহ');
+      expect(restored.maintenanceMode, isTrue);
+    });
+
+    test('booleans arriving as strings still parse', () {
+      final settings = RemoteAppSettings.fromJson(<String, dynamic>{
+        'ai_enabled': 'false',
+        'premium_enabled': 'true',
+      });
+      expect(settings.aiEnabled, isFalse);
+      expect(settings.premiumEnabled, isTrue);
+    });
+
+    test('hasAiNotice only fires when the AI is actually off', () {
+      const on = RemoteAppSettings(aiEnabled: true, aiEnabledNoticeEn: 'x');
+      const off = RemoteAppSettings(aiEnabled: false, aiEnabledNoticeEn: 'x');
+      expect(on.hasAiNotice, isFalse);
+      expect(off.hasAiNotice, isTrue);
+    });
+  });
+
+  group('meters follow app_config, not the build', () {
+    test('a raised limit takes effect without a rebuild', () async {
+      final prefs = await _prefs();
+      final entitlement = await _entitlement(prefs);
+      expect(entitlement.freeScansPerDay, 3);
+
+      entitlement.applyRemoteLimits(scans: 10, doubts: 5);
+
+      expect(entitlement.freeScansPerDay, 10);
+      expect(entitlement.scansLeftToday, 10);
+      for (int i = 0; i < 10; i++) {
+        expect(await entitlement.consume(MeteredFeature.scan), isTrue);
+      }
+      expect(entitlement.canUse(MeteredFeature.scan), isFalse);
+    });
+
+    test('-1 means unlimited and never blocks', () async {
+      final prefs = await _prefs();
+      final entitlement = await _entitlement(prefs);
+      entitlement.applyRemoteLimits(scans: -1, doubts: -1);
+
+      expect(entitlement.hasUnlimitedScans, isTrue);
+      for (int i = 0; i < 25; i++) {
+        expect(await entitlement.consume(MeteredFeature.scan), isTrue);
+      }
+      expect(entitlement.canUse(MeteredFeature.scan), isTrue);
+      expect(entitlement.scansLeftToday, -1);
+    });
+
+    test('0 locks the feature for a free student', () async {
+      final prefs = await _prefs();
+      final entitlement = await _entitlement(prefs);
+      entitlement.applyRemoteLimits(scans: 0, doubts: 0);
+
+      expect(entitlement.canUse(MeteredFeature.scan), isFalse);
+      expect(await entitlement.consume(MeteredFeature.doubt), isFalse);
+    });
+
+    test('a lower limit applies immediately after it was generous', () async {
+      final prefs = await _prefs();
+      final entitlement = await _entitlement(prefs);
+      entitlement.applyRemoteLimits(scans: 5, doubts: 5);
+      await entitlement.consume(MeteredFeature.scan);
+      await entitlement.consume(MeteredFeature.scan);
+      await entitlement.consume(MeteredFeature.scan);
+
+      entitlement.applyRemoteLimits(scans: 1, doubts: 5);
+
+      expect(entitlement.scansUsedToday, 3);
+      expect(entitlement.canUse(MeteredFeature.scan), isFalse);
+    });
+  });
+
+  group('shell tab indices follow the premium switch', () {
+    test('hiding Premium moves Settings with it', () {
+      // 4 pages with Premium, 3 without — Settings must land on the last one.
+      expect(settingsTabIndex(premiumVisible: true), 3);
+      expect(settingsTabIndex(premiumVisible: false), 2);
+    });
+  });
+
+  group('RemoteConfigService', () {
+    test('offline is not fatal: defaults stand until a fetch lands', () async {
+      final prefs = await _prefs();
+      // No Supabase URL is compiled into a test build, so refresh() is a no-op.
+      final config = await RemoteConfigService.init(prefs: prefs);
+      expect(config.isConfigured, isFalse);
+      expect(config.aiEnabled, isTrue);
+      expect(config.premiumEnabled, isFalse);
+      await config.refresh();
+      expect(config.loadedFromServer, isFalse);
+    });
+
+    test('paywall needs premium_enabled as well as paywall_enabled', () async {
+      final prefs = await _prefs();
+      final config = await RemoteConfigService.init(prefs: prefs);
+
+      config.adopt(const RemoteAppSettings(paywallEnabled: true));
+      expect(config.paywallEnabled, isFalse,
+          reason: 'a stranded paywall_enabled must not resurrect the paywall');
+
+      config.adopt(
+        const RemoteAppSettings(premiumEnabled: true, paywallEnabled: true),
+      );
+      expect(config.paywallEnabled, isTrue);
+    });
+
+    test('admin copy is picked per language and falls back cleanly', () async {
+      final prefs = await _prefs();
+      final config = await RemoteConfigService.init(prefs: prefs);
+      config.adopt(
+        const RemoteAppSettings(
+          authTitleEn: 'Welcome back',
+          authTitleBn: 'আবার স্বাগতম',
+          homeTitleEn: 'Read smarter',
+        ),
+      );
+
+      config.bindLanguage(isBangla: false);
+      expect(config.authTitle, 'Welcome back');
+      expect(config.homeTitle, 'Read smarter');
+      expect(config.homeTagline, '', reason: 'empty means "use built-in copy"');
+
+      config.bindLanguage(isBangla: true);
+      expect(config.authTitle, 'আবার স্বাগতম');
+      expect(config.homeTitle, 'Read smarter',
+          reason: 'no Bangla title written yet, so the EN copy is shown '
+              'instead of a blank heading');
+      expect(config.homeTagline, '',
+          reason: 'nothing written in either language = built-in copy');
+    });
+
+    test('the notice prefers the student language but never goes blank',
+        () async {
+      final prefs = await _prefs();
+      final config = await RemoteConfigService.init(prefs: prefs);
+      config.adopt(const RemoteAppSettings(noticeEn: 'Holiday today'));
+
+      config.bindLanguage(isBangla: false);
+      expect(config.notice, 'Holiday today');
+
+      config.bindLanguage(isBangla: true);
+      expect(config.notice, 'Holiday today',
+          reason: 'fall back to EN rather than showing nothing');
+    });
+  });
+}

@@ -264,7 +264,21 @@ class _ConfigTabState extends State<_ConfigTab> {
   late final TextEditingController _noticeBn;
   late final TextEditingController _scans;
   late final TextEditingController _doubts;
+  late final TextEditingController _aiNoticeEn;
+  late final TextEditingController _aiNoticeBn;
+  late final TextEditingController _homeTitleEn;
+  late final TextEditingController _homeTitleBn;
+  late final TextEditingController _homeTaglineEn;
+  late final TextEditingController _homeTaglineBn;
+  late final TextEditingController _authTitleEn;
+  late final TextEditingController _authTitleBn;
+  late final TextEditingController _authSubtitleEn;
+  late final TextEditingController _authSubtitleBn;
   late bool _maintenance;
+  late bool _aiEnabled;
+  late bool _premiumEnabled;
+  late bool _paywallEnabled;
+  late bool _guestLogin;
   bool _initialised = false;
   bool _saving = false;
 
@@ -278,7 +292,21 @@ class _ConfigTabState extends State<_ConfigTab> {
     _noticeBn = TextEditingController(text: settings.noticeBn);
     _scans = TextEditingController(text: '${settings.freeScansPerDay}');
     _doubts = TextEditingController(text: '${settings.freeDoubtsPerDay}');
+    _aiNoticeEn = TextEditingController(text: settings.aiEnabledNoticeEn);
+    _aiNoticeBn = TextEditingController(text: settings.aiEnabledNoticeBn);
+    _homeTitleEn = TextEditingController(text: settings.homeTitleEn);
+    _homeTitleBn = TextEditingController(text: settings.homeTitleBn);
+    _homeTaglineEn = TextEditingController(text: settings.homeTaglineEn);
+    _homeTaglineBn = TextEditingController(text: settings.homeTaglineBn);
+    _authTitleEn = TextEditingController(text: settings.authTitleEn);
+    _authTitleBn = TextEditingController(text: settings.authTitleBn);
+    _authSubtitleEn = TextEditingController(text: settings.authSubtitleEn);
+    _authSubtitleBn = TextEditingController(text: settings.authSubtitleBn);
     _maintenance = settings.maintenanceMode;
+    _aiEnabled = settings.aiEnabled;
+    _premiumEnabled = settings.premiumEnabled;
+    _paywallEnabled = settings.paywallEnabled;
+    _guestLogin = settings.guestLoginEnabled;
     _initialised = true;
   }
 
@@ -289,6 +317,16 @@ class _ConfigTabState extends State<_ConfigTab> {
     _noticeBn.dispose();
     _scans.dispose();
     _doubts.dispose();
+    _aiNoticeEn.dispose();
+    _aiNoticeBn.dispose();
+    _homeTitleEn.dispose();
+    _homeTitleBn.dispose();
+    _homeTaglineEn.dispose();
+    _homeTaglineBn.dispose();
+    _authTitleEn.dispose();
+    _authTitleBn.dispose();
+    _authSubtitleEn.dispose();
+    _authSubtitleBn.dispose();
     super.dispose();
   }
 
@@ -302,8 +340,25 @@ class _ConfigTabState extends State<_ConfigTab> {
       freeScansPerDay: int.tryParse(_scans.text.trim()) ?? 3,
       freeDoubtsPerDay: int.tryParse(_doubts.text.trim()) ?? 2,
       maintenanceMode: _maintenance,
+      aiEnabled: _aiEnabled,
+      aiEnabledNoticeEn: _aiNoticeEn.text.trim(),
+      aiEnabledNoticeBn: _aiNoticeBn.text.trim(),
+      premiumEnabled: _premiumEnabled,
+      paywallEnabled: _paywallEnabled,
+      homeTitleEn: _homeTitleEn.text.trim(),
+      homeTitleBn: _homeTitleBn.text.trim(),
+      homeTaglineEn: _homeTaglineEn.text.trim(),
+      homeTaglineBn: _homeTaglineBn.text.trim(),
+      authTitleEn: _authTitleEn.text.trim(),
+      authTitleBn: _authTitleBn.text.trim(),
+      authSubtitleEn: _authSubtitleEn.text.trim(),
+      authSubtitleBn: _authSubtitleBn.text.trim(),
+      guestLoginEnabled: _guestLogin,
     );
     final ok = await services.admin.saveSettings(settings);
+    // Mirror the admin's own change into the live control plane so the app they
+    // are holding updates immediately, not on the next launch.
+    services.remoteConfig.adopt(services.admin.settings);
     if (!mounted) return;
     setState(() => _saving = false);
     final String? error = services.admin.lastSyncError;
@@ -347,7 +402,7 @@ class _ConfigTabState extends State<_ConfigTab> {
             Expanded(
               child: _Field(
                 controller: _scans,
-                label: 'Free scans / day',
+                label: 'Free scans / day (-1 = ∞)',
                 keyboardType: TextInputType.number,
               ),
             ),
@@ -355,7 +410,7 @@ class _ConfigTabState extends State<_ConfigTab> {
             Expanded(
               child: _Field(
                 controller: _doubts,
-                label: 'Free doubts / day',
+                label: 'Free doubts / day (-1 = ∞)',
                 keyboardType: TextInputType.number,
               ),
             ),
@@ -368,6 +423,98 @@ class _ConfigTabState extends State<_ConfigTab> {
           title: const Text('Maintenance mode'),
           subtitle: const Text(
             'Shows the maintenance screen instead of the home page.',
+            style: TextStyle(fontSize: 11.5),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const _SectionTitle('AI & cost'),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _aiEnabled,
+          onChanged: (bool value) => setState(() => _aiEnabled = value),
+          title: const Text('AI enabled'),
+          subtitle: const Text(
+            'Off closes every scan and doubt app-wide and stops all AI spend.',
+            style: TextStyle(fontSize: 11.5),
+          ),
+        ),
+        _Field(
+          controller: _aiNoticeEn,
+          label: 'When AI is off — message (English)',
+          hint: 'e.g. Madam is back at 6pm today.',
+          maxLines: 2,
+        ),
+        const SizedBox(height: 10),
+        _Field(
+          controller: _aiNoticeBn,
+          label: 'When AI is off — message (বাংলা)',
+          maxLines: 2,
+        ),
+        const SizedBox(height: 20),
+        const _SectionTitle('Monetisation'),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _premiumEnabled,
+          onChanged: (bool value) => setState(() => _premiumEnabled = value),
+          title: const Text('Premium tab enabled'),
+          subtitle: const Text(
+            'Off hides the Premium tab entirely — the free-first launch.',
+            style: TextStyle(fontSize: 11.5),
+          ),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _paywallEnabled,
+          onChanged: _premiumEnabled
+              ? (bool value) => setState(() => _paywallEnabled = value)
+              : null,
+          title: const Text('Paywall purchase buttons'),
+          subtitle: const Text(
+            'Off shows a friendly limit message instead of asking for money.',
+            style: TextStyle(fontSize: 11.5),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const _SectionTitle('Home screen copy'),
+        _Field(controller: _homeTitleEn, label: 'Home title (English)'),
+        const SizedBox(height: 10),
+        _Field(controller: _homeTitleBn, label: 'Home title (বাংলা)'),
+        const SizedBox(height: 10),
+        _Field(
+          controller: _homeTaglineEn,
+          label: 'Home tagline (English)',
+          maxLines: 2,
+        ),
+        const SizedBox(height: 10),
+        _Field(
+          controller: _homeTaglineBn,
+          label: 'Home tagline (বাংলা)',
+          maxLines: 2,
+        ),
+        const SizedBox(height: 20),
+        const _SectionTitle('Login screen'),
+        _Field(controller: _authTitleEn, label: 'Login title (English)'),
+        const SizedBox(height: 10),
+        _Field(controller: _authTitleBn, label: 'Login title (বাংলা)'),
+        const SizedBox(height: 10),
+        _Field(
+          controller: _authSubtitleEn,
+          label: 'Login subtitle (English)',
+          maxLines: 2,
+        ),
+        const SizedBox(height: 10),
+        _Field(
+          controller: _authSubtitleBn,
+          label: 'Login subtitle (বাংলা)',
+          maxLines: 2,
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _guestLogin,
+          onChanged: (bool value) => setState(() => _guestLogin = value),
+          title: const Text('Allow “continue as guest”'),
+          subtitle: const Text(
+            'Off forces a real account before the app opens.',
             style: TextStyle(fontSize: 11.5),
           ),
         ),
@@ -388,6 +535,26 @@ class _ConfigTabState extends State<_ConfigTab> {
       ],
     );
   }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(
+          text.toUpperCase(),
+          style: const TextStyle(
+            fontSize: 11,
+            letterSpacing: 0.9,
+            fontWeight: FontWeight.w700,
+            color: AppColors.inkSoft,
+          ),
+        ),
+      );
 }
 
 class _Field extends StatelessWidget {

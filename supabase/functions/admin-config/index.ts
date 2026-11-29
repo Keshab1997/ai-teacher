@@ -18,6 +18,23 @@ const ALLOWED_KEYS = [
   "free_scans_per_day",
   "free_doubts_per_day",
   "maintenance_mode",
+  // 0008 — the runtime control plane. Keep this list in step with
+  // supabase/migrations/0008_runtime_control_plane.sql: a column that is not
+  // here is silently dropped from every save.
+  "ai_enabled",
+  "ai_enabled_notice_en",
+  "ai_enabled_notice_bn",
+  "premium_enabled",
+  "paywall_enabled",
+  "home_title_en",
+  "home_title_bn",
+  "home_tagline_en",
+  "home_tagline_bn",
+  "auth_title_en",
+  "auth_title_bn",
+  "auth_subtitle_en",
+  "auth_subtitle_bn",
+  "guest_login_enabled",
 ] as const;
 
 Deno.serve(async (req: Request): Promise<Response> => {
