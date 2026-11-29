@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ai_teacher/main.dart';
+import 'package:ai_teacher/models/scan_record.dart';
 import 'package:ai_teacher/screens/explain_screen.dart';
 import 'package:ai_teacher/screens/scan_screen.dart';
 import 'package:ai_teacher/screens/pdf_reader_screen.dart';
@@ -88,11 +89,11 @@ void main() {
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
 
-    await tester.scrollUntilVisible(find.text('Reading a paper book?'), 180,
+    await tester.scrollUntilVisible(find.text('Scan a book page'), 180,
         scrollable: find.byType(Scrollable).first);
     await tester.drag(find.byType(ListView).first, const Offset(0, -150));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Reading a paper book?'));
+    await tester.tap(find.text('Scan a book page'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ScanScreen), findsOneWidget);
@@ -110,6 +111,49 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('home-upload-pdf')));
     await tester.pumpAndSettle();
     expect(find.byType(PdfReaderScreen), findsOneWidget);
+  });
+
+  testWidgets('saved lesson replaces onboarding and resumes the correct page',
+      (tester) async {
+    final services = await _buildServices();
+    await services.scans.add(const ScanRecord(
+        id: 'lesson-1',
+        title: 'Our Environment',
+        subject: 'Science',
+        source: 'pdf',
+        extractedText: 'Plants use sunlight to make food.',
+        explanation: 'A saved explanation',
+        createdAtIso: '2026-11-29T12:00:00Z',
+        pageNumber: 4));
+    await tester.pumpWidget(
+        TeacherApp(services: services, initialShowOnboarding: false));
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey<String>('continue-lesson')), findsOneWidget);
+    expect(find.text('A little help, every step'), findsNothing);
+    expect(find.text('Science · Page 4'), findsWidgets);
+    await tester.scrollUntilVisible(find.text('Continue learning'), 120,
+        scrollable: find.byType(Scrollable).first);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -80));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue learning'));
+    await tester.pumpAndSettle();
+    final screen = tester.widget<ExplainScreen>(find.byType(ExplainScreen));
+    expect(screen.pageNumber, 4);
+    expect(screen.pageText, 'Plants use sunlight to make food.');
+    expect(screen.title, 'Our Environment');
+  });
+
+  testWidgets('first study shows guidance without a fake continue lesson',
+      (tester) async {
+    final services = await _buildServices();
+    await tester.pumpWidget(
+        TeacherApp(services: services, initialShowOnboarding: false));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('continue-lesson')), findsNothing);
+    await tester.scrollUntilVisible(find.text('A little help, every step'), 160,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('A little help, every step'), findsOneWidget);
   });
 
   testWidgets('scan explanation opens as a themed Hub chat',
@@ -141,6 +185,25 @@ void main() {
         find.textContaining('Plants use sunlight to make food.'), findsWidgets);
   });
 
+  testWidgets('narrow Bangla home supports larger text without overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final services = await _buildServices();
+    await services.preferences.setBangla(true);
+    await tester.pumpWidget(
+        TeacherApp(services: services, initialShowOnboarding: false));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey<String>('home-scan-page')), 180,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('home switches to বাংলা copy', (WidgetTester tester) async {
     final services = await _buildServices();
     await services.preferences.setBangla(true);
@@ -150,9 +213,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('কাগজের বই থেকে পড়ো'), 150,
+    await tester.scrollUntilVisible(find.text('বইয়ের পাতা তোলো'), 150,
         scrollable: find.byType(Scrollable).first);
-    expect(find.text('কাগজের বই থেকে পড়ো'), findsOneWidget);
+    expect(find.text('বইয়ের পাতা তোলো'), findsOneWidget);
     expect(find.text('PDF আপলোড করো'), findsOneWidget);
   });
 }
