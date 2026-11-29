@@ -230,4 +230,42 @@ void main() {
       }
     }
   });
+
+  testWidgets(
+      'ExplainScreen subject header auto-collapses on chat arrival and toggles on tap',
+      (WidgetTester tester) async {
+    _studioView(tester);
+    final services = await _services(true);
+    await _pumpStudio(
+      tester,
+      services,
+      const ExplainScreen(
+        subject: 'Science',
+        pageText: 'আমাদের পারিপার্শ্বিক পদার্থ',
+        pageNumber: 1,
+      ),
+      dark: false,
+    );
+
+    // Auto-collapsed once initial AI explanation arrives:
+    expect(find.byKey(const ValueKey('compact-subject-pill')), findsOneWidget);
+    expect(find.text('বদলাও'), findsNothing);
+
+    // Tapping the compact pill reveals the full subject card + Change button:
+    await tester.tap(find.byKey(const ValueKey('compact-subject-pill')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('compact-subject-pill')), findsNothing);
+    expect(find.text('বদলাও'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('collapse-subject-header')),
+      findsOneWidget,
+    );
+
+    // Tapping collapse folds it right back for full-screen reading:
+    await tester.tap(find.byKey(const ValueKey('collapse-subject-header')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('compact-subject-pill')), findsOneWidget);
+    expect(find.text('বদলাও'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

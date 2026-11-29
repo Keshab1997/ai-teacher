@@ -59,6 +59,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
   PageUnderstanding? _understanding;
   bool _identifying = false;
   bool _needsSubject = false;
+  bool _subjectExpanded = false;
   String? _inspectionError;
 
   TeacherServices get _services => TeacherScope.of(context);
@@ -622,6 +623,9 @@ class _ExplainScreenState extends State<ExplainScreen> {
             listenable: chat ?? Listenable.merge(<Listenable>[]),
             builder: (context, _) => IconButton(
               key: const ValueKey('chat-reading-preview'),
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               tooltip: services.isBangla ? 'পড়ার প্রিভিউ' : 'Reading preview',
               onPressed: chat != null &&
                       !chat.isGenerating &&
@@ -630,7 +634,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                       )
                   ? _openReading
                   : null,
-              icon: const Icon(Icons.auto_stories_outlined),
+              icon: const Icon(Icons.auto_stories_outlined, size: 20),
             ),
           ),
           ListenableBuilder(
@@ -642,24 +646,41 @@ class _ExplainScreenState extends State<ExplainScreen> {
                         !message.isError,
                   ) ??
                   false;
-              return TextButton.icon(
-                label: Text(
-                  _saving
-                      ? (services.isBangla ? 'সেভ হচ্ছে…' : 'Saving…')
-                      : _saved
-                          ? (services.isBangla ? 'সেভ হয়েছে' : 'Saved')
-                          : (services.isBangla ? 'পাঠ সেভ করো' : 'Save lesson'),
-                ),
-                onPressed: hasAnswer &&
-                        !_saving &&
-                        !_saved &&
-                        !(chat?.isGenerating ?? false)
-                    ? () => unawaited(_save())
-                    : null,
-                icon: Icon(
-                  _saved
-                      ? Icons.bookmark_added_rounded
-                      : Icons.bookmark_add_outlined,
+              return Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  label: Text(
+                    _saving
+                        ? (services.isBangla ? 'সেভ হচ্ছে…' : 'Saving…')
+                        : _saved
+                            ? (services.isBangla ? 'সেভ হয়েছে' : 'Saved')
+                            : (services.isBangla
+                                ? 'পাঠ সেভ করো'
+                                : 'Save lesson'),
+                  ),
+                  onPressed: hasAnswer &&
+                          !_saving &&
+                          !_saved &&
+                          !(chat?.isGenerating ?? false)
+                      ? () => unawaited(_save())
+                      : null,
+                  icon: Icon(
+                    _saved
+                        ? Icons.bookmark_added_rounded
+                        : Icons.bookmark_add_outlined,
+                    size: 18,
+                  ),
                 ),
               );
             },
@@ -670,15 +691,51 @@ class _ExplainScreenState extends State<ExplainScreen> {
         child: SafeArea(
           child: Column(
             children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                child: _lessonHeader(services),
+              ListenableBuilder(
+                listenable: chat ?? Listenable.merge(<Listenable>[]),
+                builder: (BuildContext context, Widget? _) {
+                  final bool hasConversation = chat != null &&
+                      (chat.messages.isNotEmpty || chat.isGenerating);
+                  final bool compact = hasConversation &&
+                      !_identifying &&
+                      !_needsSubject &&
+                      _inspectionError == null &&
+                      !_subjectExpanded;
+                  return AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            compact ? 4 : 6,
+                            16,
+                            compact ? 4 : 6,
+                          ),
+                          child: _lessonHeader(
+                            services,
+                            compact: compact,
+                            canCollapse: hasConversation &&
+                                !_identifying &&
+                                !_needsSubject &&
+                                _inspectionError == null,
+                          ),
+                        ),
+                        if (!compact &&
+                            widget.imageBytes == null &&
+                            widget.pageText != null)
+                          _PageTextPreview(
+                            text: widget.pageText!,
+                            pageNumber: widget.pageNumber,
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
-              if (widget.imageBytes == null && widget.pageText != null)
-                _PageTextPreview(
-                  text: widget.pageText!,
-                  pageNumber: widget.pageNumber,
-                ),
               Expanded(
                 child: chat == null
                     ? Center(
@@ -826,8 +883,66 @@ class _ExplainScreenState extends State<ExplainScreen> {
     );
   }
 
-  Widget _lessonHeader(TeacherServices services) {
+  Widget _lessonHeader(
+    TeacherServices services, {
+    bool compact = false,
+    bool canCollapse = false,
+  }) {
     final bn = services.isBangla;
+    if (compact) {
+      final topic = _understanding?.topic.trim() ?? '';
+      return StudySurfaceCard(
+        key: const ValueKey('compact-subject-pill'),
+        borderRadius: 16,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        onTap: () => setState(() => _subjectExpanded = true),
+        child: Row(
+          children: <Widget>[
+            Flexible(
+              flex: 0,
+              child: SubjectAccentBadge(
+                subject: _activeSubject,
+                compact: true,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${bn ? 'বিষয়' : 'Subject'}: $_activeSubject',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+            if (topic.isNotEmpty) ...<Widget>[
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  topic,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(width: 4),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 19,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ],
+        ),
+      );
+    }
+
     return StudySurfaceCard(
       backgroundColor: AppColors.indigoDeep,
       accentColor: AppColors.marigold,
@@ -903,22 +1018,40 @@ class _ExplainScreenState extends State<ExplainScreen> {
             ),
           ),
           const SizedBox(width: 4),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.white,
-              disabledForegroundColor: Colors.white54,
-              backgroundColor: Colors.white.withValues(alpha: .1),
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              minimumSize: const Size(48, 36),
-              textStyle: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  disabledForegroundColor: Colors.white54,
+                  backgroundColor: Colors.white.withValues(alpha: .1),
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  minimumSize: const Size(48, 36),
+                  textStyle: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onPressed: _identifying || (_chat?.isGenerating ?? false)
+                    ? null
+                    : () => unawaited(_chooseSubject()),
+                child: Text(bn ? 'বদলাও' : 'Change'),
               ),
-            ),
-            onPressed: _identifying || (_chat?.isGenerating ?? false)
-                ? null
-                : () => unawaited(_chooseSubject()),
-            child: Text(bn ? 'বদলাও' : 'Change'),
+              if (canCollapse)
+                IconButton(
+                  key: const ValueKey('collapse-subject-header'),
+                  visualDensity: VisualDensity.compact,
+                  tooltip: bn ? 'সংক্ষিপ্ত করো' : 'Collapse',
+                  onPressed: () => setState(() => _subjectExpanded = false),
+                  icon: const Icon(
+                    Icons.keyboard_arrow_up_rounded,
+                    color: Colors.white70,
+                    size: 20,
+                  ),
+                ),
+            ],
           ),
         ],
       ),
