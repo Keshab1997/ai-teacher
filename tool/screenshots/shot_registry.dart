@@ -1,3 +1,4 @@
+import 'package:ai_teacher/screens/profile_screen.dart';
 import 'package:ai_teacher/services/student_profile_service.dart';
 import 'package:ai_teacher/models/scan_record.dart';
 import 'package:ai_teacher/services/scan_store.dart';
@@ -45,6 +46,7 @@ final ShotEnv env = ShotEnv(
     // shared English one, so a shot never lies about the language it renders.
     services: (shot.name == 'home_returning' ||
             shot.name == 'profile_demo' ||
+            shot.name == 'subject_picker' ||
             shot.name.startsWith('saved_'))
         ? _returningServices!
         : (shot.name.endsWith('_bangla') ? _servicesBn! : _services!),
@@ -147,6 +149,14 @@ TeacherServices? _servicesBn;
 TeacherServices? _returningServices;
 
 final List<Shot> shots = <Shot>[
+  Shot(
+      name: 'subject_picker',
+      dark: false,
+      logicalSize: const Size(390, 1050),
+      build: () => Scaffold(
+          body: SafeArea(
+              child: StudentProfileEditor(
+                  service: _returningServices!.studentProfile, bn: false)))),
   Shot(
       name: 'saved_lessons',
       dark: false,

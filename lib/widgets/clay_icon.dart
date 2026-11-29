@@ -20,6 +20,7 @@ class ClayIcon extends StatelessWidget {
             'pdf' => Icons.upload_file_rounded,
             'camera' => Icons.photo_camera_rounded,
             'home' => Icons.home_rounded,
+            'profile' => Icons.person_rounded,
             'settings' => Icons.settings_rounded,
             _ => Icons.menu_book_rounded,
           },

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/student_profile_service.dart';
+import '../services/subject_catalog.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import 'auth_screen.dart';
@@ -24,7 +25,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
-        builder: (_) => _ProfileEditor(
+        builder: (_) => StudentProfileEditor(
             service: services.studentProfile, bn: services.isBangla));
     if (saved == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -254,7 +255,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                     .withValues(alpha: 0.6),
                                                 borderRadius:
                                                     BorderRadius.circular(12)),
-                                            child: Text(subject,
+                                            child: Text(SubjectCatalog.label(subject, bn),
                                                 style: TextStyle(
                                                     color: colors
                                                         .onPrimaryContainer,
@@ -708,50 +709,85 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-class _ProfileEditor extends StatefulWidget {
-  const _ProfileEditor({required this.service, required this.bn});
+class StudentProfileEditor extends StatefulWidget {
+  const StudentProfileEditor(
+      {super.key, required this.service, required this.bn});
   final StudentProfileService service;
   final bool bn;
   @override
-  State<_ProfileEditor> createState() => _ProfileEditorState();
+  State<StudentProfileEditor> createState() => _ProfileEditorState();
 }
 
-class _ProfileEditorState extends State<_ProfileEditor> {
+class _ProfileEditorState extends State<StudentProfileEditor> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.service.profile?.name);
   late final _class =
       TextEditingController(text: widget.service.profile?.classLevel);
   late final _board =
       TextEditingController(text: widget.service.profile?.board);
-  late final _subjects =
-      TextEditingController(text: widget.service.profile?.subjects.join(', '));
+  final _custom = TextEditingController();
+  late String? _grade = SubjectCatalog.gradeOf(_class.text)?.toString() ??
+      (_class.text.isEmpty ? null : 'other');
+  late String? _selectedBoard =
+      SubjectCatalog.boards.contains(_board.text.trim().toUpperCase())
+          ? _board.text.trim().toUpperCase()
+          : (_board.text.isEmpty ? null : 'other');
+  late final Set<String> _selected = <String>{
+    ...(widget.service.profile?.subjects ?? <String>[])
+        .map(SubjectCatalog.canonical)
+  };
   bool _saving = false;
   bool _failed = false;
+  String? _customError;
+
   @override
   void dispose() {
     _name.dispose();
     _class.dispose();
     _board.dispose();
-    _subjects.dispose();
+    _custom.dispose();
     super.dispose();
   }
 
+  bool _addCustom() {
+    final values = _custom.text
+        .split(RegExp(r'[,，،\n]'))
+        .map(SubjectCatalog.canonical)
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final added = <String>[];
+    for (final value in values) {
+      if (!_selected.any((s) => s.toLowerCase() == value.toLowerCase()) &&
+          !added.any((s) => s.toLowerCase() == value.toLowerCase())) {
+        added.add(value);
+      }
+    }
+    if (values.any((s) => s.length > 60) ||
+        _selected.length + added.length > 20) {
+      setState(() => _customError = widget.bn
+          ? 'সর্বোচ্চ ২০টি বিষয়; প্রতিটির নাম ৬০ অক্ষরের মধ্যে দাও।'
+          : 'Up to 20 subjects, each no longer than 60 characters.');
+      return false;
+    }
+    setState(() {
+      _selected.addAll(added);
+      _custom.clear();
+      _customError = null;
+    });
+    return true;
+  }
+
   Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
+    if (!_addCustom() || !_form.currentState!.validate()) return;
     setState(() {
       _saving = true;
       _failed = false;
     });
     final ok = await widget.service.save(StudentProfile(
         name: _name.text.trim(),
-        classLevel: _class.text.trim(),
-        board: _board.text.trim(),
-        subjects: _subjects.text
-            .split(RegExp('[,，،\\n]'))
-            .map((s) => s.trim())
-            .where((s) => s.isNotEmpty)
-            .toSet()
-            .toList()));
+        classLevel: _grade == 'other' ? _class.text.trim() : _grade!,
+        board: _selectedBoard == 'other' ? _board.text.trim() : _selectedBoard!,
+        subjects: _selected.toList()));
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context, true);
@@ -766,6 +802,11 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   @override
   Widget build(BuildContext context) {
     final bn = widget.bn;
+    final suggestions = SubjectCatalog.suggestions(
+        _selectedBoard == 'other' ? _board.text : (_selectedBoard ?? ''),
+        _grade == 'other' ? _class.text : (_grade ?? ''));
+    final options = <String>{...suggestions, ..._selected}.toList();
+    final colors = Theme.of(context).colorScheme;
     return Padding(
         padding: EdgeInsets.fromLTRB(
             22, 0, 22, MediaQuery.viewInsetsOf(context).bottom + 22),
@@ -778,28 +819,175 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                     children: <Widget>[
                       Text(
                           bn ? 'তোমার পড়াশোনার পরিচয়' : 'Your learning profile',
-                          style: Theme.of(context).textTheme.titleLarge),
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w800)),
                       const SizedBox(height: 16),
                       _field(_name, bn ? 'তোমার নাম' : 'Your name', 80),
-                      _field(
-                          _class, bn ? 'কোন ক্লাসে পড়ো?' : 'Class / grade', 40),
-                      _field(
-                          _board,
+                      DropdownButtonFormField<String>(
+                          key: const ValueKey<String>('profile-class'),
+                          initialValue: _grade,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                              labelText: bn ? 'ক্লাস' : 'Class / grade'),
+                          items: <DropdownMenuItem<String>>[
+                            for (int i = 1; i <= 12; i++)
+                              DropdownMenuItem(
+                                  value: '$i',
+                                  child: Text('${bn ? 'ক্লাস' : 'Class'} $i')),
+                            DropdownMenuItem(
+                                value: 'other',
+                                child: Text(bn
+                                    ? 'অন্য ক্লাস / নিজে লিখব'
+                                    : 'Other / enter manually')),
+                          ],
+                          onChanged: _saving
+                              ? null
+                              : (value) => setState(() => _grade = value),
+                          validator: (value) => value == null
+                              ? (bn ? 'ক্লাস বেছে নাও' : 'Choose your class')
+                              : null),
+                      const SizedBox(height: 14),
+                      if (_grade == 'other')
+                        _field(_class,
+                            bn ? 'তোমার ক্লাস লিখো' : 'Enter your class', 40,
+                            refresh: true),
+                      DropdownButtonFormField<String>(
+                          key: const ValueKey<String>('profile-board'),
+                          initialValue: _selectedBoard,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                              labelText: bn ? 'বোর্ড' : 'Education board'),
+                          items: <DropdownMenuItem<String>>[
+                            ...SubjectCatalog.boards.map((s) =>
+                                DropdownMenuItem(value: s, child: Text(s))),
+                            DropdownMenuItem(
+                                value: 'other',
+                                child: Text(bn
+                                    ? 'অন্য বোর্ড / নিজে লিখব'
+                                    : 'Other / enter manually')),
+                          ],
+                          onChanged: _saving
+                              ? null
+                              : (value) =>
+                                  setState(() => _selectedBoard = value),
+                          validator: (value) => value == null
+                              ? (bn ? 'বোর্ড বেছে নাও' : 'Choose your board')
+                              : null),
+                      const SizedBox(height: 14),
+                      if (_selectedBoard == 'other')
+                        _field(_board,
+                            bn ? 'তোমার বোর্ড লিখো' : 'Enter your board', 80,
+                            refresh: true),
+                      Text(
                           bn
-                              ? 'বোর্ড (যেমন WBBSE, CBSE)'
-                              : 'Board (e.g. WBBSE, CBSE, ICSE)',
-                          80),
-                      _field(
-                          _subjects,
+                              ? 'বিষয়গুলো টিক দাও (${_selected.length}/২০)'
+                              : 'Choose your subjects (${_selected.length}/20)',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 15)),
+                      const SizedBox(height: 8),
+                      Text(
                           bn
-                              ? 'বিষয়গুলো (কমা দিয়ে আলাদা করো)'
-                              : 'Subjects (separate with commas)',
-                          500),
+                              ? 'ক্লাস ও বোর্ড অনুযায়ী কিছু প্রস্তাব। স্কুল/স্ট্রিম অনুযায়ী বিষয় আলাদা হতে পারে—নিজের বিষয়গুলোই বেছে নাও।'
+                              : 'Starter suggestions for your class and board, not an official syllabus. Choose only your school/stream subjects.',
+                          style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 12,
+                              height: 1.5)),
+                      if (suggestions.isEmpty)
+                        Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text(
+                                bn
+                                    ? 'এই ক্লাস/বোর্ডের তালিকা নেই। নিচে নিজের বিষয় যোগ করো।'
+                                    : 'No preset for this class/board yet. Add your subjects below.',
+                                style: TextStyle(
+                                    color: colors.primary, fontSize: 12))),
+                      const SizedBox(height: 10),
+                      FormField<int>(
+                          validator: (_) => _selected.isEmpty
+                              ? (bn
+                                  ? 'অন্তত একটি বিষয় বেছে নাও বা যোগ করো'
+                                  : 'Choose or add at least one subject')
+                              : null,
+                          builder: (state) => Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Wrap(
+                                        spacing: 8,
+                                        runSpacing: 6,
+                                        children: options
+                                            .map((subject) => FilterChip(
+                                                  label: Text(
+                                                      SubjectCatalog.label(
+                                                          subject, bn)),
+                                                  selected: _selected
+                                                      .contains(subject),
+                                                  onSelected: _saving
+                                                      ? null
+                                                      : (selected) =>
+                                                          setState(() {
+                                                            if (!selected) {
+                                                              _selected.remove(
+                                                                  subject);
+                                                            } else if (_selected
+                                                                    .length <
+                                                                20) {
+                                                              _selected
+                                                                  .add(subject);
+                                                            } else {
+                                                              _customError = bn
+                                                                  ? 'সর্বোচ্চ ২০টি বিষয় বেছে নিতে পারো।'
+                                                                  : 'Choose up to 20 subjects.';
+                                                            }
+                                                          }),
+                                                ))
+                                            .toList()),
+                                    if (state.hasError)
+                                      Text(state.errorText!,
+                                          style: TextStyle(
+                                              color: colors.error,
+                                              fontSize: 12)),
+                                  ])),
+                      const SizedBox(height: 18),
+                      Text(
+                          bn
+                              ? 'তালিকায় নেই? নিজের বিষয় যোগ করো'
+                              : 'Not listed? Add your own subject',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700, fontSize: 13)),
+                      const SizedBox(height: 8),
+                      TextField(
+                          key: const ValueKey<String>('custom-subject'),
+                          controller: _custom,
+                          enabled: !_saving,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _addCustom(),
+                          decoration: InputDecoration(
+                              hintText: bn
+                                  ? 'যেমন: সংস্কৃত, Music'
+                                  : 'e.g. Sanskrit, Music',
+                              errorText: _customError,
+                              suffixIcon: IconButton(
+                                  tooltip: bn ? 'বিষয় যোগ করো' : 'Add subject',
+                                  onPressed: _saving ? null : _addCustom,
+                                  icon: const Icon(
+                                      Icons.add_circle_outline_rounded)))),
+                      const SizedBox(height: 8),
+                      Text(
+                          bn
+                              ? 'ক্লাস বা বোর্ড বদলালেও আগের বাছাই মুছে যাবে না। প্রয়োজন না হলে টিক সরিয়ে দাও।'
+                              : 'Changing class or board keeps your selections. Untick anything you no longer study.',
+                          style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 11,
+                              height: 1.5)),
                       if (_failed)
                         Text(bn
                             ? 'সেভ হয়নি। সংযোগ ও বিষয়গুলো দেখে আবার চেষ্টা করো।'
                             : 'Not saved. Check your connection and subjects, then retry.'),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       FilledButton(
                           onPressed: _saving ? null : _save,
                           child: Text(_saving
@@ -808,14 +996,15 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                     ]))));
   }
 
-  Widget _field(
-          TextEditingController controller, String label, int max) =>
+  Widget _field(TextEditingController controller, String label, int max,
+          {bool refresh = false}) =>
       Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: TextFormField(
               controller: controller,
               enabled: !_saving,
               maxLength: max,
+              onChanged: refresh ? (_) => setState(() {}) : null,
               decoration: InputDecoration(labelText: label, counterText: ''),
               validator: (value) => value == null || value.trim().isEmpty
                   ? (widget.bn ? 'এই তথ্যটি দাও' : 'Required')

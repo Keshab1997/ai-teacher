@@ -125,8 +125,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               label: services.strings.navMyStudy,
             ),
             NavigationDestination(
-              icon: const Icon(Icons.person_outline_rounded),
-              selectedIcon: const Icon(Icons.person_rounded),
+              icon: const ClayIcon('profile', size: 32),
+              selectedIcon: const ClayIcon('profile', size: 36),
               label: services.isBangla ? 'প্রোফাইল' : 'Profile',
             ),
             NavigationDestination(
