@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../widgets/clay_icon.dart';
 import '../widgets/lesson_rich_text.dart';
 import '../widgets/premium_gate.dart';
+import 'revision_deck_screen.dart';
 
 String homeworkStatus(String status, bool bn) => switch (status) {
       'reviewed' => bn ? 'দেখা হয়েছে' : 'Reviewed',
@@ -60,6 +61,23 @@ class _HomeworkListScreenState extends State<HomeworkListScreen> {
                     ? 'MCQ practice আর বড় প্রশ্নের পড়ার পরামর্শ।'
                     : 'MCQ practice and long-answer study suggestions.',
               ),
+              if (store.records.any((r) => r.status == 'reviewed')) ...[
+                const SizedBox(height: 14),
+                FilledButton.tonalIcon(
+                  key: const ValueKey<String>('open-revision-deck'),
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => const RevisionDeckScreen(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.style_rounded),
+                  label: Text(
+                    bn
+                        ? 'ফ্ল্যাশকার্ড রিভিশন ডেক খোলো'
+                        : 'Open flashcard revision deck',
+                  ),
+                ),
+              ],
               const SizedBox(height: 18),
               Wrap(
                 spacing: 8,
@@ -594,6 +612,24 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
                           bn
                               ? 'আবার practice · AI খরচ নেই'
                               : 'Practise again · No AI cost',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton.tonalIcon(
+                        key: const ValueKey<String>('practice-task-flashcards'),
+                        onPressed: _busy
+                            ? null
+                            : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        RevisionDeckScreen(singleTask: task),
+                                  ),
+                                ),
+                        icon: const Icon(Icons.style_rounded),
+                        label: Text(
+                          bn
+                              ? 'ফ্ল্যাশকার্ড রিভিশন · AI খরচ নেই'
+                              : 'Practice flashcards · No AI cost',
                         ),
                       ),
                     ]),
