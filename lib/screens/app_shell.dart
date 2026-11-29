@@ -61,7 +61,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   void _accountChanged() {
     if (_user == _session?.userId) return;
-    _user = _session?.userId;
+    setState(() {
+      _user = _session?.userId;
+      _index = 0;
+    });
     scheduleMicrotask(() {
       if (mounted) _sync();
     });
@@ -98,6 +101,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       listenable: services.preferences,
       builder: (context, _) => Scaffold(
         body: IndexedStack(
+          key: ValueKey('account-tabs:${_user ?? 'signed_out'}'),
           index: _index,
           children: <Widget>[
             HomeScreen(onOpenTab: _goToTab),

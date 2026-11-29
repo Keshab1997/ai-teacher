@@ -8,8 +8,10 @@ server-verified callbacks/account binding take effect. Live metadata before
 migration showed zero Play subscription rows and zero duplicate token groups;
 no real student subscription was reassigned by this migration.
 
-`PLAY_SERVICE_ACCOUNT_JSON` was absent during setup inspection. Real Play API
-verification, acknowledgement and license-test purchase acceptance are pending.
+`PLAY_SERVICE_ACCOUNT_JSON` was initially absent; its secret name is now
+confirmed present after owner setup. Its value was not retrieved. Real Play API
+permissions/authentication, acknowledgement and license-test purchase acceptance
+are pending, deferred by the owner until the remaining work is batched.
 No secret values were retrieved, no Google key created, no paid purchase made,
 and no Play Console or monetisation switch changed by the agent.
 

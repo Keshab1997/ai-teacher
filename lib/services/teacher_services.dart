@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
+import 'local_first_store.dart';
 import 'admin_service.dart';
 import 'ai_teacher_service.dart';
 import 'app_preferences.dart';
@@ -60,6 +61,44 @@ class TeacherServices {
               '${task.review?.toJson() ?? ''}\n${task.submission}\n'
               '${task.suggestions.map((s) => '${s.question}: ${s.keyPoints.join('; ')}; ${s.revise}').join('\n')}',
         ));
+  }
+
+  /// Local cleanup never emits cloud DELETE operations or clears device-only
+  /// / other-account data. Session lock blocks anonymous re-creation meanwhile.
+  Future<void> _purgeAccount(String owner) async {
+    for (final store in <LocalFirstStore<dynamic>>[scans, homework, memory]) {
+      await store.purgeAccount(owner);
+    }
+  }
+
+  Future<void> recoverAccountCleanup() async {
+    await supabase?.finishPendingCleanup(_purgeAccount);
+  }
+
+  bool get hasUnsyncedAccountData =>
+      scans.hasPending || homework.hasPending || memory.hasPending;
+  Future<void> closeAccount({required bool deleteCloud}) async {
+    final session = supabase;
+    final owner = session?.userId;
+    if (session == null || owner == null) throw StateError('Sign in required');
+    final stores = <LocalFirstStore<dynamic>>[scans, homework, memory];
+    await session.closeAccount(
+        expectedOwner: owner,
+        deleteCloud: deleteCloud,
+        pause: () async {
+          try {
+            await voice.stop();
+          } catch (_) {/* Optional speech backend. */}
+          for (final store in stores) {
+            await store.pauseAccount(owner);
+          }
+        },
+        purge: () => _purgeAccount(owner),
+        resume: () {
+          for (final store in stores) {
+            store.resumeAccount(owner);
+          }
+        });
   }
 
   late final StudentProfileService studentProfile =

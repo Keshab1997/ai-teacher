@@ -16,6 +16,7 @@ import '../app_config.dart';
 import '../services/teacher_services.dart';
 import 'admin/admin_gate_screen.dart';
 import 'auth_screen.dart';
+import '../widgets/account_data_actions.dart';
 import '../main.dart';
 import '../services/app_preferences.dart';
 import '../services/teacher_strings.dart';
@@ -301,6 +302,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
               ),
+              const AccountDataActions(),
               const SizedBox(height: 20),
               Text(
                 strings.admin,

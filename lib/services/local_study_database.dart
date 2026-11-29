@@ -29,6 +29,23 @@ class LocalStudyDatabase {
     }
   }
 
+  /// Delete exact owner-scoped keys from every backing store; never clear the
+  /// whole box or another user's envelope. Hive deletion is flushed to disk.
+  Future<void> removeKeys(Iterable<String> keys) async {
+    final exact = keys.toSet();
+    if (_box != null) {
+      await _box.deleteAll(exact);
+      await _box.compact();
+      await _box.flush();
+    }
+    for (final key in exact) {
+      if (_prefs != null && !await _prefs.remove(key)) {
+        throw StateError('Local cleanup failed');
+      }
+      _memory.remove(key);
+    }
+  }
+
   Future<void> write(String key, String value) async {
     if (_box != null) {
       await _box.put(key, value);

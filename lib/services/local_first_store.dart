@@ -43,7 +43,7 @@ class LocalFirstStore<T> extends ChangeNotifier {
   Future<void>? _flight;
   int? _flightGeneration;
   Timer? _retry;
-  bool _disposed = false;
+  bool _disposed = false, _accountPaused = false;
   bool busy = false;
   String? error;
   String? get ownerIdentity => _owner;
@@ -64,6 +64,42 @@ class LocalFirstStore<T> extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// Freeze local edits/downloads and invalidate every late completion before
+  /// account deletion or device-only purge. Already sent HTTP uses its old JWT.
+  Future<void> pauseAccount(String owner) async {
+    if (_owner != owner) throw StateError('Account changed');
+    _accountPaused = true;
+    _generation++;
+    _revision++;
+    _retry?.cancel();
+    await _writes;
+  }
+
+  Future<void> purgeAccount(String owner) async {
+    if (_owner == owner && !_accountPaused) {
+      throw StateError('Account cleanup not paused');
+    }
+    await _writes;
+    await _db.removeKeys([
+      'local_first_v1:$table:account:$owner',
+      '${legacyKey}_$owner',
+      '${legacyKey}_${owner}_pending',
+    ]);
+    if (_owner == owner) {
+      _records.clear();
+      _pending.clear();
+      _next = 0;
+      error = null;
+      _notify();
+    }
+  }
+
+  void resumeAccount(String owner) {
+    if (_owner != owner) return;
+    _accountPaused = false;
+    _notify();
+  }
+
   void bindSession(SupabaseSessionService? session) {
     if (_session == session) return;
     _session?.removeListener(_accountChanged);
@@ -82,6 +118,7 @@ class LocalFirstStore<T> extends ChangeNotifier {
   void _accountChanged() {
     if (_owner == _session?.userId) return;
     _owner = _session?.userId;
+    _accountPaused = false;
     _generation++;
     _revision++;
     _retry?.cancel();
@@ -162,7 +199,7 @@ class LocalFirstStore<T> extends ChangeNotifier {
     final epoch = _generation;
     final key = _key;
     final result = _writes.then((_) async {
-      if (_disposed || epoch != _generation) {
+      if (_disposed || _accountPaused || epoch != _generation) {
         throw StateError('Account changed');
       }
       if (expectedRevision != null && expectedRevision != _revision) return;
@@ -171,7 +208,7 @@ class LocalFirstStore<T> extends ChangeNotifier {
           _pending.map((r) => Map<String, dynamic>.from(r)).toList();
       change(rows, pending);
       await _db.write(key, _envelope(rows, pending));
-      if (_disposed || epoch != _generation) {
+      if (_disposed || _accountPaused || epoch != _generation) {
         throw StateError('Account changed');
       }
       _records
@@ -188,6 +225,7 @@ class LocalFirstStore<T> extends ChangeNotifier {
   }
 
   void _requireOwner() {
+    if (_accountPaused) throw StateError('Account cleanup in progress');
     if (isCloud && (_owner == null || _owner != _session?.userId)) {
       throw StateError('Sign-in required');
     }
@@ -257,7 +295,9 @@ class LocalFirstStore<T> extends ChangeNotifier {
   }
 
   Future<void> sync() {
-    if (_disposed || !isCloud || _owner == null) return Future<void>.value();
+    if (_disposed || _accountPaused || !isCloud || _owner == null) {
+      return Future<void>.value();
+    }
     final active = _flight;
     if (active != null) {
       if (_flightGeneration == _generation) return active;
@@ -286,6 +326,11 @@ class LocalFirstStore<T> extends ChangeNotifier {
       }
       if (epoch != _generation || owner != _session?.userId) return;
       while (_pending.isNotEmpty) {
+        if (_accountPaused ||
+            epoch != _generation ||
+            owner != _session?.userId) {
+          return;
+        }
         final op = Map<String, dynamic>.from(_pending.first);
         final id = Uri.encodeQueryComponent('${op['id']}');
         if (op['op'] == 'put') {
@@ -323,7 +368,7 @@ class LocalFirstStore<T> extends ChangeNotifier {
 
   Future<void> refresh() async {
     await _writes;
-    if (_disposed || !isCloud || _owner == null) return;
+    if (_disposed || _accountPaused || !isCloud || _owner == null) return;
     final epoch = _generation;
     final owner = _owner;
     await sync();

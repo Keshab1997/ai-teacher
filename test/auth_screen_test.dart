@@ -197,6 +197,9 @@ void main() {
     expect(find.text('riya@example.com'), findsOneWidget);
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
+    expect(session.userId, 'user-1');
+    await tester.tap(find.text('Keep cache & sign out'));
+    await tester.pumpAndSettle();
     expect(find.text('riya@example.com'), findsNothing);
   });
 }

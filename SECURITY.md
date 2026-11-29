@@ -45,8 +45,8 @@ redeploy cannot reopen the old route. `verify_jwt=false` on this tombstone only
 allows all callers to receive the upgrade notice; it grants no AI access.
 Old app versions must upgrade. The supported route remains `teacher-ai`.
 Purchase verification hardening is implemented in migration 0018 and the
-verifier/client wiring. Play credentials and real-store acceptance remain
-pending; see [Play setup and lifecycle](docs/PLAY_BILLING_SETUP.md). Play premium
+verifier/client wiring. The Play credential secret name has since been confirmed present, but actual
+Google permission/authentication and real-store acceptance remain pending; see [Play setup and lifecycle](docs/PLAY_BILLING_SETUP.md). Play premium
 is a 15-minute verified lease, refreshed on activity after five minutes; refunds
 are not instant RTDN notifications. Trusted non-Play/admin grants retain their
 previous policy. Automated quota/admin/kill-switch tests do not
@@ -60,6 +60,21 @@ PGLITE_MODULE=file:///var/tmp/profile-security/node_modules/@electric-sql/pglite
 /var/tmp/teacher-gate-tests/node_modules/.bin/tsx supabase/tests/teacher_gate_handler_test.ts
 flutter test test/server_ai_transport_test.dart
 ```
+
+## Account deletion (0019)
+
+Settings distinguishes keep-cache sign-out, exact-owner device purge and account
+deletion. Destructive actions require a warning followed by typed confirmation.
+The parameterless self-delete RPC rejects missing identity and is granted only
+to authenticated callers; its target is always `auth.uid()`. Account-owned app
+rows cascade, while promo actor references are anonymized. No real account was
+deleted during implementation. Local writes/sync are frozen and epoch guards
+reject late responses before owner-specific Hive/outbox/legacy cleanup. A durable
+retry marker handles local failure; recovered cleanup is not proof of a completed
+cloud deletion. Exported backups, external/provider logs and other devices'
+offline copies are not erased by this device's cleanup. Google Play billing must
+be cancelled separately. See [lifecycle and deferred acceptance](docs/ACCOUNT_DELETION.md).
+External deletion-request URL/Play Console verification remains owner-pending.
 
 ## Learning-profile permissions
 

@@ -97,6 +97,19 @@ class SupabaseSessionService extends ChangeNotifier {
 
   SupabaseSession? _session;
   bool _busy = false;
+  bool _closingAccount = false;
+  int _authEpoch = 0;
+  bool get closingAccount => _closingAccount;
+  static const _cleanupKey = 'ai_teacher_pending_account_cleanup_v1';
+  static const _cleanupNoticeKey = 'ai_teacher_account_cleanup_recovered_v1';
+  bool get cleanupRecoveryNotice => _prefs?.getBool(_cleanupNoticeKey) ?? false;
+  Future<void> dismissCleanupNotice() async {
+    await _prefs?.remove(_cleanupNoticeKey);
+    notifyListeners();
+  }
+
+  String? get pendingCleanupOwner => _prefs?.getString(_cleanupKey);
+
   String? _lastError;
   bool _pendingConfirmation = false;
 
@@ -149,13 +162,19 @@ class SupabaseSessionService extends ChangeNotifier {
     }
   }
 
+  Future<void> _sessionWrites = Future<void>.value();
   Future<void> _persist() async {
-    final SupabaseSession? current = _session;
-    if (current == null) {
-      await _prefs?.remove(_prefsKey);
-    } else {
-      await _prefs?.setString(_prefsKey, jsonEncode(current.toJson()));
-    }
+    final current = _session;
+    final epoch = _authEpoch;
+    final write = _sessionWrites.then((_) async {
+      if (epoch != _authEpoch || _prefs == null) return;
+      final ok = current == null
+          ? await _prefs.remove(_prefsKey)
+          : await _prefs.setString(_prefsKey, jsonEncode(current.toJson()));
+      if (!ok) throw StateError('Session storage update failed');
+    });
+    _sessionWrites = write.catchError((Object _) {});
+    await write;
     notifyListeners();
   }
 
@@ -212,6 +231,11 @@ class SupabaseSessionService extends ChangeNotifier {
     String path,
     Map<String, dynamic> body,
   ) async {
+    final epoch = _authEpoch;
+    if (_closingAccount || pendingCleanupOwner != null) {
+      throw const SupabaseSessionException(
+          'account_busy', 'Account cleanup in progress.');
+    }
     if (!isConfigured) {
       throw const SupabaseSessionException(
         'not_configured',
@@ -250,6 +274,10 @@ class SupabaseSessionService extends ChangeNotifier {
         'bad_response',
         'Supabase returned no access token.',
       );
+    }
+    if (_closingAccount || epoch != _authEpoch) {
+      throw const SupabaseSessionException(
+          'account_changed', 'Account changed. Try again.');
     }
     _session = session;
     _lastError = null;
@@ -344,6 +372,7 @@ class SupabaseSessionService extends ChangeNotifier {
   /// (`app_links`); step 4 is [completeOAuth]. Returns the URL that was opened
   /// so the caller can show it, or null when the build has no provider.
   Future<String?> startOAuth(String provider) async {
+    if (_closingAccount || pendingCleanupOwner != null) return null;
     if (!isConfigured) {
       _lastError = 'SUPABASE_URL and SUPABASE_ANON_KEY are missing.';
       notifyListeners();
@@ -368,6 +397,8 @@ class SupabaseSessionService extends ChangeNotifier {
 
   /// Exchanges the `code` from the redirect for a real session.
   Future<bool> completeOAuth(Uri redirect) async {
+    if (_closingAccount || pendingCleanupOwner != null) return false;
+    final epoch = _authEpoch;
     final String? code = redirect.queryParameters['code'];
     final String? verifier = _codeVerifier;
     final String? providerError =
@@ -403,6 +434,7 @@ class SupabaseSessionService extends ChangeNotifier {
         return false;
       }
       _codeVerifier = null;
+      if (_closingAccount || epoch != _authEpoch) return false;
       _session = _sessionFromJson(
         jsonDecode(response.body) as Map<String, dynamic>,
       );
@@ -434,7 +466,13 @@ class SupabaseSessionService extends ChangeNotifier {
     required String accessToken,
     required String refreshToken,
   }) async {
-    if (accessToken.isEmpty || !isConfigured) return false;
+    if (accessToken.isEmpty ||
+        !isConfigured ||
+        _closingAccount ||
+        pendingCleanupOwner != null) {
+      return false;
+    }
+    final epoch = _authEpoch;
     _busy = true;
     notifyListeners();
     try {
@@ -451,6 +489,7 @@ class SupabaseSessionService extends ChangeNotifier {
       }
       final Map<String, dynamic> user =
           jsonDecode(response.body) as Map<String, dynamic>;
+      if (_closingAccount || epoch != _authEpoch) return false;
       _session = SupabaseSession(
         accessToken: accessToken,
         refreshToken: refreshToken.isEmpty ? accessToken : refreshToken,
@@ -504,6 +543,7 @@ class SupabaseSessionService extends ChangeNotifier {
 
   Future<bool> _refresh() async {
     final SupabaseSession? current = _session;
+    final epoch = _authEpoch;
     if (current == null) return false;
     try {
       await _postToken(
@@ -514,7 +554,9 @@ class SupabaseSessionService extends ChangeNotifier {
     } on SupabaseSessionException catch (error) {
       _lastError = error.message;
       // A dead refresh token means the session is gone; start over next time.
-      if (error.code == 'invalid_grant' || error.code == 'http_400') {
+      if (!_closingAccount &&
+          epoch == _authEpoch &&
+          (error.code == 'invalid_grant' || error.code == 'http_400')) {
         _session = null;
         await _persist();
       }
@@ -525,11 +567,17 @@ class SupabaseSessionService extends ChangeNotifier {
   /// Makes sure there is a usable JWT before a server call. Returns `false` when
   /// the app has to run without one (no Supabase build, or anonymous disabled).
   Future<bool> ensureSession() async {
-    if (!isConfigured) return false;
+    if (_closingAccount || pendingCleanupOwner != null || !isConfigured) {
+      return false;
+    }
     final SupabaseSession? current = _session;
     if (current == null) return signInAnonymously();
     if (!current.isExpired) return true;
+    final epoch = _authEpoch;
     if (await _refresh()) return true;
+    if (_closingAccount || epoch != _authEpoch || pendingCleanupOwner != null) {
+      return false;
+    }
     // Refresh failed and the session was dropped → try a fresh anonymous one.
     return _session == null ? signInAnonymously() : false;
   }
@@ -543,7 +591,102 @@ class SupabaseSessionService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Holds identity stable across server deletion and exact-owner local purge.
+  /// No credentials or user ID from a form are accepted by the deletion RPC.
+  Future<void> closeAccount(
+      {required String expectedOwner,
+      required bool deleteCloud,
+      required Future<void> Function() pause,
+      required Future<void> Function() purge,
+      required void Function() resume}) async {
+    if (_closingAccount || userId != expectedOwner || _busy) {
+      throw StateError('Account changed or busy');
+    }
+    if (deleteCloud && (!await ensureSession() || userId != expectedOwner)) {
+      throw StateError('Sign in again before continuing');
+    }
+    final jwt = accessToken!;
+    _closingAccount = true;
+    _authEpoch++;
+    _codeVerifier = null;
+    notifyListeners();
+    bool closed = false;
+    try {
+      await pause();
+      // Queue local cleanup before irreversible server work. A crash/unknown
+      // response can require the user to retry cloud deletion after sign-in,
+      // but must not resurrect this device's previously confirmed purge.
+      if (_prefs != null &&
+          !await _prefs.setString(_cleanupKey, expectedOwner)) {
+        throw StateError('Local cleanup could not be queued');
+      }
+      if (deleteCloud) {
+        final response = await _client
+            .post(Uri.parse('$_url/rest/v1/rpc/delete_own_account'),
+                headers: {
+                  'apikey': _anonKey,
+                  'Authorization': 'Bearer $jwt',
+                  'Content-Type': 'application/json'
+                },
+                body: '{}')
+            .timeout(const Duration(seconds: 25));
+        if (response.statusCode != 200 && response.statusCode != 204) {
+          throw StateError(
+              'Account deletion was not confirmed. Sign in and retry.');
+        }
+      }
+      closed = true;
+      _session = null;
+      _lastError = null;
+      await _persist();
+      await purge();
+      await _prefs?.remove(_cleanupKey);
+      if (!deleteCloud) {
+        unawaited(_client.post(Uri.parse('$_url/auth/v1/logout'), headers: {
+          'apikey': _anonKey,
+          'Authorization': 'Bearer $jwt'
+        }).catchError((Object _) => http.Response('', 200)));
+      }
+    } finally {
+      if (closed && _session != null) {
+        _session = null;
+        await _persist();
+      }
+      _closingAccount = false;
+      if (!closed) {
+        await _prefs?.remove(_cleanupKey);
+        resume();
+      }
+      notifyListeners();
+    }
+  }
+
+  Future<void> finishPendingCleanup(
+      Future<void> Function(String owner) purge) async {
+    final owner = pendingCleanupOwner;
+    if (owner == null || _closingAccount) return;
+    _closingAccount = true;
+    _authEpoch++;
+    try {
+      if (userId == owner) {
+        _session = null;
+        await _persist();
+      }
+      await purge(owner);
+      if (_prefs != null && !await _prefs.setBool(_cleanupNoticeKey, true)) {
+        throw StateError('Could not save cleanup status');
+      }
+      await _prefs?.remove(_cleanupKey);
+    } finally {
+      _closingAccount = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> signOut() async {
+    if (_closingAccount) throw StateError('Account cleanup in progress');
+    _authEpoch++;
+    _codeVerifier = null;
     if (isConfigured && accessToken != null) {
       // Best effort: revoke server-side, ignore failures (offline is normal).
       unawaited(

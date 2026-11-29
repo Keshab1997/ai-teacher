@@ -1,3 +1,4 @@
+import '../widgets/account_data_actions.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -302,11 +303,8 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _signOut() async {
-    await _session?.signOut();
-    if (!mounted) return;
-    setState(() {
-      _password.clear();
-    });
+    await showAccountSignOut(context);
+    if (mounted) setState(() => _password.clear());
   }
 
   @override

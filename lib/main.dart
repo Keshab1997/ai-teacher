@@ -128,6 +128,11 @@ Future<void> main() async {
     pdf: PdfImportService(),
   );
 
+  try {
+    await services.recoverAccountCleanup();
+  } catch (_) {
+    /* Settings offers retry; no automatic new session while pending. */
+  }
   final billing = services.entitlement.paywall.billingBackend;
   if (billing is PlayBillingBackend) billing.bindSession(supabaseSession);
   services.ai.onServerUsage = services.entitlement.refreshServerGate;
