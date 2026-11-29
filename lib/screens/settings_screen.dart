@@ -19,6 +19,7 @@ import 'auth_screen.dart';
 import '../widgets/account_data_actions.dart';
 import '../main.dart';
 import '../services/app_preferences.dart';
+import '../services/study_vault_backup.dart';
 import '../services/teacher_strings.dart';
 
 /// Ready-made Material 3 Settings screen with persistent ThemeMode,
@@ -64,13 +65,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _openVaultSheet(BuildContext context, bool bn) {
-    final engine = widget.preferences.createVaultEngine();
+    final services = TeacherScope.of(context);
+    final supabase = services.supabase;
+    // Cloud builds must never write restored records into the shared
+    // `account:signed_out` scope — require an active session first.
+    if (supabase != null && supabase.isConfigured && supabase.userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            bn
+                ? 'সাইন ইন করুন — সাইন ইন হলে রেকর্ড restore করা যায়'
+                : 'Sign in first — cloud is on, so study records only restore into a signed-in account.',
+          ),
+        ),
+      );
+      return Future<void>.value();
+    }
+    final engine = StudyVaultBackup.createEngine(services);
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
       builder: (BuildContext sheetContext) {
+        final sheetTheme = Theme.of(sheetContext);
         return Padding(
           padding: EdgeInsets.fromLTRB(
             16,
@@ -78,32 +96,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
             16,
             24 + MediaQuery.of(sheetContext).viewInsets.bottom,
           ),
-          child: VaultBackupCard(
-            engine: engine,
-            strings: bn ? const VaultStrings.bn() : const VaultStrings.en(),
-            onSaveBackup: (Uint8List bytes, String fileName) async {
-              await Clipboard.setData(ClipboardData(text: utf8.decode(bytes)));
-              if (sheetContext.mounted) {
-                ScaffoldMessenger.of(sheetContext).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      bn
-                          ? '$fileName ক্লিপবোর্ডে কপি হয়েছে'
-                          : 'Copied $fileName JSON to clipboard',
-                    ),
-                  ),
-                );
-              }
-            },
-            onPickBackup: () async {
-              final data = await Clipboard.getData(Clipboard.kTextPlain);
-              final raw = data?.text?.trim();
-              if (raw == null || raw.isEmpty) return null;
-              return Uint8List.fromList(utf8.encode(raw));
-            },
-          ),
-        );
-      },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  bn
+                      ? 'ব্যাকাপ্ JSON-এ বর্তমান অ্যাকাউন্ট/ডিভাইসে সেভ করা পাঠ, হোমওয়ার্ক, Deepa মেমোরি ও সেটিংস থাখে। ফাইলটি আপনার নিজের — অ্যাপে অ্যাকাউন্ট মুছলে যায় না।'
+                      : 'The encrypted backup includes saved lessons, homework, Deepa memory and app preferences for the current account/device. Backup files are user-managed — deleting the account in-app does not erase them.',
+                  style: sheetTheme.textTheme.bodySmall?.copyWith(
+                        color: sheetTheme.colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+              VaultBackupCard(
+                engine: engine,
+                strings: bn ? const VaultStrings.bn() : const VaultStrings.en(),
+                onSaveBackup: (Uint8List bytes, String fileName) async {
+                  await Clipboard.setData(ClipboardData(text: utf8.decode(bytes)));
+                  if (sheetContext.mounted) {
+                    ScaffoldMessenger.of(sheetContext).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          bn
+                              ? '$fileName ক্লিপবোর্ডে কপি হয়েছে'
+                              : 'Copied $fileName JSON to clipboard',
+                        ),
+                      ),
+                    );
+                  }
+                },
+                onPickBackup: () async {
+                  final data = await Clipboard.getData(Clipboard.kTextPlain);
+                  final raw = data?.text?.trim();
+                  if (raw == null || raw.isEmpty) return null;
+                  return Uint8List.fromList(utf8.encode(raw));
+                  },
+            ),
+          ],
+        ),
+      );
     );
   }
 
@@ -360,7 +393,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       subtitle: Text(
                         bn
-                            ? 'পাসওয়ার্ডসহ অফলাইন JSON ব্যাকআপ'
+                            ? 'পাসওার্ডসহ অফলাইন JSON — পাঠ, হোমওয়ার্ক, মেমোরি ও সেটিংস'
                             : 'Encrypted offline JSON backup & restore',
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),
