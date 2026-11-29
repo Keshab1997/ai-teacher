@@ -15,6 +15,7 @@ import 'entitlement_service.dart';
 import 'pdf_import_service.dart';
 import 'remote_config_service.dart';
 import 'scan_store.dart';
+import 'homework_store.dart';
 import 'supabase_session.dart';
 import 'teacher_strings.dart';
 import 'student_profile_service.dart';
@@ -27,6 +28,7 @@ class TeacherServices {
     required this.entitlement,
     required this.ai,
     required this.scans,
+    HomeworkStore? homework,
     required this.pdf,
     required this.voice,
     required this.admin,
@@ -37,8 +39,9 @@ class TeacherServices {
     this.diagnosticsController,
     this.onboardingController,
     this.legalController,
-  }) {
+  }) : homework = homework ?? HomeworkStore() {
     scans.bindSession(supabase);
+    this.homework.bindSession(supabase);
   }
 
   late final StudentProfileService studentProfile =
@@ -48,6 +51,7 @@ class TeacherServices {
   final EntitlementService entitlement;
   final AiTeacherService ai;
   final ScanStore scans;
+  final HomeworkStore homework;
   final PdfImportService pdf;
   final SmartVoiceController voice;
   final AdminService admin;
@@ -87,6 +91,7 @@ class TeacherServices {
       ),
       ai: ai ?? AiTeacherService(),
       scans: scans ?? ScanStore(prefs: prefs),
+      homework: HomeworkStore(prefs: prefs),
       pdf: pdf ?? PdfImportService(),
       voice: await SmartVoiceController.init(prefs: prefs),
       admin: await AdminService.init(prefs: prefs),

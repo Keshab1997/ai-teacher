@@ -8,6 +8,7 @@ import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import 'auth_screen.dart';
 import 'history_screen.dart';
+import 'homework_screen.dart';
 import '../widgets/clay_icon.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -53,7 +54,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
       body: ListenableBuilder(
-          listenable: Listenable.merge(<Listenable>[store, services.scans]),
+          listenable: Listenable.merge(
+              <Listenable>[store, services.scans, services.homework]),
           builder: (context, _) {
             final profile = store.profile;
             final now = StudentProfileService.indiaNow();
@@ -68,7 +70,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onRefresh: () async {
                   await Future.wait(<Future<void>>[
                     store.refresh(),
-                    services.scans.refresh()
+                    services.scans.refresh(),
+                    services.homework.refresh()
                   ]);
                 },
                 child: ListView(
@@ -281,6 +284,57 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       const SizedBox(height: 12),
                       const LinearProgressIndicator()
                     ],
+                    const SizedBox(height: 24),
+                    _heading(
+                        context,
+                        bn ? 'আমার Homework খাতা' : 'My homework notebook',
+                        Icons.edit_note_rounded),
+                    const SizedBox(height: 12),
+                    Card(
+                        child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(children: [
+                                    const ClayIcon('books', size: 48),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                        child: Text(
+                                            bn
+                                                ? 'একটু অনুশীলন, আরও আত্মবিশ্বাস।'
+                                                : 'Little practice. Big confidence.',
+                                            style: const TextStyle(
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w800)))
+                                  ]),
+                                  const SizedBox(height: 12),
+                                  Wrap(spacing: 12, runSpacing: 6, children: [
+                                    for (final status in [
+                                      'pending',
+                                      'submitted',
+                                      'reviewed'
+                                    ])
+                                      Text(
+                                          '${homeworkStatus(status, bn)}: ${services.homework.records.where((r) => r.status == status).length}',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              color: colors.onSurfaceVariant))
+                                  ]),
+                                  const SizedBox(height: 12),
+                                  FilledButton.icon(
+                                      key: const ValueKey('profile-homework'),
+                                      onPressed: () => Navigator.of(context)
+                                          .push<void>(MaterialPageRoute(
+                                              builder: (_) =>
+                                                  const HomeworkListScreen())),
+                                      icon: const Icon(
+                                          Icons.auto_stories_outlined,
+                                          size: 18),
+                                      label: Text(bn
+                                          ? 'Homework খোলো'
+                                          : 'Open homework')),
+                                ]))),
                     const SizedBox(height: 24),
                     _heading(context, bn ? 'সেভ করা পড়াশোনা' : 'Saved learning',
                         Icons.bookmarks_rounded),

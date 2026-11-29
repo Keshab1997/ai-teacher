@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../widgets/premium_gate.dart';
 import '../widgets/lesson_message_bubble.dart';
 import 'lesson_reading_screen.dart';
+import 'homework_screen.dart';
 
 /// Chat about a scanned textbook page, with the original scan kept in context.
 class ExplainScreen extends StatefulWidget {
@@ -47,6 +48,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
   String? _conversationOwner;
   String? _recordTitle;
   String? _recordSubject;
+  String? _homeworkId;
   late String _activeSubject = widget.subject;
   PageUnderstanding? _understanding;
   bool _identifying = false;
@@ -409,6 +411,34 @@ class _ExplainScreenState extends State<ExplainScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _openHomework() {
+    if (_conversationOwner != _services.supabase?.userId) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_services.isBangla ? 'অ্যাকাউন্ট বদলেছে। নতুন পাঠ খোলো।' : 'Account changed. Please open a new lesson.')));
+      return;
+    }
+    final chat = _chat;
+    if (chat == null || chat.isGenerating) return;
+    final contextText = [
+      if (widget.pageText != null) widget.pageText!,
+      for (final message in chat.messages)
+        if (message.role == AiMessageRole.assistant && !message.isError)
+          message.text,
+    ].join('\n\n');
+    Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => HomeworkScreen(
+              existingId: _homeworkId,
+              subject: _activeSubject,
+              topic: _understanding?.topic ?? '',
+              lessonContext: contextText.length > 24000
+                  ? contextText.substring(0, 24000)
+                  : contextText,
+              sourceImage: widget.imageBytes,
+              onCreated: (id) {
+                if (mounted) setState(() => _homeworkId = id);
+              },
+            )));
   }
 
   void _openReading() {
@@ -803,6 +833,24 @@ class _ExplainScreenState extends State<ExplainScreen> {
                                     m.role == AiMessageRole.assistant &&
                                     !m.isError)
                             ? _openReading
+                            : null,
+                      )),
+                  Padding(
+                      padding: const EdgeInsets.only(right: 7),
+                      child: ActionChip(
+                        key: const ValueKey('chat-homework'),
+                        avatar: Icon(Icons.edit_note_rounded,
+                            size: 16, color: theme.colorScheme.primary),
+                        label: Text(bn ? 'আজকের Homework' : 'Homework'),
+                        labelStyle: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: theme.colorScheme.primary),
+                        onPressed: !chat.isGenerating &&
+                                chat.messages.any((m) =>
+                                    m.role == AiMessageRole.assistant &&
+                                    !m.isError)
+                            ? _openHomework
                             : null,
                       )),
                   for (final suggestion in suggestions)

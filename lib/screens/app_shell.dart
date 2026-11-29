@@ -71,6 +71,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _day = StudentProfileService.dayKey(StudentProfileService.indiaNow());
     unawaited(_profile?.refresh());
     unawaited(TeacherScope.of(context).scans.refresh());
+    unawaited(TeacherScope.of(context).homework.refresh());
   }
 
   @override
