@@ -674,20 +674,6 @@ class _ExplainScreenState extends State<ExplainScreen> {
                 text: widget.pageText!,
                 pageNumber: widget.pageNumber,
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: DomainDisclaimerBanner(
-                domain: LegalDomain.aiGenerated,
-                strings: legalStrings,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                customText: services.isBangla
-                    ? 'AI-এর ব্যাখ্যায় ভুল থাকতে পারে। গুরুত্বপূর্ণ তথ্য পাঠ্যবই বা শিক্ষকের সাথে যাচাই করে নাও।'
-                    : 'AI explanations can make mistakes. Verify important facts against your textbook or teacher.',
-              ),
-            ),
             Expanded(
               child: chat == null
                   ? Center(
@@ -707,39 +693,66 @@ class _ExplainScreenState extends State<ExplainScreen> {
                       listenable: chat,
                       builder: (BuildContext context, Widget? child) {
                         final List<AiChatMessage> chatMessages = chat.messages;
+                        final Widget disclaimer = Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: DomainDisclaimerBanner(
+                            domain: LegalDomain.aiGenerated,
+                            strings: legalStrings,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            customText: services.isBangla
+                                ? 'AI-এর ব্যাখ্যায় ভুল থাকতে পারে। গুরুত্বপূর্ণ তথ্য পাঠ্যবই বা শিক্ষকের সাথে যাচাই করে নাও।'
+                                : 'AI explanations can make mistakes. Verify important facts against your textbook or teacher.',
+                          ),
+                        );
                         return Column(
                           children: <Widget>[
                             Expanded(
                               child: chatMessages.isEmpty && !chat.isGenerating
-                                  ? Center(
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(24),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: <Widget>[
-                                            const Icon(
-                                              Icons.auto_awesome_rounded,
-                                              color: AppColors.indigo,
-                                              size: 38,
+                                  ? SingleChildScrollView(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        12,
+                                        16,
+                                        12,
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          disclaimer,
+                                          Padding(
+                                            padding: const EdgeInsets.all(24),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: <Widget>[
+                                                const Icon(
+                                                  Icons.auto_awesome_rounded,
+                                                  color: AppColors.indigo,
+                                                  size: 38,
+                                                ),
+                                                const SizedBox(height: 10),
+                                                Text(
+                                                  chatStrings.emptyStateTitle,
+                                                  textAlign: TextAlign.center,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .titleMedium,
+                                                ),
+                                                const SizedBox(height: 6),
+                                                Text(
+                                                  chatStrings
+                                                      .emptyStateSubtitle,
+                                                  textAlign: TextAlign.center,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall,
+                                                ),
+                                              ],
                                             ),
-                                            const SizedBox(height: 10),
-                                            Text(
-                                              chatStrings.emptyStateTitle,
-                                              textAlign: TextAlign.center,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .titleMedium,
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              chatStrings.emptyStateSubtitle,
-                                              textAlign: TextAlign.center,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall,
-                                            ),
-                                          ],
-                                        ),
+                                          ),
+                                        ],
                                       ),
                                     )
                                   : ListView.builder(
@@ -749,11 +762,16 @@ class _ExplainScreenState extends State<ExplainScreen> {
                                         16,
                                         12,
                                       ),
-                                      itemCount: chatMessages.length +
+                                      itemCount: 1 +
+                                          chatMessages.length +
                                           (chat.isGenerating ? 1 : 0),
                                       itemBuilder:
                                           (BuildContext context, int index) {
-                                        if (index >= chatMessages.length) {
+                                        if (index == 0) {
+                                          return disclaimer;
+                                        }
+                                        final int msgIndex = index - 1;
+                                        if (msgIndex >= chatMessages.length) {
                                           return Padding(
                                             padding: const EdgeInsets.all(
                                               10,
@@ -769,7 +787,9 @@ class _ExplainScreenState extends State<ExplainScreen> {
                                           );
                                         }
                                         String? promptText;
-                                        for (int i = index - 1; i >= 0; i--) {
+                                        for (int i = msgIndex - 1;
+                                            i >= 0;
+                                            i--) {
                                           if (chatMessages[i].role ==
                                               AiMessageRole.user) {
                                             promptText = chatMessages[i].text;
@@ -777,7 +797,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                                           }
                                         }
                                         return _messageBubble(
-                                          chatMessages[index],
+                                          chatMessages[msgIndex],
                                           chatStrings,
                                           legalStrings,
                                           services,

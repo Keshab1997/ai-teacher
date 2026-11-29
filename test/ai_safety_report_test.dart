@@ -242,10 +242,25 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(DomainDisclaimerBanner), findsOneWidget);
+      final chatScrollable = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       final flag = find.byType(AiReportFlagButton);
+      await tester.scrollUntilVisible(
+        flag,
+        120,
+        scrollable: chatScrollable,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(flag),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
       expect(flag, findsOneWidget);
 
-      await tester.ensureVisible(flag);
       await tester.tap(flag);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Submit Report'));
