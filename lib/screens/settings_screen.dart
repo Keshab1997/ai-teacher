@@ -6,7 +6,9 @@ import 'package:bangla_kit/bangla_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:local_vault_backup/local_vault_backup.dart';
+import 'package:smart_app_updater_kit/smart_app_updater_kit.dart';
 import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
+import 'package:smart_help_faq_kit/smart_help_faq_kit.dart';
 import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 import 'package:smart_onboarding_kit/smart_onboarding_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
@@ -20,6 +22,7 @@ import '../widgets/account_data_actions.dart';
 import '../main.dart';
 import '../services/app_preferences.dart';
 import '../services/study_vault_backup.dart';
+import '../services/teacher_faq_catalog.dart';
 import '../services/teacher_strings.dart';
 
 /// Ready-made Material 3 Settings screen with persistent ThemeMode,
@@ -223,7 +226,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ]),
       builder: (BuildContext context, Widget? _) {
         final bn = widget.preferences.isBangla;
-        final TeacherStrings strings = TeacherScope.of(context).strings;
+        final services = TeacherScope.of(context);
+        final TeacherStrings strings = services.strings;
         final theme = Theme.of(context);
         final colors = theme.colorScheme;
         final rawVer =
@@ -446,6 +450,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         );
                       },
                     ),
+                    if (services.helpController != null) ...<Widget>[
+                      const Divider(height: 1),
+                      HelpSettingsTile(
+                        controller: services.helpController!,
+                        isBangla: bn,
+                        supportConfig: buildTeacherSupportConfig(
+                          appVersion:
+                              widget.pulseController.currentVersion.toString(),
+                        ),
+                      ),
+                    ],
                     if (widget.diagnosticsController != null) ...<Widget>[
                       const Divider(height: 1),
                       DiagnosticsSettingsTile(
@@ -493,6 +508,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         unawaited(widget.pulseController.refresh());
                       },
                     ),
+                    if (services.updaterController != null) ...<Widget>[
+                      const Divider(height: 1),
+                      UpdateSettingsTile(
+                        controller: services.updaterController!,
+                        isBangla: bn,
+                      ),
+                    ],
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.star_rate_rounded),

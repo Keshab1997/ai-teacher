@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:app_pulse_kit/app_pulse_kit.dart';
 import 'package:flutter/material.dart';
+import 'package:smart_app_updater_kit/smart_app_updater_kit.dart';
+import 'package:smart_help_faq_kit/smart_help_faq_kit.dart';
+import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
 
 import '../models/scan_record.dart';
 import '../services/teacher_services.dart';
@@ -47,6 +50,8 @@ class HomeScreen extends StatelessWidget {
         services.remoteConfig,
         services.scans,
         services.studentProfile,
+        if (services.updaterController != null) services.updaterController!,
+        if (services.streakController != null) services.streakController!,
       ]),
       builder: (context, _) {
         final bn = services.isBangla;
@@ -64,6 +69,13 @@ class HomeScreen extends StatelessWidget {
                   strings:
                       bn ? const PulseStrings.bn() : const PulseStrings.en(),
                 ),
+                if (services.updaterController != null) ...<Widget>[
+                  SmartUpdateBanner(
+                    controller: services.updaterController!,
+                    isBangla: bn,
+                    margin: const EdgeInsets.only(bottom: 12),
+                  ),
+                ],
                 Row(
                   children: <Widget>[
                     Container(
@@ -94,6 +106,16 @@ class HomeScreen extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (services.streakController != null) ...<Widget>[
+                      const SizedBox(width: 8),
+                      StreakCompactChip(
+                        controller: services.streakController!,
+                        strings: bn
+                            ? const StreakStrings.bn()
+                            : const StreakStrings.en(),
+                        onTap: onOpenTab != null ? () => onOpenTab!(2) : null,
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -201,6 +223,20 @@ class HomeScreen extends StatelessWidget {
                 }),
                 const SizedBox(height: 26),
                 if (records.isEmpty) ...<Widget>[
+                  if (services.helpController != null) ...<Widget>[
+                    QuickTipBanner(
+                      controller: services.helpController!,
+                      tipId: 'home_first_scan_tip',
+                      isBangla: bn,
+                      title: bn
+                          ? 'প্রথম সক্যানের টিপস'
+                          : 'Start with a sharp page',
+                      message: bn
+                          ? 'একটি পরিষ্কার ও ভালো আলোতে তোলা একটি পাতা সক্যান করো — তারপর দীপাকে যেকননো প্রশ্ন করো।'
+                          : 'Scan or upload one well-lit page, then ask Deepa anything about it. Your lessons stay saved on this device.',
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   Text(bn ? 'যেভাবে পড়বে' : 'A little help, every step',
                       style: Theme.of(context)
                           .textTheme
