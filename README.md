@@ -154,9 +154,9 @@ and [`SECURITY.md`](SECURITY.md).
 ## Play Store checklist
 
 - [x] `PRIVACY_POLICY.md` updated with full P0-05 data/retention/backup disclosures.
-- [x] Branded bilingual GitHub Pages prepared under `site/` (`/privacy/`, `/delete-account/`, `/verify/`, `/`).
-- [ ] Replace placeholder `support@example.com` (`lib/app_config.dart`, `SECURITY.md`) with final production support email.
-- [ ] Play Console → App content: paste live `/privacy/` and `/delete-account/` URLs after `publish-landing.yml` deploys from `main`.
+- [x] Branded bilingual GitHub Pages deployed under `site/` (`/privacy/`, `/delete-account/`, `/verify/`, `/`).
+- [x] Production support email (`keshabsarkar2018@gmail.com`) configured across `lib/app_config.dart`, `PRIVACY_POLICY.md`, `SECURITY.md`, and `site/`.
+- [ ] Play Console → App content: paste live `/privacy/` and `/delete-account/` URLs (`https://keshab1997.github.io/ai-teacher/privacy/` and `https://keshab1997.github.io/ai-teacher/delete-account/`).
 - [ ] Play Console → Monetise → Subscriptions: activate `ai_teacher_premium_monthly`, `ai_teacher_premium_yearly` and run real-store license-tester acceptance (`docs/PLAY_BILLING_SETUP.md`).
 - [ ] Play Console → Data safety: declare camera, microphone, selected photos, profile/study data, and account deletion URL.
 - [ ] Complete deferred real-device account-deletion acceptance (`docs/ACCOUNT_DELETION.md`).

@@ -88,11 +88,8 @@ be cancelled separately. See [lifecycle and deferred acceptance](docs/ACCOUNT_DE
     reinstall + sign-in / published repository support channel.
 
 **Remaining owner-only actions before Play Store release:**
-- Replace the placeholder `support@example.com` (in `lib/app_config.dart` and
-  below) with the final production support email.
 - Paste the live `/privacy/` and `/delete-account/` URLs into Play Console
-  (App content → Privacy policy & Data safety → Account deletion URL) once
-  `publish-landing.yml` deploys from `main`.
+  (App content → Privacy policy & Data safety → Account deletion URL).
 - Complete deferred real-device account-deletion acceptance (disposable test
   accounts) and Play internal/license-tester billing acceptance.
 
@@ -135,7 +132,7 @@ Obfuscation is not an entitlement boundary.
 
 ## Reporting
 
-Found something? Replace placeholder `support@example.com` with the final
-production support email before publishing, or report non-sensitive issues via
+Found something? Email private vulnerability reports to
+`keshabsarkar2018@gmail.com`, or report non-sensitive issues via
 https://github.com/Keshab1997/ai-teacher/issues (never post credentials, tokens,
 or private user data publicly).

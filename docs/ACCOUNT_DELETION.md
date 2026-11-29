@@ -109,17 +109,13 @@ run fixture deletion tests in the application database.
 
 **Owner-only actions still required before store compliance can be marked done:**
 
-1. **Production support email:** Replace placeholder `support@example.com`
-   (in `lib/app_config.dart` and `SECURITY.md`) with the final monitored support
-   email before publishing.
-2. **Play Console URLs:** After merging to `main` and confirming
-   `.github/workflows/publish-landing.yml` has published `gh-pages`, paste
+1. **Play Console URLs:** Paste the live GitHub Pages URLs
    `https://keshab1997.github.io/ai-teacher/privacy/` and
    `https://keshab1997.github.io/ai-teacher/delete-account/` into Play Console
-   (App content → Privacy policy & Data safety → Account deletion URL) and
-   update `AppConfig.privacyPolicyUrl` if switching the in-app link to the
-   hosted page.
-3. **Real-device & Play license-tester acceptance (deferred by owner):** Test
+   (App content → Privacy policy & Data safety → Account deletion URL). In-app
+   `AppConfig.privacyPolicyUrl` and `AppConfig.supportEmail`
+   (`keshabsarkar2018@gmail.com`) are already configured.
+2. **Real-device & Play license-tester acceptance (deferred by owner):** Test
    real-device/manual account deletion, failure/retry, account switching, and
    Play premium purchase/restore/refund flows using disposable test accounts and
    Play internal/license testers; deleting the app account must not be mistaken

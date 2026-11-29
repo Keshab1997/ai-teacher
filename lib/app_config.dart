@@ -17,7 +17,7 @@ class AppConfig {
       'https://raw.githubusercontent.com/Keshab1997/ai-teacher/main/pulse.json';
   static const String privacyPolicyUrl =
       'https://keshab1997.github.io/ai-teacher/privacy/';
-  static const String supportEmail = 'support@example.com';
+  static const String supportEmail = 'keshabsarkar2018@gmail.com';
   static const bool defaultBangla = true;
 
   /// Play Store subscription / unlock product ids passed to the billing backend.

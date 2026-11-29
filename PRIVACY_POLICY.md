@@ -149,8 +149,9 @@ Step-by-step bilingual instructions (including what to do if you uninstalled the
 
 ## 11. Contact & support
 
-If you have questions about this Privacy Policy, your data, or account deletion, please reach the developer via the published project repository and issue tracker:
+If you have questions about this Privacy Policy, your data, or account deletion, please contact the developer:
 
+- **Support Email:** keshabsarkar2018@gmail.com
 - **Repository & Support:** https://github.com/Keshab1997/ai-teacher
 - **Issue Tracker:** https://github.com/Keshab1997/ai-teacher/issues
   *(Please do not post passwords, auth tokens, purchase tokens, or private personal data in public issues.)*
