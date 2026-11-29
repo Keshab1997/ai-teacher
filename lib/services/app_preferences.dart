@@ -140,7 +140,10 @@ class AppPreferences extends ChangeNotifier {
     }
   }
 
-  /// Ready-to-use offline encrypted backup & restore engine.
+  /// Ready-to-use offline encrypted backup & restore engine for
+  /// preferences-only callers (schema v1). The full study vault — preferences
+  /// plus owner-scoped Hive study records — uses `StudyVaultBackup` (schema
+  /// v2), which migrates these v1 backups on restore.
   VaultBackupEngine createVaultEngine() {
     return VaultBackupEngine(
       appId: AppConfig.packageId,

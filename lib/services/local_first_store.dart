@@ -274,6 +274,47 @@ class LocalFirstStore<T> extends ChangeNotifier {
         pending.clear();
       });
 
+  /// Deep-copied snapshot of the current scope's records, safe for encrypted
+  /// backup export. Never includes outbox internals, JWTs, or another
+  /// owner's envelope — only the active `_records` of this store.
+  Future<List<Map<String, dynamic>>> exportRecords() async {
+    await localReady;
+    return _records
+        .map((r) => jsonDecode(jsonEncode(encode(r))) as Map<String, dynamic>)
+        .toList();
+  }
+
+  /// Merges backup records into the current scope only. Every item is decoded
+  /// (and thereby validated) before any mutation, so one corrupt entry fails
+  /// the whole import atomically and leaves storage untouched.
+  Future<int> importRecords(Iterable<Map<String, dynamic>> rawItems) async {
+    if (_accountPaused) throw StateError('Account cleanup in progress');
+    if (isCloud && _owner == null) {
+      throw StateError('Sign-in required');
+    }
+    final imported = <T>[];
+    for (final raw in rawItems) {
+      final record = decode(Map<String, dynamic>.from(raw));
+      if (_id(record).isEmpty) {
+        throw const FormatException('Backup record is missing an id.');
+      }
+      imported.add(record);
+    }
+    await _change((rows, pending) {
+      for (final record in imported) {
+        final id = _id(record);
+        rows.removeWhere((r) => _id(r) == id);
+        rows.insert(0, record);
+        if (isCloud) {
+          pending.add(
+              {'seq': ++_next, 'op': 'put', 'id': id, 'row': encode(record)});
+        }
+      }
+    });
+    if (isCloud) unawaited(sync());
+    return imported.length;
+  }
+
   Future<http.Response> _request(String method, String path,
       {Object? body}) async {
     final s = _session!;
