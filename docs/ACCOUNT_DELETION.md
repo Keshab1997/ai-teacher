@@ -1,4 +1,4 @@
-# Account deletion and device-data lifecycle (P0-04)
+# Account deletion and device-data lifecycle (P0-04 / P0-05)
 
 ## Implemented policy
 
@@ -69,10 +69,33 @@ records and unscoped legacy device data are preserved; they cannot safely be
 attributed to the deleted account. This operation does not delete original
 photo/PDF files in the user's document library, exported files/backups, copies
 on other devices, or provider-side operational logs. Other devices may retain
-offline cache until the user removes it. The broader policy/provider retention
-and backup disclosure is tracked separately in P0-05.
+offline cache until the user removes it.
 
-## Verification and pending release requirements
+## Privacy disclosures & hosted static pages (P0-05 — implemented)
+
+- **Full policy & retention/backup disclosures:** [`PRIVACY_POLICY.md`](../PRIVACY_POLICY.md)
+  documents every shipped data surface (page scans/PDFs/voice doubts, student
+  profile & IST attendance, saved lessons, homework & local MCQ grading, private
+  Deepa Memory & opt-in Q&A, `teacher_ai_requests` 1-day replay cache, Play
+  Billing token-hash binding, local diagnostics/AI output flags, exported
+  encrypted backups, and the exact delete/anonymize/unaffected boundary).
+- **Hosted bilingual (বাংলা + English) GitHub Pages:**
+  - `site/privacy/index.html` → `https://keshab1997.github.io/ai-teacher/privacy/`
+  - `site/delete-account/index.html` → `https://keshab1997.github.io/ai-teacher/delete-account/`
+  - `site/index.html` → `https://keshab1997.github.io/ai-teacher/`
+  - Deployed automatically to `gh-pages` by `.github/workflows/publish-landing.yml`
+    when merged to `main`.
+- **Honest external deletion guidance:** `site/delete-account/index.html`
+  deliberately does **not** render a fake or unauthenticated web deletion form.
+  It explains the verified in-app flow (`Settings → Delete account → type DELETE`),
+  provides an **Open AI Teacher** deep link
+  (`com.keshabstudios.aiteacher://login-callback`) plus APK/Play links if
+  uninstalled so the user can sign in and trigger verified `delete_own_account()`,
+  compares Delete account vs Remove cache vs Keep cache & sign out, lists what
+  is deleted vs anonymized vs unaffected, and points users who cannot access the
+  app to the published repository support channel.
+
+## Verification and pending owner-only release actions
 
 Automated tests use mock HTTP and isolated temporary Hive/PostgreSQL databases:
 
@@ -84,14 +107,20 @@ PGLITE_MODULE=file:///var/tmp/p0-profile-tests/node_modules/@electric-sql/pglite
 The SQL fixture models FK cascades; the live metadata check is separate. Never
 run fixture deletion tests in the application database.
 
-**Deferred by the owner:** real-device/manual account deletion, failure/retry,
-account switching and final UI acceptance will be tested with the other batches.
-Use only disposable test accounts when doing so. Verify remaining Play premium
-purchase/restore/refund acceptance separately; deleting the app account must not
-be mistaken for cancelling billing.
+**Owner-only actions still required before store compliance can be marked done:**
 
-**Still required from the owner before store compliance can be marked done:**
-a live external account-deletion request URL published in Play Console, working
-support contact, actual web request handling and the associated privacy/retention
-policy. This change does not invent/publish a placeholder deletion form or claim
-that a working external deletion-request site already exists.
+1. **Production support email:** Replace placeholder `support@example.com`
+   (in `lib/app_config.dart` and `SECURITY.md`) with the final monitored support
+   email before publishing.
+2. **Play Console URLs:** After merging to `main` and confirming
+   `.github/workflows/publish-landing.yml` has published `gh-pages`, paste
+   `https://keshab1997.github.io/ai-teacher/privacy/` and
+   `https://keshab1997.github.io/ai-teacher/delete-account/` into Play Console
+   (App content → Privacy policy & Data safety → Account deletion URL) and
+   update `AppConfig.privacyPolicyUrl` if switching the in-app link to the
+   hosted page.
+3. **Real-device & Play license-tester acceptance (deferred by owner):** Test
+   real-device/manual account deletion, failure/retry, account switching, and
+   Play premium purchase/restore/refund flows using disposable test accounts and
+   Play internal/license testers; deleting the app account must not be mistaken
+   for cancelling billing.

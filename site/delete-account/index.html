@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="bn" data-view="both">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Account &amp; Data Deletion / অ্যাকাউন্ট ও ডেটা মুছুন — AI Teacher</title>
+<meta name="description" content="Official Google Play Data Safety Account & Data Deletion guide for AI Teacher (com.keshabstudios.aiteacher) in বাংলা and English." />
+<meta name="theme-color" content="#2f3aa8" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%232f3aa8'/%3E%3Cpath d='M28 34h44M40 34v-8h20v8M34 34l3 42h26l3-42' fill='none' stroke='%23f6c34a' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+<style>
+  :root{
+    --indigo:#2f3aa8; --indigo-deep:#222a7c; --marigold:#f6c34a;
+    --mint:#2fc7a3; --cream:#fdf6ec; --paper:#fffbf4; --ink:#1b1b3a;
+    --ink-soft:#4a4a6a; --coral:#f17c6b; --line:rgba(34,42,124,.1);
+    --soft-bg:rgba(47,58,168,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    min-height:100vh;padding:24px 16px 48px;
+    font-family:"Noto Sans Bengali","Hind Siliguri","Segoe UI",system-ui,-apple-system,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1100px 620px at 12% -10%, #e9ecff 0%, rgba(233,236,255,0) 60%),
+      radial-gradient(900px 520px at 108% 8%, #fff2d4 0%, rgba(255,242,212,0) 55%),
+      var(--cream);
+  }
+  .wrap{width:100%;max-width:860px;margin:0 auto}
+  .topbar{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    flex-wrap:wrap;margin-bottom:16px;
+  }
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
+  .logo{
+    width:40px;height:40px;border-radius:13px;flex:none;
+    background:linear-gradient(150deg,var(--indigo),var(--indigo-deep));
+    display:grid;place-items:center;color:var(--marigold);
+    font-weight:800;font-size:18px;letter-spacing:-.5px;
+    box-shadow:0 8px 18px rgba(47,58,168,.3);
+  }
+  .brand b{font-size:15px;display:block}
+  .brand span{font-size:11px;color:var(--ink-soft);display:block}
+  .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .nav-pill{
+    text-decoration:none;font-size:12px;font-weight:700;color:var(--indigo);
+    padding:7px 12px;border-radius:999px;background:var(--paper);
+    border:1px solid var(--line);
+  }
+  .nav-pill:hover{border-color:rgba(47,58,168,.38)}
+  .lang-switch{
+    display:inline-flex;gap:4px;padding:4px;border-radius:999px;
+    background:var(--paper);border:1px solid var(--line);
+  }
+  .lang-switch button{
+    border:0;background:transparent;color:var(--ink-soft);cursor:pointer;
+    font-family:inherit;font-size:12px;font-weight:700;padding:5px 11px;border-radius:999px;
+  }
+  .lang-switch button[aria-pressed="true"]{background:var(--indigo);color:#fff}
+  .card{
+    background:var(--paper);border-radius:24px;padding:26px 22px;
+    box-shadow:0 20px 54px rgba(34,42,124,.12), 0 2px 0 rgba(255,255,255,.9) inset;
+    border:1px solid var(--line);margin-bottom:16px;
+  }
+  .meta-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .badge{
+    display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;
+    padding:5px 11px;border-radius:999px;
+  }
+  .badge.coral{background:rgba(241,124,107,.16);color:#b0452f}
+  .badge.ok{background:rgba(47,199,163,.15);color:#127a63}
+  .badge.info{background:rgba(246,195,74,.24);color:#7a5a06}
+  .badge.indigo{background:rgba(47,58,168,.11);color:var(--indigo)}
+  h1{font-size:25px;line-height:1.3;margin:0 0 10px;letter-spacing:-.25px}
+  h2{font-size:18px;line-height:1.35;margin:0 0 12px}
+  p{font-size:13.5px;line-height:1.75;color:var(--ink-soft);margin:0 0 10px}
+  p b,li b,td b{color:var(--ink)}
+  code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:12px;padding:1px 5px;border-radius:6px;
+    background:rgba(47,58,168,.09);color:var(--indigo-deep);
+  }
+  .steps{list-style:none;padding:0;margin:10px 0 18px}
+  .steps li{
+    display:flex;gap:12px;align-items:flex-start;padding:11px 0;
+    font-size:13.5px;line-height:1.7;color:var(--ink-soft);
+  }
+  .steps li + li{border-top:1px dashed rgba(74,74,106,.18)}
+  .num{
+    flex:none;width:24px;height:24px;border-radius:8px;background:rgba(47,58,168,.12);
+    color:var(--indigo);font-size:12px;font-weight:800;display:grid;place-items:center;margin-top:2px;
+  }
+  .btn-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    padding:13px 18px;border-radius:14px;border:0;cursor:pointer;
+    font-family:inherit;font-size:13.5px;font-weight:700;text-decoration:none;
+    background:linear-gradient(150deg,var(--indigo),var(--indigo-deep));color:#fff;
+    box-shadow:0 12px 26px rgba(47,58,168,.26);
+    transition:transform .12s ease,box-shadow .12s ease;
+  }
+  .btn:hover{transform:translateY(-1px);box-shadow:0 16px 32px rgba(47,58,168,.34)}
+  .btn.ghost{
+    background:transparent;color:var(--indigo);box-shadow:none;
+    border:1.5px solid rgba(47,58,168,.24);font-weight:600;
+  }
+  .warn-box{
+    margin-top:16px;padding:14px 16px;border-radius:15px;
+    background:rgba(241,124,107,.13);border:1px solid rgba(241,124,107,.32);
+    font-size:13px;line-height:1.7;color:var(--ink);
+  }
+  .compare{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+    gap:12px;margin-top:10px;
+  }
+  .cmp-card{
+    border-radius:18px;padding:16px;border:1px solid var(--line);
+    background:var(--soft-bg);display:flex;flex-direction:column;gap:8px;
+  }
+  .cmp-card.danger{background:rgba(241,124,107,.09);border-color:rgba(241,124,107,.3)}
+  .cmp-card.amber{background:rgba(246,195,74,.12);border-color:rgba(246,195,74,.38)}
+  .cmp-card h3{font-size:15px;line-height:1.35;margin:0}
+  .cmp-card p{font-size:12.5px;line-height:1.65;margin:0}
+  .table-wrap{overflow-x:auto;margin-top:10px;border-radius:14px;border:1px solid var(--line)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:560px}
+  th,td{padding:11px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);color:var(--ink-soft);line-height:1.65}
+  th{background:rgba(47,58,168,.08);color:var(--ink);font-weight:700}
+  tr:last-child td{border-bottom:0}
+  .pill{
+    display:inline-block;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap;
+  }
+  .pill.del{background:rgba(241,124,107,.18);color:#b0452f}
+  .pill.anon{background:rgba(246,195,74,.26);color:#7a5a06}
+  .pill.keep{background:rgba(47,58,168,.12);color:var(--indigo)}
+  .bilingual{display:grid;gap:10px}
+  .lang-box{
+    background:var(--soft-bg);border-radius:14px;padding:13px 15px;
+    border:1px solid var(--line);
+  }
+  .lang-tag{
+    display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.4px;
+    text-transform:uppercase;padding:2px 8px;border-radius:999px;margin-bottom:6px;
+    background:rgba(47,58,168,.12);color:var(--indigo);
+  }
+  .lang-tag.en{background:rgba(47,199,163,.16);color:#127a63}
+  .foot{text-align:center;font-size:11.5px;line-height:1.8;color:#787894;margin-top:20px}
+  .foot a{color:var(--indigo);text-decoration:none;font-weight:600}
+  html[data-view="bn"] .en-only{display:none !important}
+  html[data-view="en"] .bn-only{display:none !important}
+  @media (prefers-color-scheme: dark){
+    :root{--line:rgba(255,255,255,.1);--soft-bg:rgba(255,255,255,.05)}
+    body{background:radial-gradient(900px 520px at 10% -10%, #1a2050 0%, #0f1230 60%), #0f1230;color:#f4f2ea}
+    .card,.nav-pill,.lang-switch{background:#181b3c}
+    .card{box-shadow:0 20px 54px rgba(0,0,0,.46)}
+    .brand span,p,.steps li,td,.lang-switch button{color:#b9b9d4}
+    p b,li b,td b,th,.warn-box{color:#f4f2ea}
+    code{background:rgba(130,145,255,.16);color:#d4d8ff}
+    .nav-pill,.btn.ghost,.foot a{color:#c9cdff}
+    .btn.ghost{border-color:rgba(201,205,255,.3)}
+    .num,.lang-tag,.badge.indigo,.pill.keep{background:rgba(130,145,255,.2);color:#d4d8ff}
+    .lang-tag.en,.badge.ok{background:rgba(47,199,163,.18);color:#6de2c6}
+    .badge.info,.pill.anon{background:rgba(246,195,74,.2);color:#f6d475}
+    .badge.coral,.pill.del{background:rgba(241,124,107,.22);color:#ff9e8f}
+    .warn-box{background:rgba(241,124,107,.16);border-color:rgba(241,124,107,.35)}
+    .cmp-card.danger{background:rgba(241,124,107,.12)}
+    .cmp-card.amber{background:rgba(246,195,74,.1)}
+    .foot{color:#8c8cac}
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="brand" href="/ai-teacher/">
+        <div class="logo">AI</div>
+        <div>
+          <b>AI Teacher</b>
+          <span>ম্যাডামের ক্লাস · com.keshabstudios.aiteacher</span>
+        </div>
+      </a>
+      <div class="controls">
+        <a class="nav-pill" href="/ai-teacher/privacy/">Privacy Policy</a>
+        <div class="lang-switch" role="group" aria-label="Language filter">
+          <button type="button" data-lang="both" aria-pressed="true">বাংলা + EN</button>
+          <button type="button" data-lang="bn" aria-pressed="false">বাংলা</button>
+          <button type="button" data-lang="en" aria-pressed="false">English</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- HERO & IN-APP STEPS -->
+    <section class="card">
+      <div class="meta-row">
+        <span class="badge coral">Play Store Data Safety · Account &amp; Data Deletion</span>
+        <span class="badge indigo">com.keshabstudios.aiteacher</span>
+      </div>
+      <h1>
+        <span class="bn-only">AI Teacher অ্যাকাউন্ট ও ডেটা মুছুন</span>
+        <span class="bn-only en-only"> · </span>
+        <span class="en-only">Delete Your Account &amp; Data</span>
+      </h1>
+      <p>
+        <span class="bn-only">আপনি সরাসরি <b>AI Teacher</b> অ্যাপের ভেতর থেকেই যেকোনো সময় নিজের ক্লাউড অ্যাকাউন্ট ও সংশ্লিষ্ট পড়াশোনার ডেটা স্থায়ীভাবে মুছে ফেলতে পারেন। নিরাপত্তার জন্য অ্যাকাউন্ট ডিলিট কেবল আপনার নিজের সাইন-ইন করা সেশনের মাধ্যমেই (<code>delete_own_account()</code>) সম্পন্ন হয়।</span>
+        <span class="en-only" style="display:block;margin-top:6px">You can permanently delete your <b>AI Teacher</b> cloud account and associated study data directly inside the app at any time. For your security, account deletion executes only from your authenticated in-app session (<code>delete_own_account()</code>).</span>
+      </p>
+
+      <h2 style="margin-top:16px">
+        <span class="bn-only">অ্যাপের ভেতর থেকে অ্যাকাউন্ট মোছার ধাপ</span>
+        <span class="bn-only en-only"> / </span>
+        <span class="en-only">Steps inside the app</span>
+      </h2>
+      <ol class="steps">
+        <li>
+          <span class="num">1</span>
+          <div>
+            <span class="bn-only"><b>AI Teacher</b> অ্যাপ খুলুন এবং যে অ্যাকাউন্টটি মুছতে চান (Google, ইমেইল, অথবা Guest সেশন) তাতে সাইন ইন থাকা নিশ্চিত করুন।</span>
+            <span class="en-only" style="display:block;margin-top:3px">Open <b>AI Teacher</b> and confirm you are signed into the account you want to delete (Google, email + password, or guest session).</span>
+          </div>
+        </li>
+        <li>
+          <span class="num">2</span>
+          <div>
+            <span class="bn-only"><b>সেটিংস → অ্যাকাউন্ট মুছুন</b> (<b>Settings → Delete account</b>) এ যান।</span>
+            <span class="en-only" style="display:block;margin-top:3px">Go to <b>Settings → Delete account</b>.</span>
+          </div>
+        </li>
+        <li>
+          <span class="num">3</span>
+          <div>
+            <span class="bn-only">স্থায়ী ডিলিটের সতর্কতা পড়ে নিশ্চিতকরণ বক্সে <code>DELETE</code> টাইপ করুন এবং নিশ্চিত করুন।</span>
+            <span class="en-only" style="display:block;margin-top:3px">Read the irreversible deletion warning, type <code>DELETE</code> into the confirmation box, and confirm.</span>
+          </div>
+        </li>
+        <li>
+          <span class="num">4</span>
+          <div>
+            <span class="bn-only">নিশ্চিতকরণ বার্তা আসা পর্যন্ত অপেক্ষা করুন—সার্ভারে আপনার অ্যাকাউন্ট ও ডেটা ক্যাসকেড হয়ে মুছে যাবে এবং এই ডিভাইসের লোকাল ক্যাশেও পরিষ্কার হয়ে যাবে।</span>
+            <span class="en-only" style="display:block;margin-top:3px">Wait for confirmation: the server deletes your account and cascading rows, and this device purges that account's local cache.</span>
+          </div>
+        </li>
+      </ol>
+
+      <div class="btn-row">
+        <a class="btn" href="com.keshabstudios.aiteacher://login-callback">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          <span class="bn-only">অ্যাপ খুলুন</span>
+          <span class="bn-only en-only"> · </span>
+          <span class="en-only">Open AI Teacher</span>
+        </a>
+        <a class="btn ghost" href="https://play.google.com/store/apps/details?id=com.keshabstudios.aiteacher">
+          Google Play Store
+        </a>
+        <a class="btn ghost" href="https://github.com/Keshab1997/ai-teacher/releases/latest">
+          <span class="bn-only">APK ডাউনলোড (GitHub)</span>
+          <span class="bn-only en-only"> · </span>
+          <span class="en-only">Download APK</span>
+        </a>
+      </div>
+
+      <div class="warn-box">
+        <span class="bn-only"><b>Google Play সাবস্ক্রিপশন সতর্কতা:</b> AI Teacher অ্যাকাউন্ট মুছলে Google Play-এর অটো-রিনিউ সাবস্ক্রিপশন <b>বাতিল হয় না</b>। পরবর্তী বিল বন্ধ করতে আলাদাভাবে <b>Google Play → Payments &amp; subscriptions → Subscriptions</b> থেকে সাবস্ক্রিপশন বাতিল করুন।</span>
+        <span class="en-only" style="display:block;margin-top:6px"><b>Google Play Billing Notice:</b> Deleting your AI Teacher account does <b>not</b> cancel recurring Google Play billing. Cancel auto-renewal separately in <b>Google Play → Payments &amp; subscriptions → Subscriptions</b>.</span>
+      </div>
+    </section>
+
+    <!-- 3-WAY COMPARISON -->
+    <section class="card">
+      <h2>
+        <span class="bn-only">তিনটি অপশনের পার্থক্য</span>
+        <span class="bn-only en-only"> · </span>
+        <span class="en-only">Delete Account vs Remove Cache vs Keep Cache &amp; Sign Out</span>
+      </h2>
+      <div class="compare">
+        <div class="cmp-card danger">
+          <span class="badge coral" style="align-self:flex-start;margin-bottom:0">Cloud + This Device</span>
+          <h3>
+            <span class="bn-only">অ্যাকাউন্ট মুছুন</span>
+            <span class="bn-only en-only"> / </span>
+            <span class="en-only">Delete account</span>
+          </h3>
+          <p class="bn-only">সতর্কতা + <code>DELETE</code> টাইপ লাগে। আপনার Supabase Auth অ্যাকাউন্ট ও সমস্ত ক্লাউড ডেটা স্থায়ীভাবে মোছে এবং এই ডিভাইসের লোকাল ক্যাশে পরিষ্কার করে। <b>ফেরত আনা যায় না।</b></p>
+          <p class="en-only">Requires warning + typed <code>DELETE</code>. Permanently deletes your Supabase Auth account and all cloud app rows via <code>delete_own_account()</code>, then purges this device's local cache. <b>Irreversible.</b></p>
+        </div>
+
+        <div class="cmp-card amber">
+          <span class="badge info" style="align-self:flex-start;margin-bottom:0">This Device Only</span>
+          <h3>
+            <span class="bn-only">Cache মুছে সাইন আউট</span>
+            <span class="bn-only en-only"> / </span>
+            <span class="en-only">Remove cache</span>
+          </h3>
+          <p class="bn-only">সতর্কতা + <code>DELETE</code> টাইপ লাগে। শুধু <b>এই ডিভাইসের</b> লোকাল পড়া, Homework, Deepa Memory ও unsynced আউটবক্স মুছে সাইন আউট করে। <b>ক্লাউড অ্যাকাউন্ট বা ক্লাউড ডেটা মোছে না।</b></p>
+          <p class="en-only">Requires warning + typed <code>DELETE</code>. Purges this account's local lessons, homework, Deepa Memory, and pending outbox on <b>this device only</b>, then signs out. <b>Does not delete cloud data.</b></p>
+        </div>
+
+        <div class="cmp-card">
+          <span class="badge indigo" style="align-self:flex-start;margin-bottom:0">Sign-out Only</span>
+          <h3>
+            <span class="bn-only">Cache রেখে সাইন আউট</span>
+            <span class="bn-only en-only"> / </span>
+            <span class="en-only">Keep cache &amp; sign out</span>
+          </h3>
+          <p class="bn-only">শুধু সাইন আউট করে; এই ডিভাইসের অফলাইন ক্যাশে অন্য অ্যাকাউন্ট থেকে লুকানো থাকে। এটি ডেটা ডিলিট নয়। (Guest অ্যাকাউন্ট সাইন আউটের পর ফিরে নাও পাওয়া যেতে পারে।)</p>
+          <p class="en-only">Signs out while keeping offline cache on this device hidden from other accounts. Not deletion. (Guest identities may not be recoverable after sign-out.)</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- WHAT IS DELETED / ANONYMIZED / UNAFFECTED -->
+    <section class="card">
+      <h2>
+        <span class="bn-only">অ্যাকাউন্ট মুছলে কোন ডেটার কী হয়</span>
+        <span class="bn-only en-only"> · </span>
+        <span class="en-only">What Is Deleted, Anonymized, or Unaffected</span>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Status / অবস্থা</th>
+              <th>Data / ডেটার বিবরণ</th>
+              <th>Timing &amp; Notes / সময়কাল ও মন্তব্য</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="pill del">Deleted immediately</span></td>
+              <td>
+                <b>Auth account &amp; profile:</b> Supabase Auth user, sessions, identities, MFA, <code>profiles</code>, <code>student_attendance</code>
+              </td>
+              <td>
+                <span class="bn-only">তাৎক্ষণিকভাবে ক্যাসকেড ডিলিট হয়।</span>
+                <span class="en-only" style="display:block">Cascade-deleted immediately when <code>delete_own_account()</code> succeeds.</span>
+              </td>
+            </tr>
+            <tr>
+              <td><span class="pill del">Deleted immediately</span></td>
+              <td>
+                <b>Study records:</b> <code>study_pages</code> (Saved lessons), <code>homework_tasks</code>, <code>study_memories</code> (Deepa Memory), plus this device's exact-owner Hive envelope (<code>deepa_study_v1</code>)
+              </td>
+              <td>
+                <span class="bn-only">ক্লাউডে তাৎক্ষণিক ডিলিট ও এই ডিভাইসে ক্যাশে পরিষ্কার।</span>
+                <span class="en-only" style="display:block">Deleted in cloud immediately and purged locally on the active device.</span>
+              </td>
+            </tr>
+            <tr>
+              <td><span class="pill del">Deleted immediately</span></td>
+              <td>
+                <b>Quota, usage &amp; Play claims:</b> <code>teacher_ai_requests</code> (including any &lt;1-day replay cache), <code>ai_usage</code>, <code>subscriptions</code>, <code>play_purchase_claims</code>
+              </td>
+              <td>
+                <span class="bn-only">ক্লাউডে তাৎক্ষণিকভাবে ক্যাসকেড ডিলিট হয়।</span>
+                <span class="en-only" style="display:block">Cascade-deleted immediately in Supabase.</span>
+              </td>
+            </tr>
+            <tr>
+              <td><span class="pill anon">Anonymized</span></td>
+              <td>
+                <b>Promo actor references:</b> <code>promo_codes</code> creator/redeemer foreign keys
+              </td>
+              <td>
+                <span class="bn-only">অ্যাকাউন্ট লিংক <code>NULL</code> করা হয়; নন-ওনার প্রোমো সংজ্ঞা ব্যক্তিগত লিংক ছাড়া থাকে।</span>
+                <span class="en-only" style="display:block">Set to <code>NULL</code> immediately so non-owner promo definitions keep no link to your identity.</span>
+              </td>
+            </tr>
+            <tr>
+              <td><span class="pill keep">Unaffected / Separate action</span></td>
+              <td>
+                <b>Google Play recurring billing</b>
+              </td>
+              <td>
+                <span class="bn-only">অ্যাকাউন্ট ডিলিট করলে বাতিল হয় না—Google Play → Subscriptions থেকে বাতিল করুন।</span>
+                <span class="en-only" style="display:block">Not cancelled by account deletion—cancel separately in Google Play.</span>
+              </td>
+            </tr>
+            <tr>
+              <td><span class="pill keep">Unaffected / Local user files</span></td>
+              <td>
+                <b>Exported encrypted JSON backups</b> (<code>local_vault_backup</code>), <b>original photos/PDFs</b>, <b>other devices' offline caches</b>, and OS/provider logs
+              </td>
+              <td>
+                <span class="bn-only">দূর থেকে মোছা সম্ভব নয়—নিজের ফাইল বা অন্য ডিভাইসের ক্যাশে আলাদাভাবে মুছে ফেলুন।</span>
+                <span class="en-only" style="display:block">Not remotely wiped. Delete exported backups manually and run Remove cache or uninstall on other devices.</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- CAN'T ACCESS THE APP -->
+    <section class="card">
+      <h2>
+        <span class="bn-only">অ্যাপ আনইনস্টল করেছেন বা খুলতে পারছেন না?</span>
+        <span class="bn-only en-only"> · </span>
+        <span class="en-only">Can't Access the App?</span>
+      </h2>
+      <div class="bilingual">
+        <div class="lang-box bn-only">
+          <span class="lang-tag">বাংলা</span>
+          <p>
+            নিরাপত্তার কারণে এই ওয়েব পেজে কোনো যাচাইবিহীন (unauthenticated) ডিলিট ফর্ম নেই—যাতে অন্য কেউ শুধু ইমেইল লিখে আপনার অ্যাকাউন্ট মুছে দিতে না পারে।
+          </p>
+          <p style="margin-bottom:0">
+            <b>সবচেয়ে দ্রুত উপায়:</b> Google Play বা GitHub Releases থেকে AI Teacher পুনরায় ইনস্টল করুন, একই Google বা ইমেইল অ্যাকাউন্টে সাইন ইন করুন, এবং <b>Settings → Delete account → DELETE</b> দিয়ে যাচাইকৃত ডিলিট সম্পন্ন করুন। সাইন-ইন করতে না পারলে বা সাহায্য লাগলে আমাদের GitHub রিপোজিটরি সাপোর্ট চ্যানেলে যোগাযোগ করুন (পাবলিক ইস্যুতে কখনো পাসওয়ার্ড, টোকেন বা ব্যক্তিগত তথ্য লিখবেন না)।
+          </p>
+        </div>
+        <div class="lang-box en-only">
+          <span class="lang-tag en">English</span>
+          <p>
+            For account security, this page intentionally does <b>not</b> include an unauthenticated web deletion form—preventing anyone else from requesting deletion of your account without proving ownership.
+          </p>
+          <p style="margin-bottom:0">
+            <b>Fastest verified method:</b> Reinstall AI Teacher (from Google Play or GitHub Releases), sign in with the exact same Google or email account, and run <b>Settings → Delete account → type <code>DELETE</code></b> to trigger verified <code>delete_own_account()</code>. If you cannot access your account or need assistance, contact the developer through the published GitHub repository support channel (never post passwords, auth tokens, or personal details publicly).
+          </p>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <a class="btn ghost" href="https://github.com/Keshab1997/ai-teacher">GitHub Repository</a>
+        <a class="btn ghost" href="https://github.com/Keshab1997/ai-teacher/issues">Developer Support / Issues</a>
+        <a class="btn ghost" href="/ai-teacher/privacy/">Read Full Privacy Policy</a>
+      </div>
+    </section>
+
+    <footer class="foot">
+      AI Teacher · Keshab Studios · <code>com.keshabstudios.aiteacher</code><br />
+      <a href="/ai-teacher/">Home</a> ·
+      <a href="/ai-teacher/privacy/">Privacy Policy</a> ·
+      <a href="/ai-teacher/verify/">Email Verify</a> ·
+      <a href="https://github.com/Keshab1997/ai-teacher">GitHub</a>
+    </footer>
+  </div>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var btns = document.querySelectorAll('.lang-switch button');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var mode = b.getAttribute('data-lang');
+        root.setAttribute('data-view', mode);
+        btns.forEach(function (x) {
+          x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+        });
+      });
+    });
+  })();
+</script>
+</body>
+</html>

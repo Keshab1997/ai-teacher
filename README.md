@@ -1,10 +1,10 @@
 # AI Teacher · `com.keshabstudios.aiteacher`
 
 **Scan a textbook page — the AI madam reads it and explains it like a teacher.**
-PDF import with page-wise study, voice doubts, premium via Google Play Billing,
-Supabase backend.
+PDF import with page-wise study, voice doubts, Homework & local MCQ grading,
+private Deepa Memory, premium via Google Play Billing, and a Supabase backend.
 
-<sub>বাংলা: বইয়ের পাতা স্ক্যান করুন → AI ম্যাডাম সহজ করে বুঝিয়ে দেবেন। PDF থেকে পৃষ্ঠা ধরে পড়া, ভয়েসে প্রশ্ন, প্রিমিয়াম Google Play Billing দিয়ে।</sub>
+<sub>বাংলা: বইয়ের পাতা স্ক্যান করুন → AI ম্যাডাম সহজ করে বুঝিয়ে দেবেন। PDF থেকে পৃষ্ঠা ধরে পড়া, ভয়েসে প্রশ্ন, Homework ও local MCQ, ব্যক্তিগত Deepa Memory, আর Google Play Billing প্রিমিয়াম।</sub>
 
 | Home | Explain | Premium |
 |---|---|---|
@@ -14,20 +14,50 @@ Full design board: [`docs/design/design_board.html`](docs/design/design_board.ht
 
 ---
 
+## Hosted Pages (GitHub Pages)
+
+Published automatically from `site/` via `.github/workflows/publish-landing.yml`:
+
+- **Landing hub:** https://keshab1997.github.io/ai-teacher/
+- **Privacy Policy (বাংলা + English):** https://keshab1997.github.io/ai-teacher/privacy/
+- **Account & Data Deletion Guide (Play Store Data Safety):** https://keshab1997.github.io/ai-teacher/delete-account/
+- **Email Verification & Deep Link:** https://keshab1997.github.io/ai-teacher/verify/
+- **Web Preview (`main`):** https://keshab1997.github.io/ai-teacher/preview/main/
+
+---
+
 ## What it does
 
-1. **Scan a page** — camera or gallery → AI Key Hub vision-aware routing →
-   the madam explains the page in বাংলা or English.
+1. **Scan a page** — camera or gallery → authenticated Supabase `teacher-ai`
+   proxy → AI Key Hub vision-aware routing → the madam explains the page in
+   বাংলা or English.
 2. **Madam explains** — gist → numbered steps → worked maths → one exam tip, in
-   বাংলা or English, and can read the answer aloud (TTS) in the right locale.
-3. **PDF, page-wise** — pick a PDF, every page's text is extracted locally, study
-   page by page. First 3 pages free, the rest with premium.
-4. **Doubts by voice** — hold the mic, ask, get an answer in the same thread.
-5. **My study** — saved pages and explanations, offline-first.
-6. **Premium** — ₹99/month or ₹799/year through Google Play Billing. AI calls
-   use a server-owned quota ledger; verified admins have unlimited app quota.
-   See [SECURITY.md](SECURITY.md) for rollout prerequisites.
-7. **Welcome video** — the madam greets students on first launch.
+   বাংলা or English, and reads answers aloud (local TTS) in the right locale.
+3. **PDF, page-wise** — pick a PDF, extract page text locally, and study page by
+   page. Original photos and PDF files stay on device.
+4. **Doubts by voice** — tap/hold the mic for on-demand speech-to-text, ask, and
+   get an answer in the same thread.
+5. **Local-first study stores (`deepa_study_v1`)** — owner-scoped Hive storage
+   synced privately to Supabase under RLS when cloud-configured:
+   - **Saved lessons (`0012`)** — explicitly saved page snapshots & turns.
+   - **Homework & local MCQ grading (`0013`–`0014`)** — written practice and
+     5-question MCQ packs graded 100% locally without consuming AI quota.
+   - **Private Deepa Memory (`0015`)** — automatic compact study summaries under
+     Profile → Deepa Memory; ordinary chats never auto-inject past memories
+     unless the student explicitly asks inside Deepa Memory.
+6. **Student profile & IST attendance (`0011`, `0016`)** — optional class, board,
+   language, and subjects tailor explanations; one IST-day app-visit row is
+   recorded while online (never sent to AI); server roles are locked down.
+7. **Premium & server-owned quota (`0017`–`0018`)** — ₹99/month or ₹799/year
+   through Google Play Billing with server-side `verify-purchase` receipt
+   verification and SHA-256 token-hash binding (`play_purchase_claims`). Every AI
+   call is gated by the server-owned `teacher_ai_requests` ledger; verified
+   admins have unlimited app-level quota.
+8. **Privacy, diagnostics & account deletion (`0019`)** — local-only crash
+   ring-buffer (`smart_crash_diagnostics_kit`), AI output flag reports
+   (`smart_legal_consent_kit`), password-encrypted offline JSON backups
+   (`local_vault_backup`), and separate **Keep cache & sign out**, **Remove
+   cache**, and permanent **Delete account** (`delete_own_account()`) flows.
 
 ## Run
 
@@ -38,103 +68,99 @@ flutter run \
   --dart-define=SUPABASE_ANON_KEY=<anon key>
 ```
 
-AI Key Hub remains the provider gateway, reached only through the authenticated
-Supabase `teacher-ai` proxy. No Hub token belongs in the app build.
-Configure server credentials and finish the staged token transition using
-[`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md).
+AI Key Hub is the single provider gateway, reached **only** through the
+authenticated Supabase `teacher-ai` proxy. No Hub token or provider API key
+belongs in the app build. See [`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md)
+and [`SECURITY.md`](SECURITY.md).
 
 ## Backend (Supabase)
 
 ```bash
-# 1. schema + RLS + is_premium() + delete_own_account()
-psql "$SUPABASE_DB_URL" -f supabase/migrations/0001_ai_teacher.sql
+# 1. Apply migrations 0001..0019 (core schema, admin console, profile/attendance,
+#    saved conversations, homework/MCQ, Deepa Memory, role lockdown, teacher-ai
+#    quota gate, Play purchase binding, account deletion boundary)
+supabase db push
 
-# 2. AI + purchase verification
-supabase functions deploy explain
-supabase functions deploy verify-purchase
-supabase secrets set GEMINI_API_KEY=... GEMINI_MODEL=gemini-2.5-flash
+# 2. Deploy Edge Functions
+supabase functions deploy teacher-ai --no-verify-jwt
+supabase functions deploy verify-purchase --no-verify-jwt
+supabase functions deploy admin-config
+supabase functions deploy explain --no-verify-jwt   # retired HTTP 410 tombstone
+
+# 3. Set server-only Edge Function secrets (never commit values)
+supabase secrets set TEACHER_HUB_APP_ID=... TEACHER_HUB_TOKEN=...
 supabase secrets set PLAY_SERVICE_ACCOUNT_JSON=... PLAY_PACKAGE_NAME=com.keshabstudios.aiteacher
 ```
 
 ## Supabase backend (live)
 
 Project **AI Teacher** — ref `juiyiicxicjghbeoacff`, URL
-`https://juiyiicxicjghbeoacff.supabase.co`. Schema (`profiles`,
-`subscriptions`, `study_pages`, `ai_usage`, `app_config`, `promo_codes`),
-admin RPCs and three Edge Functions (`explain`, `verify-purchase`,
-`admin-config`) are deployed; the exact state and the short list of dashboard
-switches still to flip live in [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md).
+`https://juiyiicxicjghbeoacff.supabase.co`.
 
-`SupabaseSessionService` creates an **anonymous** Supabase session on first
-launch and hands that JWT to the `explain` function, so the free meter and the
-subscription check stay server-side — a patched APK cannot mint free AI calls.
-Repo variables `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `AI_EXPLAIN_ENDPOINT` are
-compiled into the APK by `manual-build.yml`.
+- **Migrations:** `0001_ai_teacher.sql` through
+  `0019_account_deletion_boundary.sql` applied.
+- **Auth providers:** Google Sign-In (`external_google_enabled: true`) and
+  Anonymous guest sign-ins (`external_anonymous_users_enabled: true`) enabled.
+- **Edge Functions (4 deployed):**
+  - `teacher-ai` — authenticated AI proxy (`verify_jwt=false` at gateway;
+    validates bearer JWT via Auth `getUser`, reserves quota in
+    `teacher_ai_requests`, forwards to AI Key Hub with server-only credentials).
+  - `verify-purchase` — Google Play receipt verifier & `play_purchase_claims`
+    account binder (`verify_jwt=false` at gateway; validates JWT via Auth).
+  - `admin-config` — only writer of `app_config` (`verify_jwt=true`, re-checks
+    `is_admin()`).
+  - `explain` — **retired HTTP 410 tombstone** (no Auth, DB, or upstream calls;
+    old clients receive an upgrade notice).
+- **Secrets confirmed present:** `TEACHER_HUB_APP_ID`, `TEACHER_HUB_TOKEN`,
+  `PLAY_SERVICE_ACCOUNT_JSON`, `PLAY_PACKAGE_NAME`.
+
+Full checklist & smoke tests live in [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md).
 
 ## Admin console
 
-Settings → **Admin** (also reachable from the Settings appbar icon in future
-builds). Eight tabs, all in one place:
+Settings → **Admin**. Eight tabs, all server-gated via `public.is_admin()`:
 
 | Tab | What it holds |
 |---|---|
-| **Overview** | saved pages, scans/doubts today, plan state and AI Key Hub connection status |
+| **Overview** | saved pages, scans/doubts today, plan state and proxy/Hub status |
 | **Students** | every profile with plan, pages, 30-day AI calls and tokens; search by name/class/id; grant 30 days, 1 year or revoke premium by hand |
 | **Plans** | subscriptions from Play / promo / manual with expiry, active-vs-history filter, plan mix and one-tap revoke |
-| **Usage** | AI usage ledger: students, premium share, active users, tokens, per-day scans/doubts chart and the heaviest users (cost control) |
+| **Usage** | AI usage ledger: students, premium share, active users, tokens, per-day scans/doubts chart and heaviest users |
 | **API keys** | opens the central AI Key Hub dashboard to manage provider keys, quotas, failover and usage |
-| **App config** | welcome video URL, EN/বাংলা notice banner, free scans/doubts per day, maintenance mode → `app_config` |
+| **App config** | welcome video URL, EN/বাংলা notice banner, free scans/doubts per day, maintenance/AI switches → `app_config` |
 | **Promos** | generate `AIT-XXXX-XXXX` codes with their SHA-256 hashes, copy as `code,hash` |
-| **Server** | what is configured (AI Key Hub / Supabase / legacy AI fallback / Play products) and what is still missing |
+| **Server** | what is configured (Supabase proxy / Play products / runtime config) and what is missing |
 
 ### Which AI backend answers
 
-`AiTeacherService` uses `ai_key_hub_client` to send image or text prompts to AI
-Key Hub first, then the legacy `explain` Edge Function when Hub is unavailable.
-`AI_BACKEND=hub` disables fallback; `AI_BACKEND=server` uses the old Edge
-Function only. Hub app quotas and the kill switch are enforced centrally.
-Configure the connected app and token using
-[`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md).
-
-The previous Firebase/Firestore and app-local Supabase API-key editors are no
-longer used. The legacy Supabase migration file is retained for existing database
-history; this app migration does not delete previously stored keys or data.
+Production builds route **100% of AI requests** through the authenticated
+Supabase `teacher-ai` Edge Function to AI Key Hub (`ServerAiTransport`).
+`AI_HUB_TOKEN`, `AI_HUB_APP_ID`, `AI_BACKEND`, and `AI_EXPLAIN_ENDPOINT` never
+select production AI routing, and the legacy `explain` route returns HTTP `410
+legacy_endpoint_retired`. Hub app quotas and kill switches are enforced
+centrally on the server. See [`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md)
+and [`SECURITY.md`](SECURITY.md).
 
 ### Admin access
 
-Two paths, both server-checked:
-
 1. **Production:** Supabase `public.is_admin()` (over `profiles.role = 'admin'`).
-   Every admin RPC and Edge Function re-checks it, so a patched client can read
-   nothing it is not entitled to. Promote the first admin once with:
-   `update public.profiles set role = 'admin' where id = '<uuid>';`
-2. **Dev builds:** `--dart-define=ADMIN_EMAILS=you@example.com`
-   `--dart-define=ADMIN_PASSCODE_SHA256=<sha256 of passcode>`. Both must match;
-   a release build that does not pass them simply has no admin entry.
-
+   Every admin RPC and Edge Function re-checks it server-side. Client writes to
+   `profiles.role` are blocked by migration `0016_profile_role_lockdown.sql`.
+2. **Dev builds:** `--dart-define=ADMIN_EMAILS=...` and
+   `--dart-define=ADMIN_PASSCODE_SHA256=...` (absent in release builds).
 3. **Server session:** an admin JWT pasted into Admin gate → *Unlock with
-   server session*. The token is only used as a bearer for the admin RPCs; each
-   call re-checks `is_admin()` server-side.
-
-Admin surface added in `supabase/migrations/0002_admin.sql`: `profiles.role`,
-`app_config`, `promo_codes`, `redeem_promo()`, `admin_stats()`,
-`admin_list_users()`, `admin_set_subscription()` — all guarded by `is_admin()`.
-`supabase/functions/admin-config` is the only writer of `app_config`.
-
-The Students / Plans / Usage tabs read `supabase/migrations/0003_admin_console.sql`:
-`admin_users_page()`, `admin_list_subscriptions()`, `admin_usage_daily()`,
-`admin_usage_top_users()` and `admin_dashboard()` — every one of them
-`security definer` with an `is_admin()` guard, so the ledger stays trustworthy
-even if the APK is patched.
+   server session* (still checked by `is_admin()` on every server call).
 
 ## Play Store checklist
 
-- [ ] Play Console → Monetise → Subscriptions: `ai_teacher_premium_monthly`,
-      `ai_teacher_premium_yearly` (same ids as `AppConfig`).
-- [ ] Data safety: camera, microphone, "photos you select", account deletion URL.
-- [ ] `PRIVACY_POLICY.md` published and linked in the listing.
-- [ ] Upload keystore via repo secrets (`*.jks`, `key.properties` are gitignored).
-- [ ] Ship-step hardening in [SECURITY.md](SECURITY.md) (Play Integrity, obfuscate).
+- [x] `PRIVACY_POLICY.md` updated with full P0-05 data/retention/backup disclosures.
+- [x] Branded bilingual GitHub Pages prepared under `site/` (`/privacy/`, `/delete-account/`, `/verify/`, `/`).
+- [ ] Replace placeholder `support@example.com` (`lib/app_config.dart`, `SECURITY.md`) with final production support email.
+- [ ] Play Console → App content: paste live `/privacy/` and `/delete-account/` URLs after `publish-landing.yml` deploys from `main`.
+- [ ] Play Console → Monetise → Subscriptions: activate `ai_teacher_premium_monthly`, `ai_teacher_premium_yearly` and run real-store license-tester acceptance (`docs/PLAY_BILLING_SETUP.md`).
+- [ ] Play Console → Data safety: declare camera, microphone, selected photos, profile/study data, and account deletion URL.
+- [ ] Complete deferred real-device account-deletion acceptance (`docs/ACCOUNT_DELETION.md`).
+- [ ] Upload keystore via repo secrets (`*.jks`, `key.properties` are gitignored) and apply ship-step hardening in [`SECURITY.md`](SECURITY.md).
 
 ## Code map
 
@@ -143,19 +169,32 @@ lib/
   main.dart                 bootstrap: kits, entitlement, services, onboarding
   app_config.dart           identity, plan ids, free meters, remote config URLs
   theme/app_theme.dart      cream / indigo / marigold / mint palette
-  models/                   TeacherAnswer, ScanRecord
+  models/                   TeacherAnswer, ScanRecord, HomeworkTask,
+                            StudyMemory, PageUnderstanding, RemoteSettings
   services/
-    ai_teacher_service.dart Edge (server-gated) + kit backends, prompts
-    entitlement_service.dart Play entitlement + daily free meters
-    billing_service.dart     Play Billing adapter
-    pdf_import_service.dart  PDF → per-page text (pure Dart)
-    scan_store.dart          saved pages, offline-first
-    voice_service.dart       TTS + STT adapter for smart_voice_speech_kit
-    teacher_services.dart    TeacherServices + TeacherScope
-  screens/                  shell, home, scan, explain, pdf reader, history,
-                            premium, welcome video, settings
-supabase/                   SQL schema + explain / verify-purchase functions
-docs/design/                the design board this UI was built from
+    server_ai_transport.dart  authenticated Supabase `teacher-ai` transport
+    ai_teacher_service.dart   AI orchestration, prompts & study actions
+    supabase_session.dart     OAuth/email/guest auth, refresh & account closure
+    local_study_database.dart owner-scoped Hive (`deepa_study_v1`) store
+    local_first_store.dart    offline-first sync + outbox + generation guards
+    scan_store.dart           explicitly saved lessons (`study_pages`)
+    homework_store.dart       homework & local MCQ grading (`homework_tasks`)
+    study_memory_store.dart   automatic private Deepa Memory (`study_memories`)
+    student_profile_service.dart learning profile & IST daily visit attendance
+    entitlement_service.dart  server quota / Play lease / admin entitlement
+    billing_service.dart      Google Play Billing & `verify-purchase` binding
+    pdf_import_service.dart   PDF text extraction & page rendering
+    voice_service.dart        TTS + STT adapter (`smart_voice_speech_kit`)
+    teacher_services.dart     TeacherServices + TeacherScope DI
+  screens/                  app shell, home, scan, explain, pdf reader, history,
+                            homework, lesson reading, study memory, profile,
+                            premium, auth, settings, admin/
+  widgets/                  account_data_actions, lesson bubbles/rich text,
+                            premium_gate, madam_art, app_error_view
+site/                       GitHub Pages: index, privacy, delete-account, verify
+supabase/                   migrations 0001..0019 + teacher-ai, verify-purchase,
+                            admin-config & retired 410 explain functions
+docs/                       setup runbooks, lifecycle docs & design board
 ```
 
 ## Checks
@@ -164,17 +203,19 @@ docs/design/                the design board this UI was built from
 python3 tool/preflight.py                     # ~1 s, before every push
 flutter test test/meter_test.dart             # premium + free-tier meters
 flutter test test/widget_test.dart            # home → scanner flow, EN/বাংলা
-python3 tool/local_screenshots.py --shot home  # offline UI screenshots
+python3 tool/local_screenshots.py --shot home # offline UI screenshots
 ```
 
-## Sign-in, admin and keys (AI Key Hub migration)
+## Sign-in, admin and keys
 
 | Thing | How it works now |
 | --- | --- |
-| Students | **Google login** (Supabase OAuth + PKCE, deep link back into the app), email + password, password reset, or "continue as a guest" |
-| Admin | Sign in once — the console re-opens straight away and re-checks `is_admin()` server-side on every request |
-| API keys | **AI Key Hub only.** Provider keys are never stored in this project — Admin → **API keys** opens the Hub dashboard. There is no in-app key editor, no `api_keys` table (dropped in `0010`), and no second place to paste a secret |
+| Students | **Google login** (`external_google_enabled: true`, OAuth + PKCE deep link), email + password, password reset, or authenticated guest (`external_anonymous_users_enabled: true`) |
+| Admin | Sign in once — console re-opens and re-checks `is_admin()` server-side on every request |
+| API keys | **AI Key Hub via `teacher-ai` only.** Provider keys and Hub credentials stay in server secrets — never in the client app or `api_keys` (dropped in `0010`) |
 
-Guides: [`docs/GOOGLE_LOGIN_SETUP.md`](docs/GOOGLE_LOGIN_SETUP.md),
-[`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md).
-
+Guides: [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md),
+[`docs/GOOGLE_LOGIN_SETUP.md`](docs/GOOGLE_LOGIN_SETUP.md),
+[`docs/AI_KEY_HUB_SETUP.md`](docs/AI_KEY_HUB_SETUP.md),
+[`docs/PLAY_BILLING_SETUP.md`](docs/PLAY_BILLING_SETUP.md),
+[`docs/ACCOUNT_DELETION.md`](docs/ACCOUNT_DELETION.md).

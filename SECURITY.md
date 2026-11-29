@@ -61,7 +61,7 @@ PGLITE_MODULE=file:///var/tmp/profile-security/node_modules/@electric-sql/pglite
 flutter test test/server_ai_transport_test.dart
 ```
 
-## Account deletion (0019)
+## Account deletion (0019) & P0-05 privacy disclosures
 
 Settings distinguishes keep-cache sign-out, exact-owner device purge and account
 deletion. Destructive actions require a warning followed by typed confirmation.
@@ -74,7 +74,27 @@ retry marker handles local failure; recovered cleanup is not proof of a complete
 cloud deletion. Exported backups, external/provider logs and other devices'
 offline copies are not erased by this device's cleanup. Google Play billing must
 be cancelled separately. See [lifecycle and deferred acceptance](docs/ACCOUNT_DELETION.md).
-External deletion-request URL/Play Console verification remains owner-pending.
+
+**P0-05 status (implemented in repo):**
+- Full privacy, retention, provider-processing, local diagnostics, and encrypted-backup
+  disclosures are published in [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md).
+- Branded bilingual (বাংলা + English) static pages are implemented under `site/`
+  (`site/index.html`, `site/privacy/index.html`, `site/delete-account/index.html`)
+  for automatic GitHub Pages deployment via `.github/workflows/publish-landing.yml`:
+  - `https://keshab1997.github.io/ai-teacher/privacy/`
+  - `https://keshab1997.github.io/ai-teacher/delete-account/`
+  - No unauthenticated/fake web deletion form is rendered; the deletion page
+    directs users to the authenticated in-app `delete_own_account()` flow or
+    reinstall + sign-in / published repository support channel.
+
+**Remaining owner-only actions before Play Store release:**
+- Replace the placeholder `support@example.com` (in `lib/app_config.dart` and
+  below) with the final production support email.
+- Paste the live `/privacy/` and `/delete-account/` URLs into Play Console
+  (App content → Privacy policy & Data safety → Account deletion URL) once
+  `publish-landing.yml` deploys from `main`.
+- Complete deferred real-device account-deletion acceptance (disposable test
+  accounts) and Play internal/license-tester billing acceptance.
 
 ## Learning-profile permissions
 
@@ -115,4 +135,7 @@ Obfuscation is not an entitlement boundary.
 
 ## Reporting
 
-Found something? `support@example.com` (replace before publishing).
+Found something? Replace placeholder `support@example.com` with the final
+production support email before publishing, or report non-sensitive issues via
+https://github.com/Keshab1997/ai-teacher/issues (never post credentials, tokens,
+or private user data publicly).

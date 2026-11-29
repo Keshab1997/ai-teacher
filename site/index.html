@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="bn" data-view="both">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Teacher — ম্যাডামের ক্লাস · Home</title>
+<meta name="description" content="AI Teacher (com.keshabstudios.aiteacher) — Bilingual landing hub for Web Preview, Privacy Policy, Account Deletion Guide, Email Verification, and GitHub releases." />
+<meta name="theme-color" content="#2f3aa8" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%232f3aa8'/%3E%3Ctext x='50' y='67' font-size='44' font-family='sans-serif' font-weight='800' text-anchor='middle' fill='%23f6c34a'%3EAI%3C/text%3E%3C/svg%3E" />
+<style>
+  :root{
+    --indigo:#2f3aa8; --indigo-deep:#222a7c; --marigold:#f6c34a;
+    --mint:#2fc7a3; --cream:#fdf6ec; --paper:#fffbf4; --ink:#1b1b3a;
+    --ink-soft:#4a4a6a; --coral:#f17c6b; --line:rgba(34,42,124,.1);
+    --soft-bg:rgba(47,58,168,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    min-height:100vh;
+    padding:28px 18px 44px;
+    font-family:"Noto Sans Bengali","Hind Siliguri","Segoe UI",system-ui,-apple-system,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1100px 620px at 12% -10%, #e9ecff 0%, rgba(233,236,255,0) 60%),
+      radial-gradient(900px 520px at 108% 8%, #fff2d4 0%, rgba(255,242,212,0) 55%),
+      var(--cream);
+  }
+  .wrap{width:100%;max-width:860px;margin:0 auto}
+  .topbar{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    flex-wrap:wrap;margin-bottom:18px;
+  }
+  .brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:inherit}
+  .logo{
+    width:44px;height:44px;border-radius:14px;flex:none;
+    background:linear-gradient(150deg,var(--indigo),var(--indigo-deep));
+    display:grid;place-items:center;color:var(--marigold);
+    font-weight:800;font-size:20px;letter-spacing:-.5px;
+    box-shadow:0 10px 22px rgba(47,58,168,.3);
+  }
+  .brand b{font-size:16px;letter-spacing:.2px;display:block}
+  .brand span{display:block;font-size:11.5px;color:var(--ink-soft);font-weight:500}
+  .lang-switch{
+    display:inline-flex;gap:4px;padding:4px;border-radius:999px;
+    background:var(--paper);border:1px solid var(--line);
+    box-shadow:0 4px 12px rgba(34,42,124,.06);
+  }
+  .lang-switch button{
+    border:0;background:transparent;color:var(--ink-soft);cursor:pointer;
+    font-family:inherit;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;
+    transition:background .12s ease,color .12s ease;
+  }
+  .lang-switch button[aria-pressed="true"]{
+    background:var(--indigo);color:#fff;
+  }
+  .card{
+    background:var(--paper);border-radius:26px;padding:28px 24px 26px;
+    box-shadow:0 22px 60px rgba(34,42,124,.14), 0 2px 0 rgba(255,255,255,.9) inset;
+    border:1px solid var(--line);
+  }
+  .badge{
+    display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;
+    padding:5px 12px;border-radius:999px;margin-bottom:12px;
+    background:rgba(246,195,74,.24);color:#7a5a06;
+  }
+  h1{font-size:27px;line-height:1.3;margin:0 0 10px;letter-spacing:-.3px}
+  p.lead{font-size:14.5px;line-height:1.75;color:var(--ink-soft);margin:0 0 18px}
+  .en-sub{
+    display:block;font-size:13.5px;line-height:1.7;color:var(--ink-soft);
+    margin-top:6px;
+  }
+  .cta-row{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 20px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    padding:13px 18px;border-radius:14px;border:0;cursor:pointer;
+    font-family:inherit;font-size:13.5px;font-weight:700;text-decoration:none;
+    background:linear-gradient(150deg,var(--indigo),var(--indigo-deep));color:#fff;
+    box-shadow:0 12px 26px rgba(47,58,168,.26);
+    transition:transform .12s ease,box-shadow .12s ease;
+  }
+  .btn:hover{transform:translateY(-1px);box-shadow:0 16px 32px rgba(47,58,168,.34)}
+  .btn.ghost{
+    background:transparent;color:var(--indigo);box-shadow:none;
+    border:1.5px solid rgba(47,58,168,.24);
+  }
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .chip{
+    display:inline-flex;align-items:center;gap:6px;
+    font-size:12px;font-weight:600;padding:6px 11px;border-radius:999px;
+    background:var(--soft-bg);color:var(--ink);border:1px solid var(--line);
+  }
+  .grid{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+    gap:14px;margin-top:18px;
+  }
+  .tile{
+    display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit;
+    background:var(--paper);border:1px solid var(--line);border-radius:20px;
+    padding:18px 18px 16px;
+    box-shadow:0 10px 28px rgba(34,42,124,.08);
+    transition:transform .12s ease,border-color .12s ease,box-shadow .12s ease;
+  }
+  .tile:hover{
+    transform:translateY(-2px);border-color:rgba(47,58,168,.35);
+    box-shadow:0 16px 34px rgba(34,42,124,.14);
+  }
+  .tile-head{display:flex;align-items:center;gap:10px}
+  .icon{
+    width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none;
+    background:rgba(47,58,168,.11);color:var(--indigo);
+  }
+  .icon.mint{background:rgba(47,199,163,.16);color:#127a63}
+  .icon.coral{background:rgba(241,124,107,.16);color:#b0452f}
+  .icon.gold{background:rgba(246,195,74,.24);color:#8a6204}
+  .tile h2{font-size:15.5px;line-height:1.35;margin:0}
+  .tile p{font-size:12.5px;line-height:1.65;color:var(--ink-soft);margin:0}
+  code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:11.5px;padding:1px 5px;border-radius:6px;
+    background:rgba(47,58,168,.09);color:var(--indigo-deep);
+  }
+  .tile .go{
+    margin-top:auto;padding-top:6px;font-size:12px;font-weight:700;color:var(--indigo);
+    display:inline-flex;align-items:center;gap:5px;
+  }
+  .foot{
+    margin-top:22px;text-align:center;font-size:11.5px;line-height:1.8;color:#787894;
+  }
+  .foot a{color:var(--indigo);text-decoration:none;font-weight:600}
+  .foot a:hover{text-decoration:underline}
+  html[data-view="bn"] .en-only{display:none !important}
+  html[data-view="en"] .bn-only{display:none !important}
+  @media (prefers-color-scheme: dark){
+    :root{--line:rgba(255,255,255,.1);--soft-bg:rgba(255,255,255,.06)}
+    body{background:radial-gradient(900px 520px at 10% -10%, #1a2050 0%, #0f1230 60%), #0f1230;color:#f4f2ea}
+    .card,.tile,.lang-switch{background:#181b3c;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+    .brand span,p.lead,.en-sub,.tile p,.lang-switch button{color:#b9b9d4}
+    code{background:rgba(130,145,255,.16);color:#d4d8ff}
+    .chip{color:#e7e6f5}
+    .badge{background:rgba(246,195,74,.2);color:#f6d475}
+    .btn.ghost,.tile .go,.foot a{color:#c9cdff}
+    .btn.ghost{border-color:rgba(201,205,255,.3)}
+    .icon{background:rgba(130,145,255,.18);color:#c9cdff}
+    .icon.mint{background:rgba(47,199,163,.18);color:#6de2c6}
+    .icon.coral{background:rgba(241,124,107,.18);color:#ff9e8f}
+    .icon.gold{background:rgba(246,195,74,.18);color:#f6c34a}
+    .foot{color:#8c8cac}
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="brand" href="/ai-teacher/">
+        <div class="logo">AI</div>
+        <div>
+          <b>AI Teacher</b>
+          <span>ম্যাডামের ক্লাস · com.keshabstudios.aiteacher</span>
+        </div>
+      </a>
+      <div class="lang-switch" role="group" aria-label="Language filter">
+        <button type="button" data-lang="both" aria-pressed="true">বাংলা + EN</button>
+        <button type="button" data-lang="bn" aria-pressed="false">বাংলা</button>
+        <button type="button" data-lang="en" aria-pressed="false">English</button>
+      </div>
+    </header>
+
+    <main class="card">
+      <span class="badge">অফলাইন-ফার্স্ট পড়াশোনার সাথী · Offline-First Study Companion</span>
+      <h1>
+        <span class="bn-only">বইয়ের পাতা তুলুন, প্রশ্ন করুন — ম্যাডাম বুঝিয়ে দেবেন।</span>
+        <span class="en-only" style="display:block;font-size:20px;font-weight:700;margin-top:4px;opacity:.92">Scan a textbook page. Ask a question. Madam explains.</span>
+      </h1>
+      <p class="lead">
+        <span class="bn-only">বইয়ের পাতা স্ক্যান, PDF থেকে পৃষ্ঠা ধরে পড়া, ভয়েসে প্রশ্ন, Homework ও লোকাল MCQ প্র্যাকটিস এবং ব্যক্তিগত Deepa Memory — বাংলা ও ইংরেজিতে সহজ পড়াশোনা।</span>
+        <span class="en-sub en-only">Scan textbook pages, study PDFs page by page, ask voice doubts, practice Homework &amp; local MCQs, and review private Deepa Memory in বাংলা and English.</span>
+      </p>
+
+      <div class="cta-row">
+        <a class="btn" href="/ai-teacher/preview/main/">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span class="bn-only">ওয়েব প্রিভিউ খুলুন</span>
+          <span class="bn-only en-only">·</span>
+          <span class="en-only">Open Web Preview</span>
+        </a>
+        <a class="btn ghost" href="https://github.com/Keshab1997/ai-teacher/releases/latest">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span class="bn-only">লেটেস্ট APK</span>
+          <span class="bn-only en-only">·</span>
+          <span class="en-only">Latest APK</span>
+        </a>
+      </div>
+
+      <div class="chips">
+        <span class="chip">📷 Page Scan &amp; PDF</span>
+        <span class="chip">🎙️ Voice Doubts &amp; TTS</span>
+        <span class="chip">📝 Homework &amp; Local MCQ</span>
+        <span class="chip">🧠 Private Deepa Memory</span>
+        <span class="chip">🔒 Local-First Hive + RLS</span>
+      </div>
+    </main>
+
+    <section class="grid" aria-label="AI Teacher links">
+      <a class="tile" href="/ai-teacher/preview/main/">
+        <div class="tile-head">
+          <div class="icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 20h8M12 18v2"/></svg>
+          </div>
+          <h2>
+            <span class="bn-only">ওয়েব প্রিভিউ</span>
+            <span class="bn-only en-only"> / </span>
+            <span class="en-only">Web Preview</span>
+          </h2>
+        </div>
+        <p>
+          <span class="bn-only">ব্রাউজার থেকেই AI Teacher-এর সর্বশেষ <code>main</code> প্রিভিউ দেখুন।</span>
+          <span class="en-only" style="display:block;margin-top:4px">Try the latest Flutter Web preview built from the <code>main</code> branch.</span>
+        </p>
+        <span class="go">/ai-teacher/preview/main/ →</span>
+      </a>
+
+      <a class="tile" href="/ai-teacher/privacy/">
+        <div class="tile-head">
+          <div class="icon mint">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v6c0 5 3.5 8.5 7 9 3.5-.5 7-4 7-9V6l-7-3z"/><path d="m9 12 2 2 4-4"/></svg>
+          </div>
+          <h2>
+            <span class="bn-only">গোপনীয়তা নীতি</span>
+            <span class="bn-only en-only"> / </span>
+            <span class="en-only">Privacy Policy</span>
+          </h2>
+        </div>
+        <p>
+          <span class="bn-only">স্ক্যান, PDF, ভয়েস, Deepa Memory, কোটা, Play Billing, লোকাল ব্যাকআপ ও ডেটা সংরক্ষণের সম্পূর্ণ বিবরণ।</span>
+          <span class="en-only" style="display:block;margin-top:4px">Complete disclosures for scans, PDFs, voice, Deepa Memory, quotas, Play Billing, backups &amp; retention.</span>
+        </p>
+        <span class="go">/ai-teacher/privacy/ →</span>
+      </a>
+
+      <a class="tile" href="/ai-teacher/delete-account/">
+        <div class="tile-head">
+          <div class="icon coral">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>
+          </div>
+          <h2>
+            <span class="bn-only">অ্যাকাউন্ট ও ডেটা মুছুন</span>
+            <span class="bn-only en-only"> / </span>
+            <span class="en-only">Account Deletion</span>
+          </h2>
+        </div>
+        <p>
+          <span class="bn-only">অ্যাপ থেকে অ্যাকাউন্ট বা ডিভাইস ক্যাশে মোছার ধাপ, কী মুছবে আর কী থাকবে (Play Store Data Safety গাইড)।</span>
+          <span class="en-only" style="display:block;margin-top:4px">Play Store Data Safety guide: how to delete your account or device cache, and what is erased or retained.</span>
+        </p>
+        <span class="go">/ai-teacher/delete-account/ →</span>
+      </a>
+
+      <a class="tile" href="/ai-teacher/verify/">
+        <div class="tile-head">
+          <div class="icon gold">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+          </div>
+          <h2>
+            <span class="bn-only">ইমেইল যাচাই</span>
+            <span class="bn-only en-only"> / </span>
+            <span class="en-only">Email Verification</span>
+          </h2>
+        </div>
+        <p>
+          <span class="bn-only">সাইন-আপ ইমেইল যাচাই ও পাসওয়ার্ড রিসেটের পর সরাসরি Android অ্যাপে ফেরার ল্যান্ডিং পেজ।</span>
+          <span class="en-only" style="display:block;margin-top:4px">Supabase email-confirmation &amp; password-recovery landing page with deep link back into the app.</span>
+        </p>
+        <span class="go">/ai-teacher/verify/ →</span>
+      </a>
+
+      <a class="tile" href="https://github.com/Keshab1997/ai-teacher">
+        <div class="tile-head">
+          <div class="icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-4.5 1.5-4.5-2.5-6-3m12 6v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22"/></svg>
+          </div>
+          <h2>
+            <span class="bn-only">গিটহাব রিপোজিটরি</span>
+            <span class="bn-only en-only"> / </span>
+            <span class="en-only">GitHub Repository</span>
+          </h2>
+        </div>
+        <p>
+          <span class="bn-only">সোর্স কোড, রিলিজ নোট, সিকিউরিটি ডকস ও সমস্যা জানানোর পেজ।</span>
+          <span class="en-only" style="display:block;margin-top:4px">Source code, releases, security documentation, and issue tracker for developer support.</span>
+        </p>
+        <span class="go">github.com/Keshab1997/ai-teacher →</span>
+      </a>
+    </section>
+
+    <footer class="foot">
+      AI Teacher · Keshab Studios · <code>com.keshabstudios.aiteacher</code><br />
+      <a href="/ai-teacher/privacy/">Privacy Policy</a> ·
+      <a href="/ai-teacher/delete-account/">Account Deletion</a> ·
+      <a href="/ai-teacher/verify/">Email Verify</a> ·
+      <a href="https://github.com/Keshab1997/ai-teacher">GitHub</a>
+    </footer>
+  </div>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var btns = document.querySelectorAll('.lang-switch button');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var mode = b.getAttribute('data-lang');
+        root.setAttribute('data-view', mode);
+        btns.forEach(function (x) {
+          x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+        });
+      });
+    });
+  })();
+</script>
+</body>
+</html>
