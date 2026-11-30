@@ -57,7 +57,7 @@ class TeacherPrompts {
   static String system(String language) {
     final String code = language.trim().toLowerCase();
     const format =
-        r' Use Markdown headings, bold, numbered steps and bullet lists where useful. Write inline maths as \( ... \) and display maths as \[ ... \] on separate lines. Use valid LaTeX, never put equations in code fences. Keep tables short and readable. ';
+        r' Use Markdown headings, bold, numbered steps and bullet lists where useful. Write inline maths as \( ... \) and display maths as \[ ... \] on separate lines. Keep LaTeX math symbols strictly ASCII/Latin inside \( ... \) and \[ ... \] — never put Bangla or other Indic words inside \text{...} or math delimiters; write Bangla/Indic words outside the math delimiters. Never put equations in code fences. Keep tables short and readable. ';
     if (code == 'bn') {
       return '$formatতুমি "দীপা সরকার" — একজন AI শিক্ষিকা — বাংলা মাধ্যমের স্কুলছাত্রদের পড়ানোর একজন ধৈর্যশীল, '
           'আন্তরিক শিক্ষিকা। বইয়ের পাতার লেখা পড়ে একেবারে সহজ বাংলায় বুঝিয়ে দাও। '

@@ -36,6 +36,42 @@ class AppTheme {
 
   static Color get seedColor => AppConfig.seedColor;
 
+  /// Bundled static OpenType GSUB/GPOS Bengali font (Regular 400 + Bold 700)
+  /// so Bangla conjuncts, matras, and vowel signs render crisply offline on
+  /// Android OEM ROMs, iOS, and Flutter Web CanvasKit with zero tofu boxes.
+  static const List<String> fontFallback = <String>['NotoSansBengali'];
+
+  static TextStyle? _indicSafeStyle(TextStyle? style, Color color) {
+    if (style == null) return null;
+    // CRITICAL: Non-zero letterSpacing in Flutter/SkParagraph breaks HarfBuzz
+    // matra connections and pre-base vowel signs (ি, ে, ৈ, ো, ৌ) in Bangla!
+    return style.copyWith(
+      color: color,
+      letterSpacing: 0,
+      fontFamilyFallback: fontFallback,
+    );
+  }
+
+  static TextTheme _indicSafeTextTheme(TextTheme raw, Color color) {
+    return TextTheme(
+      displayLarge: _indicSafeStyle(raw.displayLarge, color),
+      displayMedium: _indicSafeStyle(raw.displayMedium, color),
+      displaySmall: _indicSafeStyle(raw.displaySmall, color),
+      headlineLarge: _indicSafeStyle(raw.headlineLarge, color),
+      headlineMedium: _indicSafeStyle(raw.headlineMedium, color),
+      headlineSmall: _indicSafeStyle(raw.headlineSmall, color),
+      titleLarge: _indicSafeStyle(raw.titleLarge, color),
+      titleMedium: _indicSafeStyle(raw.titleMedium, color),
+      titleSmall: _indicSafeStyle(raw.titleSmall, color),
+      bodyLarge: _indicSafeStyle(raw.bodyLarge, color),
+      bodyMedium: _indicSafeStyle(raw.bodyMedium, color),
+      bodySmall: _indicSafeStyle(raw.bodySmall, color),
+      labelLarge: _indicSafeStyle(raw.labelLarge, color),
+      labelMedium: _indicSafeStyle(raw.labelMedium, color),
+      labelSmall: _indicSafeStyle(raw.labelSmall, color),
+    );
+  }
+
   static ThemeData light() {
     final ColorScheme scheme = ColorScheme.fromSeed(
       seedColor: seedColor,
@@ -105,10 +141,10 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      textTheme: Typography.material2021().black.apply(
-            bodyColor: bodyTextColor,
-            displayColor: bodyTextColor,
-          ),
+      textTheme: _indicSafeTextTheme(
+        Typography.material2021().black,
+        bodyTextColor,
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
@@ -116,9 +152,10 @@ class AppTheme {
         foregroundColor: scheme.onSurface,
         centerTitle: false,
         titleTextStyle: TextStyle(
-          fontSize: 21,
+          fontSize: 20,
           fontWeight: FontWeight.w800,
-          letterSpacing: -0.4,
+          letterSpacing: 0,
+          fontFamilyFallback: fontFallback,
           color: scheme.onSurface,
         ),
       ),
@@ -143,7 +180,8 @@ class AppTheme {
           textStyle: const TextStyle(
             fontSize: 15.5,
             fontWeight: FontWeight.w700,
-            letterSpacing: -0.1,
+            letterSpacing: 0,
+            fontFamilyFallback: fontFallback,
           ),
         ),
       ),
@@ -161,6 +199,8 @@ class AppTheme {
           textStyle: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
+            letterSpacing: 0,
+            fontFamilyFallback: fontFallback,
           ),
         ),
       ),

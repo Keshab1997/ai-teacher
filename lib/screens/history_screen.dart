@@ -10,6 +10,8 @@ import '../models/scan_record.dart';
 import '../services/study_shelf_service.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
+import '../utils/chat_ux_helpers.dart';
+import '../utils/pdf_font_helper.dart';
 import '../widgets/clay_icon.dart';
 import '../widgets/lesson_rich_text.dart';
 import '../widgets/study_surfaces.dart';
@@ -689,16 +691,15 @@ String formatSavedLessonNotes(ScanRecord record, {required bool bangla}) {
 }
 
 List<List<String>> _chunkPdfEntry(String speaker, String text) {
-  final normalized = text.replaceAll('\r\n', '\n').trim();
+  final normalized = cleanLessonTextForPdf(text);
   if (normalized.isEmpty) return const <List<String>>[];
   final rows = <List<String>>[];
   var first = true;
   for (final paragraph in normalized.split(RegExp(r'\n{2,}'))) {
     final clean = paragraph.trim();
     if (clean.isEmpty) continue;
-    for (var start = 0; start < clean.length; start += 420) {
-      final end = (start + 420) < clean.length ? start + 420 : clean.length;
-      rows.add(<String>[first ? speaker : '', clean.substring(start, end)]);
+    for (final chunk in ChatUxHelpers.chunkGraphemes(clean, 420)) {
+      rows.add(<String>[first ? speaker : '', chunk]);
       first = false;
     }
   }
@@ -896,10 +897,15 @@ class SavedLessonScreen extends StatelessWidget {
                                         'saved-lesson-export-pdf',
                                       ),
                                       fileName: _safePdfFileName(record.title),
-                                      buildPdfBytes: () =>
-                                          SmartPdfExporter.buildLedgerReport(
-                                        _savedLessonPdfSpec(record),
-                                      ),
+                                      buildPdfBytes: () async {
+                                        final fontPack =
+                                            await loadTeacherPdfFontPack();
+                                        return SmartPdfExporter
+                                            .buildLedgerReport(
+                                          _savedLessonPdfSpec(record),
+                                          fontPack: fontPack,
+                                        );
+                                      },
                                       onExported: (
                                         Uint8List bytes,
                                         String fileName,

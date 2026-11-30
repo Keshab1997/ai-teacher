@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 
+import '../utils/chat_ux_helpers.dart';
 import 'hub_chat_models.dart';
 
 final RegExp _unicodeWordRe = RegExp(r'[\p{L}\p{M}\p{N}]+', unicode: true);
@@ -392,7 +393,7 @@ String deriveHubChatTitle(String prompt, {bool isBangla = false}) {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
   if (cleaned.isEmpty) return isBangla ? 'নতুন চ্যাট' : 'New Chat';
-  return cleaned.length <= 44 ? cleaned : '${cleaned.substring(0, 44).trim()}…';
+  return ChatUxHelpers.safeTruncate(cleaned, 44);
 }
 
 String exportHubSessionToMarkdown(HubChatSession session) {

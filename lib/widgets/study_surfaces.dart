@@ -216,7 +216,7 @@ class StudyHeroBanner extends StatelessWidget {
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w800,
                                           color: AppColors.marigold,
-                                          letterSpacing: 0.2,
+                                          letterSpacing: 0,
                                         ),
                                       ),
                                     ),
@@ -231,8 +231,8 @@ class StudyHeroBanner extends StatelessWidget {
                                 fontSize: 21,
                                 fontWeight: FontWeight.w900,
                                 color: Colors.white,
-                                height: 1.24,
-                                letterSpacing: -0.3,
+                                height: 1.28,
+                                letterSpacing: 0,
                               ),
                             ),
                             if (subtitle != null &&
@@ -430,7 +430,7 @@ class StudySectionHeader extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: -0.2,
+                  letterSpacing: 0,
                   color: scheme.onSurface,
                 ),
               ),

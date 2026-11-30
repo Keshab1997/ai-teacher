@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 /// Pure-Dart UX & Teacher-Voice helpers:
 /// 1. Cleans Markdown & LaTeX into calm, natural spoken sentences with proper
 ///    terminal stops so headings/bullets never run together during TTS.
@@ -24,6 +26,38 @@ class ChatUxHelpers {
     r'^(?:(?:Q|Question|প্রশ্ন)\s*[\d০-৯]+[\.):\-]?|[\(\[]?[0-9০-৯a-dA-Dক-ঘ][\)\.\]:\-])\s+(.+)$',
     caseSensitive: false,
   );
+
+  /// Grapheme-cluster-safe string truncation so Bangla conjuncts (`ক্ষ`, `জ্ঞ`,
+  /// `ত্র`) and dependent vowel signs (`া`, `ি`, `ী`, `ু`, `ে`, `ো`) are never
+  /// sliced in half at arbitrary UTF-16 code-unit boundaries.
+  static String safeTruncate(
+    String input,
+    int maxGraphemes, {
+    String ellipsis = '…',
+  }) {
+    final trimmed = input.trim();
+    final chars = trimmed.characters;
+    if (chars.length <= maxGraphemes) return trimmed;
+    if (maxGraphemes <= 0) return '';
+    final taken = chars.take(maxGraphemes).toString().trimRight();
+    return '$taken$ellipsis';
+  }
+
+  /// Splits [input] into grapheme-safe chunks of at most [chunkSize] clusters.
+  static List<String> chunkGraphemes(String input, int chunkSize) {
+    final clean = input.trim();
+    if (clean.isEmpty) return const <String>[];
+    final chars = clean.characters;
+    if (chars.length <= chunkSize) return <String>[clean];
+    final out = <String>[];
+    var skip = 0;
+    final total = chars.length;
+    while (skip < total) {
+      out.add(chars.skip(skip).take(chunkSize).toString());
+      skip += chunkSize;
+    }
+    return out;
+  }
 
   /// Converts Markdown + LaTeX math into smooth, well-punctuated teacher speech
   /// so TTS engines never read raw syntax or glue headings/steps together.

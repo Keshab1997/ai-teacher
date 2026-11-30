@@ -6,6 +6,8 @@ import 'package:smart_pdf_export_kit/smart_pdf_export_kit.dart';
 
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
+import '../utils/chat_ux_helpers.dart';
+import '../utils/pdf_font_helper.dart';
 import '../widgets/lesson_rich_text.dart';
 import '../widgets/study_surfaces.dart';
 
@@ -54,16 +56,15 @@ class _LessonReadingScreenState extends State<LessonReadingScreen> {
   }
 
   List<List<String>> _chunkEntry(String speaker, String text) {
-    final normalized = text.replaceAll('\r\n', '\n').trim();
+    final normalized = cleanLessonTextForPdf(text);
     if (normalized.isEmpty) return const <List<String>>[];
     final rows = <List<String>>[];
     var first = true;
     for (final paragraph in normalized.split(RegExp(r'\n{2,}'))) {
       final clean = paragraph.trim();
       if (clean.isEmpty) continue;
-      for (var start = 0; start < clean.length; start += 420) {
-        final end = (start + 420) < clean.length ? start + 420 : clean.length;
-        rows.add(<String>[first ? speaker : '', clean.substring(start, end)]);
+      for (final chunk in ChatUxHelpers.chunkGraphemes(clean, 420)) {
+        rows.add(<String>[first ? speaker : '', chunk]);
         first = false;
       }
     }
@@ -186,8 +187,13 @@ class _LessonReadingScreenState extends State<LessonReadingScreen> {
                     PdfExportButton(
                       key: const ValueKey<String>('reading-export-pdf'),
                       fileName: _fileName(),
-                      buildPdfBytes: () =>
-                          SmartPdfExporter.buildLedgerReport(_pdfSpec()),
+                      buildPdfBytes: () async {
+                        final fontPack = await loadTeacherPdfFontPack();
+                        return SmartPdfExporter.buildLedgerReport(
+                          _pdfSpec(),
+                          fontPack: fontPack,
+                        );
+                      },
                       onExported: (Uint8List bytes, String fileName) async {
                         final kb = (bytes.length / 1024).toStringAsFixed(1);
                         final summary =
@@ -236,8 +242,8 @@ class _LessonReadingScreenState extends State<LessonReadingScreen> {
                                                 ? 'দীপা ম্যাডামের সঙ্গে শেখা'
                                                 : 'LEARN WITH DEEPA',
                                             style: TextStyle(
-                                                fontSize: 10,
-                                                letterSpacing: 1.1,
+                                                fontSize: bn ? 11.5 : 10,
+                                                letterSpacing: bn ? 0 : 1.1,
                                                 fontWeight: FontWeight.w800,
                                                 color: colors.primary)),
                                       ),
@@ -299,8 +305,8 @@ class _LessonReadingScreenState extends State<LessonReadingScreen> {
                       ? (bn ? 'তোমার প্রশ্ন' : 'YOUR QUESTION')
                       : (bn ? 'বোঝা যাক' : 'LET’S UNDERSTAND'),
                   style: TextStyle(
-                      fontSize: 10,
-                      letterSpacing: 1.1,
+                      fontSize: bn ? 11.5 : 10,
+                      letterSpacing: bn ? 0 : 1.1,
                       fontWeight: FontWeight.w800,
                       color: colors.primary))),
           Text(index.toString().padLeft(2, '0'),
@@ -320,8 +326,8 @@ class _LessonReadingScreenState extends State<LessonReadingScreen> {
                 : 'DEEPA · AI TEACHER',
             textAlign: TextAlign.center,
             style: TextStyle(
-                fontSize: 9,
-                letterSpacing: .8,
+                fontSize: user && bn ? 10.5 : 9,
+                letterSpacing: user && bn ? 0 : .8,
                 color: colors.onSurfaceVariant)),
       ]),
     );

@@ -1,6 +1,8 @@
 import 'package:ai_teacher/screens/explain_screen.dart';
 import 'package:ai_teacher/screens/lesson_reading_screen.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
+import 'package:ai_teacher/theme/app_theme.dart';
+import 'package:ai_teacher/utils/chat_ux_helpers.dart';
 import 'package:ai_teacher/widgets/lesson_rich_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
@@ -121,5 +123,89 @@ $$
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byType(ExplainScreen), findsOneWidget);
+  });
+
+  testWidgets(
+      'Bangla inside LaTeX equations renders shaped Unicode text instead of KaTeX tofu boxes',
+      (tester) async {
+    const banglaScienceLesson = r'''### সালোকসংশ্লেষ সমীকরণ
+
+\[
+6CO_2 + 12H_2O \xrightarrow{\text{সূর্যালোক, ক্লোরোফিল}} C_6H_{12}O_6 + 6O_2 + 6H_2O
+\]
+
+\[
+C_6H_{12}O_6 + 6O_2 \rightarrow 6CO_2 + 6H_2O + \text{শক্তি (ATP)}
+\]
+
+সূত্র: \(\text{রোধ (R)} = \frac{\text{বিভব (V)}}{\text{প্রবাহমাত্রা (I)}}\).
+''';
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: const Scaffold(
+        body: SingleChildScrollView(child: LessonRichText(banglaScienceLesson)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // Indic equations bypass Latin-only KaTeX_Main (`Math`) so Bangla glyphs
+    // never render as tofu boxes or raw `\xrightarrow{\text{...}}`.
+    expect(find.byType(Math), findsNothing);
+    expect(find.textContaining('সূর্যালোক, ক্লোরোফিল'), findsOneWidget);
+    expect(find.textContaining('C₆H₁₂O₆'), findsNWidgets(2));
+    expect(find.textContaining('শক্তি (ATP)'), findsOneWidget);
+    expect(find.textContaining(r'\xrightarrow'), findsNothing);
+    expect(find.textContaining(r'\text'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Bangla bold flanking and mid-stream unclosed ** never leak raw asterisks',
+      (tester) async {
+    const streamingBangla =
+        '''**'আমাদের পারিপার্শ্বিক পদার্থ'** অধ্যায়ে স্বাগতম।
+
+**উত্তর:**লোথাল হলো সিন্ধু সভ্যতার বন্দর।
+
+১. **কণাগুলো খুব ▍''';
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: const Scaffold(
+        body: SingleChildScrollView(
+          child: LessonRichText(streamingBangla, selectable: false),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('**'), findsNothing);
+    expect(find.textContaining('কণাগুলো খুব'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test(
+      'AppTheme zeroes letterSpacing and sets NotoSansBengali fallback; safeTruncate preserves conjuncts',
+      () {
+    final light = AppTheme.light();
+    final dark = AppTheme.dark();
+    for (final style in <TextStyle?>[
+      light.textTheme.bodyLarge,
+      light.textTheme.bodyMedium,
+      light.textTheme.bodySmall,
+      light.textTheme.titleMedium,
+      light.textTheme.labelLarge,
+      dark.textTheme.bodyMedium,
+    ]) {
+      expect(style?.letterSpacing, 0);
+      expect(style?.fontFamilyFallback, contains('NotoSansBengali'));
+    }
+
+    // `বিজ্ঞান` has UTF-16 code units: ব + ি + জ + ্ + ঞ + া + ন (3 graphemes: বি, জ্ঞা, ন).
+    // Raw `.substring(0, 4)` would slice right after `্` (dangling halant)!
+    final truncated = ChatUxHelpers.safeTruncate('বিজ্ঞান ও প্রযুক্তি', 2);
+    expect(truncated, 'বিজ্ঞা…');
+    expect(truncated.contains('্…'), isFalse);
   });
 }

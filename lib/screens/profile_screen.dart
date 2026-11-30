@@ -434,8 +434,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   static String _shortChartLabel(String label, int maxChars) {
     final trimmed = label.trim();
-    if (trimmed.length <= maxChars) return trimmed;
-    return '${trimmed.substring(0, maxChars - 1)}…';
+    final chars = trimmed.characters;
+    if (chars.length <= maxChars) return trimmed;
+    return '${chars.take(maxChars - 1).toString().trimRight()}…';
   }
 
   List<ChartSliceDatum> _buildSubjectSlices({

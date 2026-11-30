@@ -1644,9 +1644,9 @@ class _ExplainScreenState extends State<ExplainScreen> {
               children: <Widget>[
                 Text(
                   bn ? 'আজকের পাঠ' : 'TODAY’S LITTLE DISCOVERY',
-                  style: const TextStyle(
-                    fontSize: 8,
-                    letterSpacing: 1,
+                  style: TextStyle(
+                    fontSize: bn ? 10.5 : 8,
+                    letterSpacing: bn ? 0 : 1,
                     fontWeight: FontWeight.w800,
                     color: AppColors.marigold,
                   ),
@@ -1932,8 +1932,8 @@ class _ExplainScreenState extends State<ExplainScreen> {
                           ? 'ম্যাডাম বোঝাচ্ছেন'
                           : 'LET’S UNDERSTAND'),
                   style: TextStyle(
-                    fontSize: 9,
-                    letterSpacing: .6,
+                    fontSize: services.isBangla ? 11 : 9,
+                    letterSpacing: services.isBangla ? 0 : .6,
                     fontWeight: FontWeight.w800,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -2140,7 +2140,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 0.4,
+                      letterSpacing: bn ? 0 : 0.4,
                       color: theme.colorScheme.primary,
                     ),
                   ),
@@ -2239,8 +2239,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                   children: detectedQuestions.asMap().entries.map((entry) {
                     final idx = entry.key;
                     final q = entry.value;
-                    final shortLabel =
-                        q.length > 48 ? '${q.substring(0, 48)}…' : q;
+                    final shortLabel = ChatUxHelpers.safeTruncate(q, 48);
                     return ActionChip(
                       key: ValueKey<String>('detected-question-$idx'),
                       visualDensity: VisualDensity.compact,

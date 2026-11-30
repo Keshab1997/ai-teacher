@@ -1136,8 +1136,8 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
               child: Text(
                 '${bn ? 'প্রশ্ন' : 'QUESTION'} ${q.id.toString().padLeft(2, '0')}',
                 style: TextStyle(
-                  fontSize: 11.5,
-                  letterSpacing: .7,
+                  fontSize: bn ? 12 : 11.5,
+                  letterSpacing: bn ? 0 : .7,
                   fontWeight: FontWeight.w900,
                   color: cardAccent,
                 ),
@@ -1344,8 +1344,8 @@ class _HomeworkScreenState extends State<HomeworkScreen> {
               child: Text(
                 '${bn ? 'প্রস্তুতি' : 'PREPARE'} ${number.toString().padLeft(2, '0')}',
                 style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: .8,
+                  fontSize: bn ? 12 : 11,
+                  letterSpacing: bn ? 0 : .8,
                   fontWeight: FontWeight.w900,
                   color: Theme.of(context).colorScheme.primary,
                 ),
