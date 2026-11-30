@@ -913,6 +913,8 @@ class _ExplainScreenState extends State<ExplainScreen> {
                                   : 'AI explanations can make mistakes. Verify important facts against your textbook or teacher.',
                             ),
                           );
+                          final bool showWelcomeCard =
+                              chatMessages.isEmpty && !chat.isGenerating;
                           return Column(
                             children: <Widget>[
                               Expanded(
@@ -923,7 +925,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                                     16,
                                     12,
                                   ),
-                                  itemCount: 2 +
+                                  itemCount: (showWelcomeCard ? 2 : 1) +
                                       chatMessages.length +
                                       (chat.isGenerating ? 1 : 0),
                                   itemBuilder:
@@ -931,13 +933,14 @@ class _ExplainScreenState extends State<ExplainScreen> {
                                     if (index == 0) {
                                       return disclaimer;
                                     }
-                                    if (index == 1) {
+                                    if (showWelcomeCard && index == 1) {
                                       return _contextReadyCard(
                                         services,
                                         chat,
                                       );
                                     }
-                                    final int msgIndex = index - 2;
+                                    final int msgIndex =
+                                        index - (showWelcomeCard ? 2 : 1);
                                     if (msgIndex >= chatMessages.length) {
                                       return Padding(
                                         padding: const EdgeInsets.all(10),

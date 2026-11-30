@@ -172,7 +172,7 @@ void main() {
       );
 
       expect(understanding.extractedText, contains('sin^2(theta)'));
-      expect(requests.first['feature'], 'ai_teacher_vision');
+      expect(requests.first['feature'], 'ai_teacher_page');
 
       // Student's 1st question passes extractedText AND imageBytes, yet
       // AiTeacherService skips image upload and routes to fast ai_teacher_text!
