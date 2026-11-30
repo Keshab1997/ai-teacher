@@ -297,7 +297,9 @@ class ServerAiTransport {
     }
 
     try {
-      await for (final chunk in streamed.stream.transform(utf8.decoder)) {
+      await for (final chunk in streamed.stream
+          .transform(utf8.decoder)
+          .timeout(const Duration(seconds: 45))) {
         lineBuffer += chunk.replaceAll('\r\n', '\n');
         while (true) {
           final sep = lineBuffer.indexOf('\n\n');
@@ -344,6 +346,8 @@ class ServerAiTransport {
           response: fallback,
         );
       }
+    } on TimeoutException {
+      throw const AiTeacherException('stream_timeout', stopFallback: true);
     } finally {
       unawaited(onUsage?.call() ?? Future<void>.value());
     }

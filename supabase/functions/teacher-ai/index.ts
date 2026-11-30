@@ -9,6 +9,23 @@ const db = createClient(
 
 const PLAY_REVERIFY_WINDOW_MS = 10 * 60 * 1000;
 
+interface EdgeRuntimeLike {
+  waitUntil?: (promise: Promise<unknown>) => void;
+}
+
+function runWaitUntil(task: Promise<unknown>): Promise<unknown> {
+  const safe = task.catch(() => {});
+  const rt = (globalThis as unknown as { EdgeRuntime?: EdgeRuntimeLike }).EdgeRuntime;
+  if (rt && typeof rt.waitUntil === 'function') {
+    try {
+      rt.waitUntil(safe);
+    } catch {
+      /* ignore */
+    }
+  }
+  return task;
+}
+
 Deno.serve(makeTeacherHandler({
   authenticate: async jwt => {
     const { data, error } = await db.auth.getUser(jwt);
@@ -59,17 +76,21 @@ Deno.serve(makeTeacherHandler({
     return data;
   },
   finish: async (id, user, status, response) => {
-    const { error } = await db
-      .from('teacher_ai_requests')
-      .update({ status, response })
-      .eq('request_id', id)
-      .eq('user_id', user)
-      .eq('status', 'reserved');
-    if (error) throw error;
+    await runWaitUntil(
+      (async () => {
+        const { error } = await db
+          .from('teacher_ai_requests')
+          .update({ status, response })
+          .eq('request_id', id)
+          .eq('user_id', user)
+          .eq('status', 'reserved');
+        if (error) throw error;
+      })(),
+    );
   },
   hub: payload => fetch('https://ai-key-hub-pi.vercel.app/functions/v1/ai-chat', {
     method: 'POST',
-    signal: AbortSignal.timeout(70000),
+    signal: AbortSignal.timeout(90000),
     headers: {
       'Content-Type': 'application/json',
       ...(payload.stream === true ? { Accept: 'text/event-stream' } : {}),

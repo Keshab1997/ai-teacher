@@ -123,4 +123,44 @@ void main() {
         throwsA(isA<AiTeacherException>()
             .having((e) => e.needsConfiguration, 'configuration', true)));
   });
+  test(
+      'SSE stream reassembles fragmented multi-byte Bangla chunks and emits done cleanly',
+      () async {
+    const rawSse =
+        'event: meta\ndata: {"provider":"google","model":"gemini-3-flash-preview","attempts":1}\n\n'
+        'event: delta\ndata: {"text":"নমস্কার! আমি দীপা সরকার। "}\n\n'
+        'event: delta\ndata: {"text":"ওহমের সূত্র হলো V = IR।"}\n\n'
+        'event: done\ndata: {"text":"নমস্কার! আমি দীপা সরকার। ওহমের সূত্র হলো V = IR।","provider":"google","model":"gemini-3-flash-preview","usage":{"total_tokens":38}}';
+    final bytes = utf8.encode(rawSse);
+    final chunks = <List<int>>[
+      for (var i = 0; i < bytes.length; i += 17)
+        bytes.sublist(i, i + 17 > bytes.length ? bytes.length : i + 17),
+    ];
+    final transport = ServerAiTransport(
+      session: session(),
+      client: MockClient.streaming((req, _) async {
+        expect(req.url.path, '/functions/v1/teacher-ai');
+        expect(req.headers['Accept'], 'text/event-stream');
+        return http.StreamedResponse(
+          Stream<List<int>>.fromIterable(chunks),
+          200,
+          headers: const <String, String>{
+            'content-type': 'text/event-stream; charset=utf-8',
+          },
+        );
+      }),
+    );
+
+    final events = await transport.stream(
+      messages: const <AiMessage>[AiMessage.user('ওহমের সূত্র বুঝিয়ে দাও')],
+      action: 'doubt',
+    ).toList();
+
+    expect(events.first.isMeta, isTrue);
+    expect(events.last.isDone, isTrue);
+    expect(
+      events.last.accumulatedText,
+      'নমস্কার! আমি দীপা সরকার। ওহমের সূত্র হলো V = IR।',
+    );
+  });
 }

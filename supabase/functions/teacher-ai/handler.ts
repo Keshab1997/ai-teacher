@@ -151,11 +151,13 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
       const tier =
         input.tier === 'fast' || input.tier === 'smart' ? String(input.tier) : undefined;
       // Model/tools/token budgets are server policy, never arbitrary client options.
+      // Give ample room (4096 normal / 1200 eco) because Gemini 2.5/3 counts
+      // internal thinking tokens + multi-token Indic scripts inside max_tokens.
       payload = {
         messages: selected.value,
         feature: selected.image ? 'ai_teacher_page' : 'ai_teacher_text',
         temperature: 0.4,
-        max_tokens: eco ? 768 : 2048,
+        max_tokens: eco ? 1200 : 4096,
         cache: true,
         ...(wantStream ? { stream: true } : {}),
         ...(eco ? { eco: true } : {}),
@@ -177,12 +179,18 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
       .map(b => b.toString(16).padStart(2, '0'))
       .join('');
 
+    // Scope non-inspect turns to their unique `request_id` so multi-turn Chat
+    // Studio sessions and retries after a stopped scan never collide on
+    // `unique(user_id, study_id, action)`, while exact replays still hit `request_id`.
+    const effectiveStudyId =
+      input.action === 'inspect' ? input.study_id : input.request_id;
+
     let reservation: Json;
     try {
       reservation = await deps.reserve({
         p_user: user,
         p_request: input.request_id,
-        p_study: input.study_id,
+        p_study: effectiveStudyId,
         p_action: input.action,
         p_hash: hash,
       });
@@ -230,105 +238,164 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
           await deps.finish(requestId, user!, ok ? 'succeeded' : 'failed', ans).catch(() => {});
         };
 
+        const readChunkWithTimeout = async (timeoutMs = 35000) => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            return await Promise.race([
+              reader.read(),
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error('stream_idle_timeout')), timeoutMs);
+              }),
+            ]);
+          } finally {
+            if (timer !== undefined) clearTimeout(timer);
+          }
+        };
+
+        const processBlock = (
+          block: string,
+          controller: ReadableStreamDefaultController<Uint8Array>,
+        ) => {
+          if (!block.trim()) return;
+          let eventName = 'message';
+          const dataLines: string[] = [];
+          for (const rawLine of block.split(/\r?\n/)) {
+            if (rawLine.startsWith('event:')) {
+              eventName = rawLine.slice(6).trim();
+            } else if (rawLine.startsWith('data:')) {
+              dataLines.push(rawLine.slice(5).trimStart());
+            }
+          }
+          if (dataLines.length === 0) return;
+          let parsed: Json;
+          try {
+            parsed = JSON.parse(dataLines.join('\n')) as Json;
+          } catch {
+            return;
+          }
+
+          if (eventName === 'meta') {
+            if (typeof parsed.provider === 'string') currentProvider = parsed.provider;
+            if (typeof parsed.model === 'string') currentModel = parsed.model;
+            currentCached = parsed.cached === true;
+            currentHedged = parsed.hedged === true;
+            controller.enqueue(
+              encodeSse('meta', {
+                provider: currentProvider,
+                model: currentModel,
+                cached: currentCached,
+                hedged: currentHedged,
+                ...(typeof parsed.attempts === 'number'
+                  ? { attempts: parsed.attempts }
+                  : {}),
+                ...(typeof parsed.preflight_ms === 'number'
+                  ? { preflight_ms: parsed.preflight_ms }
+                  : {}),
+              }),
+            );
+          } else if (eventName === 'delta') {
+            const chunk = typeof parsed.text === 'string' ? parsed.text : '';
+            if (chunk.length > 0 && accumulated.length + chunk.length <= 100000) {
+              accumulated += chunk;
+              controller.enqueue(encodeSse('delta', { text: chunk }));
+            }
+          } else if (eventName === 'done') {
+            doneAnswer = sanitizeAnswer(parsed, accumulated);
+            controller.enqueue(encodeSse('done', doneAnswer));
+          } else if (eventName === 'error') {
+            controller.enqueue(
+              encodeSse('error', {
+                error: { code: 'ai_unavailable', message: 'ai_unavailable' },
+              }),
+            );
+          }
+        };
+
+        // IMPORTANT: Pump continuously inside `start()` with `while (true)`!
+        // Using `pull()` with a single `reader.read()` deadlocks WHATWG
+        // `ReadableStream` (`pullAgain = false`) whenever a TCP packet splits a
+        // multi-byte Bangla SSE event across two chunks without `\n\n`.
         const stream = new ReadableStream<Uint8Array>({
-          async pull(controller) {
+          async start(controller) {
             try {
-              const { done, value } = await reader.read();
-              if (done) {
-                const finalText = (
-                  typeof doneAnswer?.text === 'string' && doneAnswer.text.trim()
-                    ? String(doneAnswer.text)
-                    : accumulated
-                ).trim();
-                if (finalText.length > 0 && finalText.length <= 100000) {
-                  const finalSafe = sanitizeAnswer(
-                    doneAnswer ?? {
-                      provider: currentProvider,
-                      model: currentModel,
-                      cached: currentCached,
-                      hedged: currentHedged,
-                    },
-                    finalText,
-                  );
-                  if (!doneAnswer) {
-                    controller.enqueue(encodeSse('done', finalSafe));
-                  }
-                  await settleOnce(true, finalSafe);
-                } else {
-                  await settleOnce(false, null);
+              while (true) {
+                const { done, value } = await readChunkWithTimeout();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const blocks = buffer.split(/\r?\n\r?\n/);
+                buffer = blocks.pop() ?? '';
+                for (const block of blocks) {
+                  processBlock(block, controller);
                 }
-                controller.close();
-                return;
               }
 
-              buffer += decoder.decode(value, { stream: true });
-              const blocks = buffer.split(/\r?\n\r?\n/);
-              buffer = blocks.pop() ?? '';
+              buffer += decoder.decode();
+              if (buffer.trim()) {
+                for (const block of buffer.split(/\r?\n\r?\n/)) {
+                  processBlock(block, controller);
+                }
+              }
 
-              for (const block of blocks) {
-                if (!block.trim()) continue;
-                let eventName = 'message';
-                const dataLines: string[] = [];
-                for (const rawLine of block.split(/\r?\n/)) {
-                  if (rawLine.startsWith('event:')) {
-                    eventName = rawLine.slice(6).trim();
-                  } else if (rawLine.startsWith('data:')) {
-                    dataLines.push(rawLine.slice(5).trimStart());
-                  }
+              const finalText = (
+                typeof doneAnswer?.text === 'string' && doneAnswer.text.trim()
+                  ? String(doneAnswer.text)
+                  : accumulated
+              ).trim();
+              if (finalText.length > 0 && finalText.length <= 100000) {
+                const finalSafe = sanitizeAnswer(
+                  doneAnswer ?? {
+                    provider: currentProvider,
+                    model: currentModel,
+                    cached: currentCached,
+                    hedged: currentHedged,
+                  },
+                  finalText,
+                );
+                if (!doneAnswer) {
+                  controller.enqueue(encodeSse('done', finalSafe));
                 }
-                if (dataLines.length === 0) continue;
-                let parsed: Json;
-                try {
-                  parsed = JSON.parse(dataLines.join('\n')) as Json;
-                } catch {
-                  continue;
-                }
-
-                if (eventName === 'meta') {
-                  if (typeof parsed.provider === 'string') currentProvider = parsed.provider;
-                  if (typeof parsed.model === 'string') currentModel = parsed.model;
-                  currentCached = parsed.cached === true;
-                  currentHedged = parsed.hedged === true;
-                  controller.enqueue(
-                    encodeSse('meta', {
-                      provider: currentProvider,
-                      model: currentModel,
-                      cached: currentCached,
-                      hedged: currentHedged,
-                      ...(typeof parsed.attempts === 'number'
-                        ? { attempts: parsed.attempts }
-                        : {}),
-                      ...(typeof parsed.preflight_ms === 'number'
-                        ? { preflight_ms: parsed.preflight_ms }
-                        : {}),
-                    }),
-                  );
-                } else if (eventName === 'delta') {
-                  const chunk = typeof parsed.text === 'string' ? parsed.text : '';
-                  if (chunk.length > 0 && accumulated.length + chunk.length <= 100000) {
-                    accumulated += chunk;
-                    controller.enqueue(encodeSse('delta', { text: chunk }));
-                  }
-                } else if (eventName === 'done') {
-                  doneAnswer = sanitizeAnswer(parsed, accumulated);
-                  controller.enqueue(encodeSse('done', doneAnswer));
-                } else if (eventName === 'error') {
-                  controller.enqueue(
-                    encodeSse('error', { error: { code: 'ai_unavailable', message: 'ai_unavailable' } }),
-                  );
-                }
+                await settleOnce(true, finalSafe);
+              } else {
+                await settleOnce(false, null);
+              }
+              try {
+                controller.close();
+              } catch {
+                // already closed/cancelled
               }
             } catch {
+              const trimmed = accumulated.trim();
               await settleOnce(
-                accumulated.trim().length > 0,
-                accumulated.trim().length > 0
+                trimmed.length > 0,
+                trimmed.length > 0
                   ? sanitizeAnswer(
                       { provider: currentProvider, model: currentModel },
-                      accumulated.trim(),
+                      trimmed,
                     )
                   : null,
               );
-              controller.close();
+              if (trimmed.length === 0) {
+                try {
+                  controller.enqueue(
+                    encodeSse('error', {
+                      error: { code: 'ai_unavailable', message: 'ai_unavailable' },
+                    }),
+                  );
+                } catch {
+                  // ignore
+                }
+              }
+              try {
+                controller.close();
+              } catch {
+                // ignore
+              }
+            } finally {
+              try {
+                reader.releaseLock();
+              } catch {
+                // ignore
+              }
             }
           },
           async cancel() {
