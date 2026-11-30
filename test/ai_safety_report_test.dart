@@ -242,6 +242,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(DomainDisclaimerBanner), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+      await tester.pumpAndSettle();
       final chatScrollable = find
           .descendant(
             of: find.byType(ListView),

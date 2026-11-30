@@ -173,6 +173,9 @@ void main() {
             home: ExplainScreen(
                 subject: 'Science', pageText: 'Current page text'))));
     await tester.pumpAndSettle();
+    expect(ai.texts, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+    await tester.pumpAndSettle();
     await s.memory.refresh();
     expect(s.memory.records.length, 2);
     expect(s.memory.records.first.content, contains('Deepa (AI answer)'));

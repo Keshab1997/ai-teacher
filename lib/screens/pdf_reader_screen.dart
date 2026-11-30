@@ -127,6 +127,8 @@ class PdfReaderScreen extends StatefulWidget {
 class _PdfReaderScreenState extends State<PdfReaderScreen> {
   final ScrollController _scrollController = ScrollController();
   final _PdfPreviewCache _previewCache = _PdfPreviewCache();
+  final Map<int, String> _prewarmedPageText = <int, String>{};
+  final Map<int, Uint8List> _prewarmedAiImage = <int, Uint8List>{};
   PdfPageRenderSession? _renderSession;
 
   ImportedPdf? _pdf;
@@ -157,6 +159,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     final oldSession = _renderSession;
     _renderSession = null;
     _previewCache.clear();
+    _prewarmedPageText.clear();
+    _prewarmedAiImage.clear();
     if (oldSession != null) {
       unawaited(oldSession.close());
     }
@@ -172,6 +176,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   }) {
     final oldSession = _renderSession;
     _previewCache.clear();
+    _prewarmedPageText.clear();
+    _prewarmedAiImage.clear();
     _renderSession = pdfService.canRenderPreview(nextPdf)
         ? pdfService.openRenderSession(nextPdf)
         : null;
@@ -185,6 +191,53 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       _asImage = false;
       _filter = _PageFilter.all;
     });
+    if (selectedPage != null) {
+      unawaited(_prewarmSelectedPage(nextPdf, selectedPage, pdfService));
+    }
+  }
+
+  Future<void> _prewarmSelectedPage(
+    ImportedPdf targetPdf,
+    int pageNumber,
+    PdfImportService pdfService,
+  ) async {
+    try {
+      final text = await pdfService.extractSinglePageText(
+        targetPdf,
+        pageNumber,
+      );
+      if (!mounted || !identical(_pdf, targetPdf)) return;
+      if (text.isNotEmpty) {
+        _prewarmedPageText[pageNumber] = text;
+      }
+      if (text.isEmpty || _asImage) {
+        final existingPreview = _previewCache.peek(pageNumber);
+        if (existingPreview != null) {
+          _prewarmedAiImage[pageNumber] =
+              PdfImportService.compressPageImageForAi(existingPreview);
+        } else if (_renderSession != null) {
+          final rendered = await _previewCache.load(
+            pageNumber,
+            _renderSession!,
+            targetLongSide: 1400,
+            isCancelled: () => !mounted || !identical(_pdf, targetPdf),
+          );
+          if (!mounted || !identical(_pdf, targetPdf)) return;
+          _prewarmedAiImage[pageNumber] =
+              PdfImportService.compressPageImageForAi(rendered);
+        }
+      }
+    } catch (_) {
+      // Background pre-warming is best-effort; _study() falls back cleanly.
+    }
+  }
+
+  void _selectPage(int pageNumber, PdfImportService pdfService) {
+    final currentPdf = _pdf;
+    setState(() => _selectedPageNumber = pageNumber);
+    if (currentPdf != null) {
+      unawaited(_prewarmSelectedPage(currentPdf, pageNumber, pdfService));
+    }
   }
 
   Future<void> _openInitialBook(String bookId) async {
@@ -273,6 +326,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     final oldSession = _renderSession;
     _renderSession = null;
     _previewCache.clear();
+    _prewarmedPageText.clear();
+    _prewarmedAiImage.clear();
     if (oldSession != null) {
       unawaited(oldSession.close());
     }
@@ -306,11 +361,15 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       ),
     );
     if (target == null || !mounted) return;
+    final services = TeacherScope.of(context);
     setState(() {
       _filter = _PageFilter.all;
       _startFromPage = target > 1 ? target : null;
       _selectedPageNumber = target;
     });
+    if (_pdf != null) {
+      unawaited(_prewarmSelectedPage(_pdf!, target, services.pdf));
+    }
     if (_scrollController.hasClients) {
       unawaited(
         _scrollController.animateTo(
@@ -344,6 +403,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       ),
     );
     if (action == null || !mounted) return;
+    final services = TeacherScope.of(context);
     setState(() {
       _selectedPageNumber = action.pageNumber;
       if (_startFromPage != null && action.pageNumber < _startFromPage!) {
@@ -352,6 +412,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     });
     if (action.startStudy) {
       await _study();
+    } else {
+      unawaited(_prewarmSelectedPage(pdf, action.pageNumber, services.pdf));
     }
   }
 
@@ -374,9 +436,22 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       _error = null;
     });
     try {
-      // The full file stays on-device. The renderer returns one page only.
-      final Uint8List? image = _asImage || !page.hasText
-          ? await services.pdf.renderPage(pdf, page.pageNumber)
+      // Reuse background-prewarmed text or compressed page image when ready!
+      final String resolvedText = _prewarmedPageText[page.pageNumber] ??
+          (page.hasText
+              ? page.text
+              : await services.pdf.extractSinglePageText(
+                  pdf,
+                  page.pageNumber,
+                ));
+      final bool hasResolvedText = resolvedText.trim().isNotEmpty;
+      final Uint8List? image = _asImage || !hasResolvedText
+          ? (_prewarmedAiImage[page.pageNumber] ??
+              (_previewCache.peek(page.pageNumber) != null
+                  ? PdfImportService.compressPageImageForAi(
+                      _previewCache.peek(page.pageNumber)!,
+                    )
+                  : await services.pdf.renderPage(pdf, page.pageNumber)))
           : null;
       if (!mounted) return;
       if (!services.remoteConfig.aiEnabled) {
@@ -393,7 +468,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         MaterialPageRoute<void>(
           builder: (_) => ExplainScreen(
             subject: widget.subject,
-            pageText: image == null ? page.text : null,
+            pageText: image == null ? resolvedText : null,
             imageBytes: image,
             pageNumber: page.pageNumber,
             title: '${pdf.fileName} · p${page.pageNumber}',
@@ -832,9 +907,9 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                             previewCache: _previewCache,
                             onTap: _busy || _sending
                                 ? null
-                                : () => setState(
-                                      () =>
-                                          _selectedPageNumber = page.pageNumber,
+                                : () => _selectPage(
+                                      page.pageNumber,
+                                      services.pdf,
                                     ),
                             onZoom: pdf != null &&
                                     renderSession != null &&

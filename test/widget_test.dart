@@ -210,6 +210,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ask about this page...'), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('madam-context-ready-card')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+    await tester.pumpAndSettle();
     expect(find.text('Explain this page.'), findsOneWidget);
     expect(
         find.textContaining('Plants use sunlight to make food.'), findsWidgets);
@@ -268,6 +272,10 @@ void main() {
             pageText: 'Plants need sunlight.',
             title: 'Plants',
             pageNumber: 4))));
+    await tester.pumpAndSettle();
+    expect(ai.calls, 0);
+    expect(services.scans.records, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
     await tester.pumpAndSettle();
     expect(ai.calls, 1);
     expect(services.scans.records, isEmpty);

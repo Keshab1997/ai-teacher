@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:smart_image_prep_kit/smart_image_prep_kit.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import 'pdf_page_renderer.dart';
@@ -141,21 +142,87 @@ class PdfImportService {
     if (pageNumber < 1 || pageNumber > pdf.pageCount) {
       throw RangeError('Invalid PDF page');
     }
+    Uint8List raw;
     final customPreview = _previewRenderer;
     if (customPreview != null && !pdf.canRenderPages) {
-      return customPreview(pdf, pageNumber);
+      raw = await customPreview(pdf, pageNumber);
+    } else if (pdf.bytes != null && pdf.bytes!.isNotEmpty) {
+      raw = await _renderer(pdf.bytes!, pageNumber);
+    } else if (pdf.filePath != null && pdf.filePath!.isNotEmpty) {
+      raw = await _fileRenderer(pdf.filePath!, pageNumber);
+    } else {
+      throw const PdfImportException(
+        'PDF source is unavailable. Please import the file again.',
+      );
     }
-    final bytes = pdf.bytes;
-    if (bytes != null && bytes.isNotEmpty) {
-      return _renderer(bytes, pageNumber);
+    return compressPageImageForAi(raw);
+  }
+
+  /// Extracts text for a single selected page on demand (including pages >120
+  /// or medium-large textbook files) without touching AI quota.
+  Future<String> extractSinglePageText(
+    ImportedPdf pdf,
+    int pageNumber,
+  ) async {
+    if (pageNumber < 1 || pageNumber > pdf.pageCount) return '';
+    for (final p in pdf.pages) {
+      if (p.pageNumber == pageNumber && p.hasText) {
+        return p.text.trim();
+      }
     }
-    final path = pdf.filePath;
-    if (path != null && path.isNotEmpty) {
-      return _fileRenderer(path, pageNumber);
+    Uint8List? sourceBytes = pdf.bytes;
+    if (sourceBytes == null &&
+        !kIsWeb &&
+        pdf.filePath != null &&
+        pdf.filePath!.isNotEmpty) {
+      try {
+        final f = File(pdf.filePath!);
+        if (await f.exists()) {
+          final len = await f.length();
+          // Extract single-page embedded text locally when file fits safely.
+          if (len > 0 && len <= 45 * 1024 * 1024) {
+            sourceBytes = await f.readAsBytes();
+          }
+        }
+      } catch (_) {
+        return '';
+      }
     }
-    throw const PdfImportException(
-      'PDF source is unavailable. Please import the file again.',
-    );
+    if (sourceBytes == null || sourceBytes.isEmpty) return '';
+    PdfDocument? doc;
+    try {
+      doc = PdfDocument(inputBytes: sourceBytes);
+      if (pageNumber > doc.pages.count) return '';
+      final text = PdfTextExtractor(doc)
+          .extractText(
+            startPageIndex: pageNumber - 1,
+            endPageIndex: pageNumber - 1,
+          )
+          .trim();
+      return text;
+    } catch (_) {
+      return '';
+    } finally {
+      doc?.dispose();
+    }
+  }
+
+  /// Compresses a rendered page PNG into a fast, crisp AI-ready JPEG (~180 KB
+  /// instead of 2–3 MB PNG) while preserving tiny placeholder test images.
+  static Uint8List compressPageImageForAi(Uint8List rawBytes) {
+    if (rawBytes.lengthInBytes < 32 * 1024) return rawBytes;
+    try {
+      final prepared = SmartImagePreprocessor.prepareBytes(
+        rawBytes,
+        preset: ImagePrepPreset.forMode(ImagePrepMode.aiFast),
+      );
+      if (prepared.width <= 1 && prepared.height <= 1) return rawBytes;
+      return prepared.bytes.lengthInBytes < rawBytes.lengthInBytes
+          ? prepared.bytes
+          : rawBytes;
+    } catch (_) {
+      return rawBytes;
+    }
   }
 
   /// Returns `null` when the student cancels the picker.

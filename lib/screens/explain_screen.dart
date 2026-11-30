@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 
+import '../models/ai_language.dart';
 import '../models/scan_record.dart';
 import '../models/study_memory.dart';
 import 'study_memory_screen.dart';
@@ -61,6 +62,8 @@ class _ExplainScreenState extends State<ExplainScreen> {
   String? _homeworkId;
   late String _activeSubject = widget.subject;
   PageUnderstanding? _understanding;
+  String? _extractedPageText;
+  bool _firstTurnIncludedUsed = false;
   bool _identifying = false;
   bool _needsSubject = false;
   bool _subjectExpanded = false;
@@ -68,6 +71,14 @@ class _ExplainScreenState extends State<ExplainScreen> {
   String? _inspectionError;
 
   TeacherServices get _services => TeacherScope.of(context);
+
+  String? get _effectivePageText {
+    final extracted = _extractedPageText?.trim() ?? '';
+    if (extracted.isNotEmpty) return extracted;
+    final initial = widget.pageText?.trim() ?? '';
+    if (initial.isNotEmpty) return initial;
+    return null;
+  }
 
   @override
   void initState() {
@@ -112,9 +123,15 @@ class _ExplainScreenState extends State<ExplainScreen> {
       _conversationOwner = owner;
       setState(() {
         _understanding = result;
+        if (result.extractedText.trim().isNotEmpty) {
+          _extractedPageText = result.extractedText.trim();
+        }
         _activeSubject = result.subject;
         _needsSubject = result.needsChoice;
       });
+      if (!_needsSubject) {
+        await _autoMarkSourceStudied(services, owner);
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -196,6 +213,10 @@ class _ExplainScreenState extends State<ExplainScreen> {
       _recordSubject = chosen;
       _saved = false;
     });
+    await _autoMarkSourceStudied(
+      _services,
+      _conversationOwner ?? _services.supabase?.userId,
+    );
     if (_chat == null) await _initializeChat();
   }
 
@@ -317,6 +338,9 @@ class _ExplainScreenState extends State<ExplainScreen> {
             if (baseContext.isNotEmpty) baseContext,
             if (continuity.isNotEmpty) continuity,
           ].join('\n\n');
+          final effectiveText = _effectivePageText;
+          final bool hasExtractedText =
+              effectiveText != null && effectiveText.isNotEmpty;
           final answer = await services.ai.chatAboutPage(
             prompt: prompt,
             history: history,
@@ -324,8 +348,8 @@ class _ExplainScreenState extends State<ExplainScreen> {
             subject: _activeSubject,
             language: _services.languageCode,
             studentContext: combinedContext.isEmpty ? null : combinedContext,
-            pageText: widget.pageText,
-            imageBytes: widget.imageBytes,
+            pageText: effectiveText,
+            imageBytes: hasExtractedText ? null : widget.imageBytes,
           );
           if (owner == services.supabase?.userId) {
             if (answer.trim().isNotEmpty) {
@@ -341,7 +365,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                   kind: 'lesson_chat',
                   createdAtIso: DateTime.now().toUtc().toIso8601String(),
                   content:
-                      'Topic: ${_understanding?.topic ?? _activeSubject}\n${widget.pageText == null || history.isNotEmpty ? '' : 'Source lesson: ${widget.pageText}\n'}Student: $prompt\nDeepa (AI answer): $answer',
+                      'Topic: ${_understanding?.topic ?? _activeSubject}\n${effectiveText == null || history.isNotEmpty ? '' : 'Source lesson: $effectiveText\n'}Student: $prompt\nDeepa (AI answer): $answer',
                 ),
               ),
             );
@@ -369,9 +393,6 @@ class _ExplainScreenState extends State<ExplainScreen> {
       _packageQuota = quota;
       _chat = controller;
     });
-    final String openingPrompt =
-        _services.isBangla ? 'এই পাতাটা বুঝিয়ে দাও।' : 'Explain this page.';
-    await controller.sendMessage(openingPrompt);
   }
 
   Future<void> _send(String rawText) async {
@@ -382,16 +403,27 @@ class _ExplainScreenState extends State<ExplainScreen> {
       await showAiPausedSheet(context);
       return;
     }
-    final bool allowed = await _services.entitlement.consume(
-      MeteredFeature.doubt,
-    );
-    if (!mounted) return;
-    if (!allowed) {
-      await showUpgradeSheet(context);
-      return;
+    final bool usingIncludedFirstTurn = !_firstTurnIncludedUsed;
+    if (!usingIncludedFirstTurn) {
+      final bool allowed = await _services.entitlement.consume(
+        MeteredFeature.doubt,
+      );
+      if (!mounted) return;
+      if (!allowed) {
+        await showUpgradeSheet(context);
+        return;
+      }
+    } else {
+      _firstTurnIncludedUsed = true;
     }
     setState(() => _saved = false);
     await chat.sendMessage(text);
+    if (usingIncludedFirstTurn &&
+        !chat.messages.any(
+          (m) => m.role == AiMessageRole.assistant && !m.isError,
+        )) {
+      _firstTurnIncludedUsed = false;
+    }
   }
 
   Future<void> _sendFromInput([String? spoken]) async {
@@ -540,7 +572,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
           source: widget.pageNumber != null || widget.pageText != null
               ? 'pdf'
               : 'scan',
-          extractedText: widget.pageText ?? '',
+          extractedText: _effectivePageText ?? '',
           explanation: answer,
           createdAtIso: DateTime.now().toUtc().toIso8601String(),
           pageNumber: widget.pageNumber,
@@ -608,8 +640,9 @@ class _ExplainScreenState extends State<ExplainScreen> {
     }
     final chat = _chat;
     if (chat == null || chat.isGenerating) return;
+    final effectiveText = _effectivePageText;
     final contextText = [
-      if (widget.pageText != null) widget.pageText!,
+      if (effectiveText != null && effectiveText.isNotEmpty) effectiveText,
       for (final message in chat.messages)
         if (message.role == AiMessageRole.assistant && !message.isError)
           message.text,
@@ -623,7 +656,9 @@ class _ExplainScreenState extends State<ExplainScreen> {
           lessonContext: contextText.length > 24000
               ? contextText.substring(0, 24000)
               : contextText,
-          sourceImage: widget.imageBytes,
+          sourceImage: effectiveText != null && effectiveText.isNotEmpty
+              ? null
+              : widget.imageBytes,
           onCreated: (id) {
             if (mounted) setState(() => _homeworkId = id);
           },
@@ -635,7 +670,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
   void _openReading() {
     final chat = _chat;
     if (chat == null || chat.isGenerating) return;
-    final messages = chat.messages
+    final List<Map<String, String>> messages = chat.messages
         .where(
           (m) =>
               !m.isError &&
@@ -648,8 +683,22 @@ class _ExplainScreenState extends State<ExplainScreen> {
             'text': m.text,
           },
         )
-        .toList(growable: false);
-    if (!messages.any((m) => m['role'] == 'assistant')) return;
+        .toList();
+    if (!messages.any((m) => m['role'] == 'assistant')) {
+      final services = _services;
+      final effectiveText = _effectivePageText;
+      final greeting = AiLanguages.contextReadyGreeting(
+        languageCode: services.languageCode,
+        subject: _activeSubject,
+        topic: _understanding?.topic ?? '',
+      );
+      messages.add(<String, String>{
+        'role': 'assistant',
+        'text': effectiveText != null && effectiveText.isNotEmpty
+            ? '$greeting\n\n---\n\n$effectiveText'
+            : greeting,
+      });
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => LessonReadingScreen(
@@ -727,13 +776,8 @@ class _ExplainScreenState extends State<ExplainScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 6),
               constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               tooltip: services.isBangla ? 'পড়ার প্রিভিউ' : 'Reading preview',
-              onPressed: chat != null &&
-                      !chat.isGenerating &&
-                      chat.messages.any(
-                        (m) => m.role == AiMessageRole.assistant && !m.isError,
-                      )
-                  ? _openReading
-                  : null,
+              onPressed:
+                  chat != null && !chat.isGenerating ? _openReading : null,
               icon: const Icon(Icons.auto_stories_outlined, size: 20),
             ),
           ),
@@ -794,8 +838,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
               ListenableBuilder(
                 listenable: chat ?? Listenable.merge(<Listenable>[]),
                 builder: (BuildContext context, Widget? _) {
-                  final bool hasConversation = chat != null &&
-                      (chat.messages.isNotEmpty || chat.isGenerating);
+                  final bool hasConversation = chat != null;
                   final bool compact = hasConversation &&
                       !_identifying &&
                       !_needsSubject &&
@@ -873,102 +916,58 @@ class _ExplainScreenState extends State<ExplainScreen> {
                           return Column(
                             children: <Widget>[
                               Expanded(
-                                child: chatMessages.isEmpty &&
-                                        !chat.isGenerating
-                                    ? SingleChildScrollView(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          16,
-                                          12,
-                                          16,
-                                          12,
+                                child: ListView.builder(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    12,
+                                    16,
+                                    12,
+                                  ),
+                                  itemCount: 2 +
+                                      chatMessages.length +
+                                      (chat.isGenerating ? 1 : 0),
+                                  itemBuilder:
+                                      (BuildContext context, int index) {
+                                    if (index == 0) {
+                                      return disclaimer;
+                                    }
+                                    if (index == 1) {
+                                      return _contextReadyCard(
+                                        services,
+                                        chat,
+                                      );
+                                    }
+                                    final int msgIndex = index - 2;
+                                    if (msgIndex >= chatMessages.length) {
+                                      return Padding(
+                                        padding: const EdgeInsets.all(10),
+                                        child: Text(
+                                          chatStrings.thinkingLabel,
+                                          style: TextStyle(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
                                         ),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: <Widget>[
-                                            disclaimer,
-                                            Padding(
-                                              padding: const EdgeInsets.all(24),
-                                              child: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: <Widget>[
-                                                  const Icon(
-                                                    Icons.auto_awesome_rounded,
-                                                    color: AppColors.indigo,
-                                                    size: 38,
-                                                  ),
-                                                  const SizedBox(height: 10),
-                                                  Text(
-                                                    chatStrings.emptyStateTitle,
-                                                    textAlign: TextAlign.center,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .titleMedium,
-                                                  ),
-                                                  const SizedBox(height: 6),
-                                                  Text(
-                                                    chatStrings
-                                                        .emptyStateSubtitle,
-                                                    textAlign: TextAlign.center,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .bodySmall,
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      )
-                                    : ListView.builder(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          16,
-                                          12,
-                                          16,
-                                          12,
-                                        ),
-                                        itemCount: 1 +
-                                            chatMessages.length +
-                                            (chat.isGenerating ? 1 : 0),
-                                        itemBuilder:
-                                            (BuildContext context, int index) {
-                                          if (index == 0) {
-                                            return disclaimer;
-                                          }
-                                          final int msgIndex = index - 1;
-                                          if (msgIndex >= chatMessages.length) {
-                                            return Padding(
-                                              padding: const EdgeInsets.all(
-                                                10,
-                                              ),
-                                              child: Text(
-                                                chatStrings.thinkingLabel,
-                                                style: TextStyle(
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                          String? promptText;
-                                          for (int i = msgIndex - 1;
-                                              i >= 0;
-                                              i--) {
-                                            if (chatMessages[i].role ==
-                                                AiMessageRole.user) {
-                                              promptText = chatMessages[i].text;
-                                              break;
-                                            }
-                                          }
-                                          return _messageBubble(
-                                            chatMessages[msgIndex],
-                                            chatStrings,
-                                            legalStrings,
-                                            services,
-                                            promptText,
-                                          );
-                                        },
-                                      ),
+                                      );
+                                    }
+                                    String? promptText;
+                                    for (int i = msgIndex - 1; i >= 0; i--) {
+                                      if (chatMessages[i].role ==
+                                          AiMessageRole.user) {
+                                        promptText = chatMessages[i].text;
+                                        break;
+                                      }
+                                    }
+                                    return _messageBubble(
+                                      chatMessages[msgIndex],
+                                      chatStrings,
+                                      legalStrings,
+                                      services,
+                                      promptText,
+                                    );
+                                  },
+                                ),
                               ),
                               _composer(chat, chatStrings, services),
                             ],
@@ -1241,6 +1240,108 @@ class _ExplainScreenState extends State<ExplainScreen> {
     );
   }
 
+  Widget _contextReadyCard(
+    TeacherServices services,
+    AiChatController chat,
+  ) {
+    final theme = Theme.of(context);
+    final bn = services.isBangla;
+    final topic = _understanding?.topic.trim() ?? '';
+    final greeting = AiLanguages.contextReadyGreeting(
+      languageCode: services.languageCode,
+      subject: _activeSubject,
+      topic: topic,
+    );
+    final bool showQuickStarters = chat.messages.isEmpty && !chat.isGenerating;
+    return Padding(
+      key: const ValueKey('madam-context-ready-card'),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: StudySurfaceCard(
+        borderRadius: 22,
+        accent: AppColors.indigo,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                const _TeacherAvatar(size: 30),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    bn ? 'ম্যাডাম প্রস্তুত' : 'MADAM IS READY',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('madam-greeting-speak'),
+                  visualDensity: VisualDensity.compact,
+                  tooltip: bn ? 'শোনো' : 'Listen',
+                  onPressed: () => unawaited(services.voice.speak(greeting)),
+                  icon: Icon(
+                    Icons.volume_up_rounded,
+                    size: 18,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              greeting,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                height: 1.48,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (showQuickStarters) ...<Widget>[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('quick-explain-page'),
+                    onPressed: () => unawaited(
+                      _send(
+                        bn ? 'এই পাতাটা বুঝিয়ে দাও।' : 'Explain this page.',
+                      ),
+                    ),
+                    icon: const Icon(Icons.menu_book_rounded, size: 17),
+                    label: Text(
+                      bn ? 'পুরো পাতা বোঝাও' : 'Explain full page',
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('quick-summarise-page'),
+                    onPressed: () => unawaited(
+                      _send(
+                        bn
+                            ? 'এই পাতার মূল কথাগুলো সংক্ষেপে বলো।'
+                            : 'Summarise the key points of this page.',
+                      ),
+                    ),
+                    icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+                    label: Text(
+                      bn ? 'মূল পয়েন্টগুলো বলো' : 'Key points only',
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _composer(
     AiChatController chat,
     AiChatStrings strings,
@@ -1391,6 +1492,34 @@ class _ExplainScreenState extends State<ExplainScreen> {
                       Padding(
                         padding: const EdgeInsets.only(right: 7),
                         child: ActionChip(
+                          key: const ValueKey('chat-explain-full-page'),
+                          avatar: Icon(
+                            Icons.menu_book_rounded,
+                            size: 15,
+                            color: theme.colorScheme.primary,
+                          ),
+                          label: Text(
+                            bn ? 'পুরো পাতা বোঝাও' : 'Explain full page',
+                          ),
+                          labelStyle: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: theme.colorScheme.primary,
+                          ),
+                          onPressed: !chat.isGenerating
+                              ? () => unawaited(
+                                    _send(
+                                      bn
+                                          ? 'এই পাতাটা বুঝিয়ে দাও।'
+                                          : 'Explain this page.',
+                                    ),
+                                  )
+                              : null,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 7),
+                        child: ActionChip(
                           key: const ValueKey('chat-preview-chip'),
                           avatar: Icon(
                             Icons.auto_stories_outlined,
@@ -1409,14 +1538,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                           side: BorderSide(
                             color: AppColors.marigold.withValues(alpha: .5),
                           ),
-                          onPressed: !chat.isGenerating &&
-                                  chat.messages.any(
-                                    (m) =>
-                                        m.role == AiMessageRole.assistant &&
-                                        !m.isError,
-                                  )
-                              ? _openReading
-                              : null,
+                          onPressed: !chat.isGenerating ? _openReading : null,
                         ),
                       ),
                       Padding(
@@ -1434,14 +1556,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                             fontWeight: FontWeight.w700,
                             color: theme.colorScheme.primary,
                           ),
-                          onPressed: !chat.isGenerating &&
-                                  chat.messages.any(
-                                    (m) =>
-                                        m.role == AiMessageRole.assistant &&
-                                        !m.isError,
-                                  )
-                              ? _openHomework
-                              : null,
+                          onPressed: !chat.isGenerating ? _openHomework : null,
                         ),
                       ),
                       Padding(

@@ -249,7 +249,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Default opening explanation MUST NOT receive prior memory or book continuity.
+      // Opening page prepares context ONLY (0 upfront chat calls).
+      expect(ai.texts, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+      await tester.pumpAndSettle();
+
+      // Default first question MUST NOT receive prior memory or book continuity.
       expect(ai.texts.single, 'Current page text');
       expect(ai.studentContexts.single ?? '',
           isNot(contains('PRIVATE PRIOR MEMORY')));

@@ -247,4 +247,51 @@ class AiLanguages {
     final fallback = byCode(fallbackLanguageCode);
     return fallback.code == autoCode ? 'en-IN' : fallback.ttsLocale;
   }
+
+  /// Instant zero-token greeting shown once Deepa Madam has read the page
+  /// context, asking the student what they would like to learn from the page
+  /// rather than burning output tokens on an unprompted full-page essay.
+  static String contextReadyGreeting({
+    required String languageCode,
+    required String subject,
+    String topic = '',
+  }) {
+    final String code = languageCode.trim().toLowerCase();
+    final String cleanTopic = topic.trim();
+    final String cleanSubject = subject.trim();
+    final String label = cleanTopic.isNotEmpty
+        ? cleanTopic
+        : (cleanSubject.isNotEmpty ? cleanSubject : 'this lesson');
+    return switch (code) {
+      'bn' =>
+        'আমি **$label** পাতাটির বিষয়বস্তু পড়ে নিয়েছি! বলো, এখান থেকে তুমি কী জানতে বা বুঝতে চাও?\n\n'
+            'নিজের প্রশ্ন লেখো বা ভয়েসে বলো—আর পুরো পাতা বুঝতে চাইলে নিচের **পুরো পাতা বোঝাও** বাটনে ট্যাপ করো।',
+      'hi' =>
+        'मैंने **$label** वाले पन्ने को पढ़ लिया है! बताओ, इस पन्ने से तुम क्या समझना या पूछना चाहते हो?\n\n'
+            'नीचे अपना सवाल लिखो या बोलो, या पूरा पन्ना समझने के लिए नीचे दिए बटन पर टैप करो।',
+      'ta' =>
+        'நான் **$label** பக்கத்தைப் படித்துவிட்டேன்! এই பக்கத்திலிருந்து நீங்கள் என்ன தெரிந்துகொள்ள விரும்புகிறீர்கள் என்று சொல்லுங்கள்.',
+      'te' =>
+        'నేను **$label** పేజీని చదివాను! ఈ పేజీ నుండి మీరు ఏమి తెలుసుకోవాలనుకుంటున్నారో చెప్పండి.',
+      'mr' =>
+        'मी **$label** हे पान वाचले आहे! या पानातील कोणता भाग समजून घ्यायचा आहे ते सांगा.',
+      'gu' =>
+        'મેં **$label** પાનું વાંચી લીધું છે! આ પાનામાંથી તમારે શું સમજવું છે તે જણાવો.',
+      'ur' =>
+        'میں نے **$label** صفحہ پڑھ لیا ہے! بتائیں، آپ اس صفحے سے کیا سمجھنا یا پوچھنا چاہتے ہیں؟',
+      'ar' =>
+        'لقد قرأت صفحة **$label**! أخبرني، ماذا تود أن تفهم أو تسأل عنه في هذه الصفحة؟',
+      'es' =>
+        '¡Ya leí la página sobre **$label**! Dime, ¿qué te gustaría saber o entender de esta página?',
+      'pt' =>
+        'Já li a página sobre **$label**! Diga-me, o que você gostaria de entender ou perguntar sobre ela?',
+      'id' =>
+        'Saya sudah membaca halaman tentang **$label**! Katakan, bagian mana yang ingin kamu pahami atau tanyakan?',
+      'fr' =>
+        'J’ai lu la page sur **$label** ! Dis-moi, qu’aimerais-tu comprendre ou demander sur cette page ?',
+      _ =>
+        'I have read your **$label** page and have the context ready! What would you like to know or understand from this page?\n\n'
+            'Ask any specific question below, or tap **Explain full page** if you want the whole lesson explained.',
+    };
+  }
 }

@@ -31,11 +31,16 @@ class PageTeacher extends AiTeacherService {
       String? studentContext,
       String? studySessionId}) async {
     inspections++;
+    if (imageBytes != null) {
+      images.add(imageBytes);
+    }
     return PageUnderstanding(
         subject: 'Science',
         topic: 'Photosynthesis',
         confidence: confidence,
-        readable: true);
+        readable: true,
+        extractedText: pageText ??
+            (imageBytes != null ? 'Plants use sunlight to make food.' : ''));
   }
 
   @override
@@ -49,7 +54,9 @@ class PageTeacher extends AiTeacherService {
       String? pageText,
       Uint8List? imageBytes}) async {
     subjects.add(subject);
-    images.add(imageBytes);
+    if (imageBytes != null) {
+      images.add(imageBytes);
+    }
     texts.add(pageText);
     return 'Plants use sunlight to make food.';
   }
@@ -147,6 +154,12 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(ai.inspections, 1);
+    // Ask-first token saver: context is inspected, no full-page explanation is auto-generated!
+    expect(ai.subjects, isEmpty);
+    expect(
+        find.byKey(const ValueKey('madam-context-ready-card')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+    await tester.pumpAndSettle();
     expect(ai.texts, ['Second page: leaves make food.']);
     expect(ai.subjects, ['Science']);
     expect(services.scans.records, isEmpty);
@@ -202,10 +215,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(ai.inspections, 1);
     expect(ai.images.single, picker.bytes);
+    expect(ai.subjects, isEmpty);
     expect(find.byType(ExplainScreen), findsOneWidget);
     expect(find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
         findsNothing);
-    expect(find.text('Subject: Science'), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('madam-context-ready-card')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+    await tester.pumpAndSettle();
+    expect(ai.images, hasLength(1));
     expect(find.text('Plants use sunlight to make food.'), findsOneWidget);
     expect(services.scans.records, isEmpty);
   });
@@ -246,7 +264,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
         'Give an example');
-    expect(ai.subjects.length, 1);
+    expect(ai.subjects, isEmpty);
     expect(services.scans.records, isEmpty);
     expect(find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
         findsNothing);
@@ -297,8 +315,13 @@ void main() {
     await tester.enterText(find.byType(TextField).last, 'Astronomy');
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
+    expect(ai.subjects, isEmpty);
+    expect(
+        find.byKey(const ValueKey('madam-context-ready-card')), findsOneWidget);
+    expect(find.textContaining('Astronomy'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+    await tester.pumpAndSettle();
     expect(ai.subjects, ['Astronomy']);
-    expect(find.text('Subject: Astronomy'), findsOneWidget);
     expect(services.scans.records, isEmpty);
     await tester.pump(const Duration(milliseconds: 500));
   });
