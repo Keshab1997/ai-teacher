@@ -1812,9 +1812,9 @@ class _ExplainScreenState extends State<ExplainScreen> {
         }
         if (voice.isSpeaking) {
           final speedLabel = switch (voice.speedPreset) {
-            VoiceSpeedPreset.slow => '0.75×',
-            VoiceSpeedPreset.normal => '1×',
-            VoiceSpeedPreset.fast => '1.25×',
+            VoiceSpeedPreset.slow => bn ? 'ধীরে' : 'Slow',
+            VoiceSpeedPreset.normal => bn ? 'স্বাভাবিক' : 'Normal',
+            VoiceSpeedPreset.fast => bn ? 'দ্রুত' : 'Fast',
           };
           return Padding(
             key: const ValueKey('chat-tts-active-bar'),

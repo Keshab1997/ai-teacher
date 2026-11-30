@@ -80,7 +80,55 @@ void main() {
     expect(cleaned, contains('into'));
     expect(cleaned, contains('squared'));
     expect(cleaned, contains('square root of y'));
+    // Heading gets its own sentence stop so it never runs into the next line!
+    expect(cleaned, contains('মূল কথা।'));
   });
+
+  test(
+    'NativeVoiceBackend normalizes flutter_tts rate (no 2x chipmunk speed on Android/iOS) and TeacherVoiceController speaks sentence by sentence',
+    () async {
+      // Mobile flutter_tts treats 0.5 as 1.0x and 1.0 as 2.0x!
+      final mobileBnNormal = NativeVoiceBackend.normalizeTtsRate(
+        1.0,
+        isWeb: false,
+        localeId: 'bn-IN',
+      );
+      final mobileBnSlow = NativeVoiceBackend.normalizeTtsRate(
+        0.75,
+        isWeb: false,
+        localeId: 'bn-IN',
+      );
+      final webBnNormal = NativeVoiceBackend.normalizeTtsRate(
+        1.0,
+        isWeb: true,
+        localeId: 'bn-IN',
+      );
+      expect(mobileBnNormal, lessThan(0.45));
+      expect(mobileBnSlow, lessThan(mobileBnNormal));
+      expect(webBnNormal, lessThan(0.90));
+
+      const lesson = '### মূল কথা\n'
+          'গাছ সূর্যের আলো দিয়ে খাবার তৈরি করে\n'
+          '১. পাতার ক্লোরোফিল আলো শোষণ করে\n'
+          '২. শিকড় মাটি থেকে জল টানে';
+      final cleaned = ChatUxHelpers.cleanForSpeech(lesson);
+      final phrases = ChatUxHelpers.splitIntoSpeechPhrases(cleaned);
+      expect(phrases.length, 4);
+      expect(phrases[0].text, 'মূল কথা।');
+      expect(phrases[2].text, startsWith('১, '));
+      expect(phrases[2].pauseAfterMs, greaterThanOrEqualTo(400));
+
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final fakeBackend = FakeVoiceBackend();
+      final controller = TeacherVoiceController(
+        prefs: prefs,
+        backend: fakeBackend,
+      );
+      await controller.speak(lesson);
+      expect(fakeBackend.spokenChunks.length, 4);
+    },
+  );
 
   test(
       'ChatUxHelpers.extractPageQuestions finds EN & বাংলা numbered questions locally',

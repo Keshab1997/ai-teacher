@@ -438,6 +438,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                         ),
                         if (ctrl.attachment != null)
                           _buildAttachmentDock(context, ctrl, bn),
+                        _buildVoiceStatusStrip(context, services, bn),
                         _buildComposer(context, ctrl, services, bn),
                       ],
                     ),
@@ -844,6 +845,101 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildVoiceStatusStrip(
+    BuildContext context,
+    TeacherServices services,
+    bool bn,
+  ) {
+    final voice = services.voice;
+    return ListenableBuilder(
+      listenable: voice,
+      builder: (BuildContext context, Widget? _) {
+        if (!voice.isSpeaking) return const SizedBox.shrink();
+        final scheme = Theme.of(context).colorScheme;
+        final speedLabel = switch (voice.speedPreset) {
+          VoiceSpeedPreset.slow => bn ? 'ধীরে' : 'Slow',
+          VoiceSpeedPreset.normal => bn ? 'স্বাভাবিক' : 'Normal',
+          VoiceSpeedPreset.fast => bn ? 'দ্রুত' : 'Fast',
+        };
+        return Padding(
+          key: const ValueKey<String>('studio-tts-active-bar'),
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: scheme.primary.withValues(alpha: 0.28),
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.record_voice_over_rounded,
+                  size: 16,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    bn
+                        ? 'দীপা ম্যাডাম শান্তভাবে পড়ে শোনাচ্ছেন…'
+                        : 'Deepa Madam is reading aloud…',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  key: const ValueKey<String>('studio-tts-speed-cycle'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(44, 28),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    textStyle: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  onPressed: () {
+                    final next = switch (voice.speedPreset) {
+                      VoiceSpeedPreset.slow => VoiceSpeedPreset.normal,
+                      VoiceSpeedPreset.normal => VoiceSpeedPreset.fast,
+                      VoiceSpeedPreset.fast => VoiceSpeedPreset.slow,
+                    };
+                    unawaited(voice.setSpeedPreset(next));
+                  },
+                  child: Text(speedLabel),
+                ),
+                TextButton.icon(
+                  key: const ValueKey<String>('studio-tts-stop'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.coral,
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(52, 28),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    textStyle: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  onPressed: _stopSpeak,
+                  icon: const Icon(Icons.stop_circle_rounded, size: 15),
+                  label: Text(bn ? 'থামাও' : 'Stop'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
