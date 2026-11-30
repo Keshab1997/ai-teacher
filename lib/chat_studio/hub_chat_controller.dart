@@ -1002,9 +1002,12 @@ class HubChatStudioController extends ChangeNotifier {
             _replaceTurn(assistantId, (t) => t.copyWith(content: streamedText));
           } else if (event.isDone) {
             final res = event.response;
-            final finalText =
-                (res?.text.isNotEmpty == true ? res!.text : streamedText)
-                    .trim();
+            final finalText = (res?.text.isNotEmpty == true
+                    ? res!.text
+                    : (event.accumulatedText.isNotEmpty
+                        ? event.accumulatedText
+                        : streamedText))
+                .trim();
             final isCached = (res?.cached ?? false) || event.cached;
             final isHedged =
                 (res?.hedged ?? false) || event.hedged || liveMeta.hedged;

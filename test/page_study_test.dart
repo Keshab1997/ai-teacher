@@ -354,7 +354,13 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Astronomy'), findsWidgets);
-      await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+      final quickExplain = find.byKey(const ValueKey('quick-explain-page'));
+      await Scrollable.ensureVisible(
+        tester.element(quickExplain),
+        alignment: 0.4,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(quickExplain);
       await tester.pumpAndSettle();
       expect(ai.subjects, <String>['Astronomy']);
       expect(services.scans.records, isEmpty);

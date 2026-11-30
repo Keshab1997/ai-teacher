@@ -130,7 +130,7 @@ void main() {
     // Default sort is Newest first: newer appears above older.
     expect(find.text('Newest'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('অধ্যায় ২৪ ভগ্নাংশ')).dy,
+      tester.getTopLeft(find.text('অধ্যায় ২৪ আলোর প্রতিফলন')).dy,
       lessThan(tester.getTopLeft(find.text('Photosynthesis Notes')).dy),
     );
 
@@ -140,7 +140,7 @@ void main() {
     expect(find.text('Oldest'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Photosynthesis Notes')).dy,
-      lessThan(tester.getTopLeft(find.text('অধ্যায় ২৪ ভগ্নাংশ')).dy),
+      lessThan(tester.getTopLeft(find.text('অধ্যায় ২৪ আলোর প্রতিফলন')).dy),
     );
 
     // Bangla digits "২৪" match ASCII pageNumber: 24 AND Bangla title "২৪".
@@ -150,7 +150,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Photosynthesis Notes'), findsOneWidget);
-    expect(find.text('অধ্যায় ২৪ ভগ্নাংশ'), findsOneWidget);
+    expect(find.text('অধ্যায় ২৪ আলোর প্রতিফলন'), findsOneWidget);
     expect(find.text('Mughal Architecture'), findsNothing);
 
     // ASCII digits "24" also match Bangla title "২৪" AND pageNumber: 24.
@@ -160,7 +160,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Photosynthesis Notes'), findsOneWidget);
-    expect(find.text('অধ্যায় ২৪ ভগ্নাংশ'), findsOneWidget);
+    expect(find.text('অধ্যায় ২৪ আলোর প্রতিফলন'), findsOneWidget);
     expect(find.text('Mughal Architecture'), findsNothing);
 
     // Zero AI calls during searching or sorting.

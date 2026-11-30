@@ -182,8 +182,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ExplainScreen), findsOneWidget);
-      expect(ai.inspections, 1);
+      expect(ai.inspections, 0);
       expect(services.entitlement.scansUsedToday, 1);
+      await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+      await tester.pumpAndSettle();
       expect(listEquals(ai.images.single, expectedBw.bytes), isTrue);
     },
   );
@@ -232,6 +234,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('scan-study-photo')));
       await tester.pumpAndSettle();
       expect(find.byType(ExplainScreen), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+      await tester.pumpAndSettle();
       expect(listEquals(ai.images.single, synthetic), isTrue);
     },
   );

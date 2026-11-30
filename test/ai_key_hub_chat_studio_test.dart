@@ -289,15 +289,17 @@ void main() {
       await tester.pumpAndSettle();
 
       // Open Document Vault and paste textbook notes
-      await tester.tap(find.byKey(const ValueKey<String>('studio-vault-btn')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('vault-paste-text')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('studio-open-vault-chip')),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byType(TextField).last,
+        find.byKey(const ValueKey<String>('vault-paste-notes')),
         'Page 1: Photosynthesis occurs in chloroplasts.\n\n---PAGE---\n\nPage 2: Ohm Law states V = IR.',
       );
-      await tester.tap(find.text('Add'));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('vault-add-notes-btn')),
+      );
       await tester.pumpAndSettle();
       Navigator.of(tester.element(find.byType(ChatStudioScreen))).pop();
       await tester.pumpAndSettle();
@@ -396,7 +398,10 @@ void main() {
       expect(find.byKey(const ValueKey('chat-stop-generating')), findsNothing);
 
       // Pin assistant reply to Study Memory
-      await tester.tap(find.text('Pin memory'));
+      final pinBtn = find.text('Pin memory');
+      await tester.ensureVisible(pinBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(pinBtn);
       await tester.pumpAndSettle();
       expect(
         services.memory.records.any((m) => m.kind == 'pinned_note'),

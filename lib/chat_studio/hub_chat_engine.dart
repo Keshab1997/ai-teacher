@@ -737,6 +737,7 @@ HubDocContextPacket buildHubDocContextPacket({
       final picked = <_HubDocChunk>[];
       var running = 0;
       for (final item in scored) {
+        if (item.score <= 0 && picked.isNotEmpty) break;
         final needed = item.chunk.tokens + 14;
         if (running + needed > safeBudget) {
           if (picked.isEmpty) {

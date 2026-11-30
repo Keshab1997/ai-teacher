@@ -116,7 +116,7 @@ $$
     await tester.pumpAndSettle();
     expect(find.text('18'), findsOneWidget);
     expect(ai.subjects.length, calls);
-    expect(ai.inspections, 1);
+    expect(ai.inspections, 0);
     expect(services.scans.records, isEmpty);
     await tester.pageBack();
     await tester.pumpAndSettle();

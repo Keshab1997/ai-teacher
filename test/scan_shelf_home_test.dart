@@ -83,8 +83,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Chapter 4 Q2');
     await tester.tap(find.byKey(const ValueKey<String>('scan-study-photo')));
     await tester.pumpAndSettle();
-    expect(ai.inspections, 1);
-    expect(ai.images.single, picker.bytes);
+    expect(ai.inspections, 0);
     expect(find.byType(ExplainScreen), findsOneWidget);
     expect(services.shelf.scanImages, hasLength(1));
     final entry = services.shelf.scanImages.single;
@@ -92,6 +91,9 @@ void main() {
     expect(entry.title, 'Chapter 4 Q2');
     expect(entry.studied, isTrue);
     expect(await services.shelf.readScanImageBytes(entry), picker.bytes);
+    await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+    await tester.pumpAndSettle();
+    expect(ai.images.single, picker.bytes);
   });
 
   testWidgets('saved pages shelf appears on revisit and reloads in one tap',
@@ -131,10 +133,12 @@ void main() {
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     expect(preview, findsOneWidget);
-    expect(ai.inspections, 1);
+    expect(ai.inspections, 0);
     await tester.tap(find.byKey(const ValueKey<String>('scan-study-photo')));
     await tester.pumpAndSettle();
-    expect(ai.inspections, 2);
+    expect(ai.inspections, 0);
+    await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+    await tester.pumpAndSettle();
     expect(ai.images.last, picker.bytes);
     // Reused the same shelf entry instead of saving a duplicate.
     expect(services.shelf.scanImages, hasLength(1));
