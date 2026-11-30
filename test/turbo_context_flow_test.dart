@@ -189,7 +189,10 @@ void main() {
       expect(requests[1]['feature'], 'ai_teacher_text');
       final secondMessages = requests[1]['messages'] as List<dynamic>;
       expect(jsonEncode(secondMessages), isNot(contains('image_url')));
-      expect(jsonEncode(secondMessages), contains('SCANNED PAGE TEXT'));
+      expect(
+        jsonEncode(secondMessages),
+        contains('Q3. Prove sin^2(theta) + cos^2(theta) = 1'),
+      );
 
       // Student's 2nd follow-up includes user history.
       await service.chatAboutPage(
