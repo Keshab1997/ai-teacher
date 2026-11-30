@@ -913,22 +913,13 @@ class _ExplainScreenState extends State<ExplainScreen> {
           ],
         ),
         actions: <Widget>[
-          IconButton(
-            key: const ValueKey('chat-view-source-page'),
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 5),
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            tooltip: services.isBangla ? 'পাতা দেখো' : 'View source page',
-            onPressed: () => unawaited(_openSourcePagePeek()),
-            icon: const Icon(Icons.find_in_page_outlined, size: 20),
-          ),
           ListenableBuilder(
             listenable: chat ?? Listenable.merge(<Listenable>[]),
             builder: (context, _) => IconButton(
               key: const ValueKey('chat-reading-preview'),
               visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 5),
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               tooltip: services.isBangla ? 'পড়ার প্রিভিউ' : 'Reading preview',
               onPressed:
                   chat != null && !chat.isGenerating ? _openReading : null,
@@ -1216,21 +1207,24 @@ class _ExplainScreenState extends State<ExplainScreen> {
     if (compact) {
       final topic = _understanding?.topic.trim() ?? '';
       final activeLang = AiLanguages.byCode(services.languageCode);
+      final showBadge = MediaQuery.sizeOf(context).width >= 400;
       return StudySurfaceCard(
         key: const ValueKey('compact-subject-pill'),
         borderRadius: 16,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         onTap: () => setState(() => _subjectExpanded = true),
         child: Row(
           children: <Widget>[
-            Flexible(
-              flex: 0,
-              child: SubjectAccentBadge(
-                subject: _activeSubject,
-                compact: true,
+            if (showBadge) ...<Widget>[
+              Flexible(
+                flex: 0,
+                child: SubjectAccentBadge(
+                  subject: _activeSubject,
+                  compact: true,
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
+              const SizedBox(width: 8),
+            ],
             Expanded(
               child: Text(
                 topic.isNotEmpty
@@ -1239,57 +1233,68 @@ class _ExplainScreenState extends State<ExplainScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12.2,
+                  fontSize: 12,
                   fontWeight: FontWeight.w800,
                   color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
             ),
             const SizedBox(width: 6),
-            InkWell(
-              key: const ValueKey('chat-language-pill'),
-              borderRadius: BorderRadius.circular(999),
-              onTap: () => unawaited(_openLanguageQuickSheet()),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .primary
-                      .withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .primary
-                        .withValues(alpha: 0.28),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(
-                      Icons.translate_rounded,
-                      size: 12.5,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      activeLang.nativeName,
-                      style: TextStyle(
-                        fontSize: 10.8,
-                        fontWeight: FontWeight.w800,
-                        color: Theme.of(context).colorScheme.primary,
+            Flexible(
+              flex: 0,
+              child: InkWell(
+                key: const ValueKey('chat-language-pill'),
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => unawaited(_openLanguageQuickSheet()),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 86),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: 0.28),
                       ),
                     ),
-                  ],
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.translate_rounded,
+                          size: 12,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            activeLang.nativeName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 3),
             Icon(
               Icons.keyboard_arrow_down_rounded,
-              size: 19,
+              size: 18,
               color: Theme.of(context).colorScheme.primary,
             ),
           ],
@@ -2007,6 +2012,24 @@ class _ExplainScreenState extends State<ExplainScreen> {
                             ),
                           );
                         },
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 7),
+                        child: ActionChip(
+                          key: const ValueKey('chat-view-source-page'),
+                          avatar: Icon(
+                            Icons.find_in_page_outlined,
+                            size: 15,
+                            color: theme.colorScheme.primary,
+                          ),
+                          label: Text(bn ? 'পাতা দেখো' : 'View page'),
+                          labelStyle: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: theme.colorScheme.primary,
+                          ),
+                          onPressed: () => unawaited(_openSourcePagePeek()),
+                        ),
                       ),
                       Padding(
                         padding: const EdgeInsets.only(right: 7),

@@ -148,12 +148,15 @@ Why do green leaves need sunlight?
         find.byKey(const ValueKey('detected-page-questions')),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const ValueKey('detected-question-1')),
-        findsOneWidget,
-      );
+      final q1Finder = find.byKey(const ValueKey('detected-question-1'));
+      expect(q1Finder, findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('detected-question-1')));
+      await Scrollable.ensureVisible(
+        tester.element(q1Finder),
+        alignment: 0.4,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(q1Finder);
       await tester.pumpAndSettle();
 
       expect(ai.receivedPrompts, hasLength(1));
@@ -196,7 +199,10 @@ Why do green leaves need sunlight?
         findsNothing,
       );
 
-      await tester.tap(find.byKey(const ValueKey('chat-view-source-page')));
+      final viewPageChip = find.byKey(const ValueKey('chat-view-source-page'));
+      await tester.ensureVisible(viewPageChip);
+      await tester.pumpAndSettle();
+      await tester.tap(viewPageChip);
       await tester.pumpAndSettle();
 
       expect(
