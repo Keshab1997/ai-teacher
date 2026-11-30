@@ -392,11 +392,11 @@ void main() {
 
     const recordA = ScanRecord(
       id: '11111111-1111-4111-8111-111111111111',
-      title: 'অধ্যায় ২৪ ভগ্নাংশ ও দশমিকের সহজ ব্যাখ্যা',
-      subject: 'গণিত',
+      title: 'অধ্যায় ২৪ আলোর প্রতিফলন ও প্রতিসরণ',
+      subject: 'ভৌত বিজ্ঞান',
       source: 'pdf',
-      extractedText: 'ভগ্নাংশের যোগফল নির্ণয় করো।',
-      explanation: 'সমহর করে লব যোগ করো।',
+      extractedText: 'আলোর প্রতিফলনের সূত্র লেখো।',
+      explanation: 'আপতন কোণ ও প্রতিফলন কোণ সমান।',
       createdAtIso: '2026-11-30T09:00:00Z',
       pageNumber: 24,
     );

@@ -14,9 +14,9 @@ List<FaqItem> buildTeacherFaqItems() => <FaqItem>[
         questionEn: 'How do I get the clearest explanation from a book photo?',
         questionBn: 'বইয়ের পাতার ছবি থেকে সবচেয়ে ভালো ব্যাখ্যা কীভাবে পাব?',
         answerEn:
-            'Hold the phone steady in good light so the full paragraph or math problem is sharp. On the Scan screen, switch to Document B&W mode when photographing dim or shadowed textbook pages before tapping Explain.',
+            'Hold the phone steady in good light so the full paragraph or diagram is sharp. On the Scan screen, switch to Document B&W mode when photographing dim or shadowed textbook pages before tapping Explain.',
         answerBn:
-            'ভালো আলোতে ফোন স্থির রেখে পুরো অনুচ্ছেদ বা অঙ্ক পরিষ্কারভাবে তুলুন। পাতায় ছায়া বা কম আলো থাকলে Scan স্ক্রিনে Document B&W মোড বেছে নিয়ে তারপর বুঝে নাও চাপুন।',
+            'ভালো আলোতে ফোন স্থির রেখে পুরো অনুচ্ছেদ বা চিত্র পরিষ্কারভাবে তুলুন। পাতায় ছায়া বা কম আলো থাকলে Scan স্ক্রিনে Document B&W মোড বেছে নিয়ে তারপর বুঝে নাও চাপুন।',
         keywords: <String>[
           'scan',
           'camera',

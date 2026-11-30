@@ -1016,8 +1016,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                                 Expanded(
                                   child: Text(
                                     bn
-                                        ? 'চিত্র / অঙ্ক আছে? ছবি পাঠাও'
-                                        : 'Diagrams or maths? Send as image',
+                                        ? 'চিত্র বা টেবিল আছে? ছবি পাঠাও'
+                                        : 'Diagrams or tables? Send as image',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,

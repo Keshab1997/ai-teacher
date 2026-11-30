@@ -15,6 +15,7 @@ import '../widgets/clay_icon.dart';
 import '../widgets/madam_art.dart';
 import '../widgets/study_surfaces.dart';
 import 'explain_screen.dart';
+import 'chat_studio_screen.dart';
 import 'history_screen.dart';
 import 'pdf_reader_screen.dart';
 import 'scan_screen.dart';
@@ -350,6 +351,56 @@ class HomeScreen extends StatelessWidget {
                         ),
                       );
                     },
+                  ),
+                  const SizedBox(height: 12),
+                  StudySurfaceCard(
+                    key: const ValueKey<String>('home-chat-studio'),
+                    accentColor: AppColors.plum,
+                    padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
+                    onTap: aiOn
+                        ? () => _open(context, const ChatStudioScreen())
+                        : null,
+                    child: Row(
+                      children: <Widget>[
+                        const StudyIconBadge(
+                          icon: Icons.forum_rounded,
+                          color: AppColors.plum,
+                          size: 42,
+                          iconSize: 21,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                bn
+                                    ? 'দীপা AI চ্যাট স্টুডিও'
+                                    : 'Deepa AI Chat Studio',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14.5,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                bn
+                                    ? 'লাইভ স্ট্রিম · ডক ভল্ট RAG · চ্যাট হিস্ট্রি ও মেমরি'
+                                    : 'Live SSE stream · Doc Vault RAG · History & Memory',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
                   ),
                   if (services.shelf.books.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 16),

@@ -25,7 +25,6 @@ class SubjectCatalog {
         'English',
         'Bengali',
         'Hindi',
-        'Mathematics',
         'Physics',
         'Chemistry',
         'Biology',
@@ -45,18 +44,12 @@ class SubjectCatalog {
     if (key == 'WBCHSE' || key == 'ISC') return const <String>[];
     if (key == 'WBBSE') {
       if (level <= 5) {
-        return const <String>[
-          'Bengali',
-          'English',
-          'Mathematics',
-          'Environmental Studies'
-        ];
+        return const <String>['Bengali', 'English', 'Environmental Studies'];
       }
       if (level <= 8) {
         return const <String>[
           'Bengali',
           'English',
-          'Mathematics',
           'Science',
           'History',
           'Geography',
@@ -66,7 +59,6 @@ class SubjectCatalog {
       return const <String>[
         'Bengali',
         'English',
-        'Mathematics',
         'Physical Science',
         'Life Science',
         'History',
@@ -78,7 +70,6 @@ class SubjectCatalog {
         'English',
         'Hindi',
         'Bengali',
-        'Mathematics',
         'Environmental Studies',
         'Computer Studies',
         'Art'
@@ -89,7 +80,6 @@ class SubjectCatalog {
         'English',
         'Hindi',
         'Bengali',
-        'Mathematics',
         'Physics',
         'Chemistry',
         'Biology',
@@ -106,7 +96,6 @@ class SubjectCatalog {
       'English',
       'Hindi',
       'Bengali',
-      'Mathematics',
       'Science',
       'Social Science',
       'Sanskrit',
@@ -134,7 +123,6 @@ class SubjectCatalog {
     'English': 'ইংরেজি',
     'Bengali': 'বাংলা',
     'Hindi': 'হিন্দি',
-    'Mathematics': 'গণিত',
     'Environmental Studies': 'পরিবেশবিদ্যা',
     'Science': 'বিজ্ঞান',
     'History': 'ইতিহাস',
@@ -158,9 +146,9 @@ class SubjectCatalog {
     'Health and Physical Education': 'স্বাস্থ্য ও শারীরশিক্ষা',
     'History and Civics': 'ইতিহাস ও নাগরিকবিদ্যা',
     'Commercial Studies': 'বাণিজ্য শিক্ষা',
-    'Social Science': 'সামাজিক বিজ্ঞান',
+    'Social Science': 'সমাজবিজ্ঞান',
     'Sanskrit': 'সংস্কৃত',
-    'Art': 'শিল্পকলা',
     'Information Technology': 'তথ্যপ্রযুক্তি',
+    'Art': 'চারুকলা',
   };
 }

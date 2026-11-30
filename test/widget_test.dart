@@ -1,5 +1,4 @@
 import 'dart:typed_data';
-import 'package:ai_teacher/models/page_understanding.dart';
 import 'dart:async';
 
 import 'package:ai_teacher/main.dart';
@@ -78,15 +77,6 @@ Future<TeacherServices> _buildServices({AiTeacherService? ai}) async {
 
 class _MemoryTeacher extends AiTeacherService {
   int calls = 0;
-  @override
-  Future<PageUnderstanding> inspectPage(
-          {Uint8List? imageBytes,
-          String? pageText,
-          required String language,
-          String? studentContext,
-          String? studySessionId}) async =>
-      const PageUnderstanding(
-          subject: 'Science', topic: 'Plants', confidence: .95, readable: true);
 
   @override
   Future<String> chatAboutPage(
@@ -323,11 +313,11 @@ void main() {
         ]));
     await services.scans.add(const ScanRecord(
         id: 'saved-2',
-        title: 'Fractions',
-        subject: 'Maths',
+        title: 'Mughal Empire',
+        subject: 'History',
         source: 'pdf',
         extractedText: '',
-        explanation: 'Equal parts.',
+        explanation: 'Trade routes.',
         createdAtIso: '2026-11-28T12:00:00Z'));
     await tester.pumpWidget(
         TeacherApp(services: services, initialShowOnboarding: false));
@@ -337,7 +327,7 @@ void main() {
     await tester.tap(find.text('Science'));
     await tester.pumpAndSettle();
     expect(find.text('Plants'), findsOneWidget);
-    expect(find.text('Fractions'), findsNothing);
+    expect(find.text('Mughal Empire'), findsNothing);
     await tester.enterText(
         find.byKey(const ValueKey<String>('saved-lesson-search')),
         'chlorophyll');

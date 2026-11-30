@@ -19,7 +19,10 @@ class StudySubjectStyle {
     final s = rawSubject.trim().toLowerCase();
     Color base;
     IconData icon;
-    if (s.contains('math') || s.contains('গণিত') || s.contains('অঙ্ক')) {
+    if (s.contains('account') ||
+        s.contains('হিসাব') ||
+        s.contains('econ') ||
+        s.contains('অর্থ')) {
       base = AppColors.indigo;
       icon = Icons.calculate_rounded;
     } else if (s.contains('physic') ||

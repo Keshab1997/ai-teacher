@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:ai_teacher/models/page_understanding.dart';
 import 'package:ai_teacher/models/study_memory.dart';
 import 'package:ai_teacher/screens/explain_screen.dart';
 import 'package:ai_teacher/screens/study_memory_screen.dart';
@@ -21,22 +20,6 @@ class _ContinuitySpyTeacher extends AiTeacherService {
   final List<String?> texts = <String?>[];
   final List<String?> studentContexts = <String?>[];
   final List<String> prompts = <String>[];
-
-  @override
-  Future<PageUnderstanding> inspectPage({
-    Uint8List? imageBytes,
-    String? pageText,
-    required String language,
-    String? studentContext,
-    String? studySessionId,
-  }) async {
-    return const PageUnderstanding(
-      subject: 'Science',
-      topic: 'Photosynthesis',
-      confidence: 0.95,
-      readable: true,
-    );
-  }
 
   @override
   Future<String> chatAboutPage({
@@ -127,11 +110,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Auto-marked as studied once Madam finishes explaining.
+      // Auto-marked as studied immediately using deterministic local book/page title (0 AI calls).
       expect(services.shelf.isBookPageStudied(book.id, 2), isTrue);
       expect(
         services.shelf.findBook(book.id)?.pageTopics[2],
-        'Photosynthesis',
+        'Class6_Science · পৃষ্ঠা 2',
       );
 
       final toggleChip = find.byKey(const ValueKey('chat-toggle-page-studied'));
@@ -182,7 +165,7 @@ void main() {
 
       final updated = services.shelf.findScanImage(savedScan.id);
       expect(updated?.studied, isTrue);
-      expect(updated?.topic, 'Photosynthesis');
+      expect(updated?.topic, 'Leaf Diagram');
       expect(updated?.linkedRecordId, isNotNull);
 
       final toggleChip = find.byKey(const ValueKey('chat-toggle-page-studied'));

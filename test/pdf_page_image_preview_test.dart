@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:ai_teacher/models/page_understanding.dart';
 import 'package:ai_teacher/screens/pdf_reader_screen.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
@@ -20,23 +19,6 @@ final Uint8List _validPng = base64Decode(
 
 class _SpyAiTeacher extends AiTeacherService {
   int inspections = 0;
-
-  @override
-  Future<PageUnderstanding> inspectPage({
-    Uint8List? imageBytes,
-    String? pageText,
-    required String language,
-    String? studentContext,
-    String? studySessionId,
-  }) async {
-    inspections++;
-    return const PageUnderstanding(
-      subject: 'Science',
-      topic: 'Light',
-      confidence: 0.96,
-      readable: true,
-    );
-  }
 
   @override
   Future<String> chatAboutPage({

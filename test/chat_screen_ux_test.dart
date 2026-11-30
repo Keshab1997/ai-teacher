@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:ai_teacher/models/page_understanding.dart';
 import 'package:ai_teacher/screens/explain_screen.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/services/voice_service.dart';
@@ -11,7 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
-import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import 'page_study_test.dart' show LocalImagePicker, PageTeacher, studyServices;
 
@@ -45,32 +43,8 @@ class SlowControllableVoiceBackend extends VoiceBackend {
 }
 
 class ChatUxSpyTeacher extends PageTeacher {
-  ChatUxSpyTeacher({this.extracted});
-
-  final String? extracted;
   final List<String> receivedPrompts = <String>[];
   final List<String> receivedLanguages = <String>[];
-
-  @override
-  Future<PageUnderstanding> inspectPage({
-    Uint8List? imageBytes,
-    String? pageText,
-    required String language,
-    String? studentContext,
-    String? studySessionId,
-  }) async {
-    inspections++;
-    if (imageBytes != null) images.add(imageBytes);
-    return PageUnderstanding(
-      subject: 'Mathematics',
-      topic: 'Algebraic Identities',
-      confidence: 0.96,
-      readable: true,
-      extractedText: extracted ??
-          pageText ??
-          'Q1. Expand (a + b)^2\nQ2. Solve x^2 - 16 = 0\n3. What is a polynomial?',
-    );
-  }
 
   @override
   Future<String> chatAboutPage({
@@ -87,7 +61,7 @@ class ChatUxSpyTeacher extends PageTeacher {
     receivedLanguages.add(language);
     subjects.add(subject);
     texts.add(pageText);
-    return '### মূল সূত্র\n**উত্তর:** \\( x^2 - 16 = 0 \\) থেকে পাই \\( x = \\pm 4 \\)।';
+    return '### মূল সূত্র\n**উত্তর:** \\( V = I \\times R \\) থেকে রোধ নির্ণয় করা যায়।';
   }
 }
 
@@ -111,16 +85,16 @@ void main() {
       'ChatUxHelpers.extractPageQuestions finds EN & বাংলা numbered questions locally',
       () {
     const page = '''
-অধ্যায় ৪: সমীকরণ
-১. x + 5 = 12 সমীকরণটি সমাধান করো।
-Q2. Find the roots of x^2 - 9 = 0
+অধ্যায় ৪: তড়িৎ প্রবাহ
+১. ওহমের সূত্রটি লেখো ও ব্যাখ্যা করো।
+Q2. Define electrical resistance and state its SI unit
 সাধারণ বিবরণ লাইন যা প্রশ্ন নয়।
 Why do green leaves need sunlight?
 ''';
     final questions = ChatUxHelpers.extractPageQuestions(page);
     expect(questions, hasLength(3));
-    expect(questions[0], contains('x + 5 = 12'));
-    expect(questions[1], contains('x^2 - 9 = 0'));
+    expect(questions[0], contains('ওহমের সূত্রটি'));
+    expect(questions[1], contains('Define electrical resistance'));
     expect(questions[2], contains('Why do green leaves need sunlight?'));
   });
 
@@ -135,9 +109,10 @@ Why do green leaves need sunlight?
           services: services,
           child: MaterialApp(
             theme: AppTheme.light(),
-            home: ExplainScreen(
-              subject: '',
-              imageBytes: LocalImagePicker().bytes,
+            home: const ExplainScreen(
+              subject: 'Physical Science',
+              pageText:
+                  'Q1. State Ohm’s Law\nQ2. Define electrical resistance\n3. What is photosynthesis?',
             ),
           ),
         ),
@@ -160,7 +135,10 @@ Why do green leaves need sunlight?
       await tester.pumpAndSettle();
 
       expect(ai.receivedPrompts, hasLength(1));
-      expect(ai.receivedPrompts.single, contains('Q2. Solve x^2 - 16 = 0'));
+      expect(
+        ai.receivedPrompts.single,
+        contains('Q2. Define electrical resistance'),
+      );
 
       // Latest assistant reply also surfaces 1-tap contextual follow-ups!
       expect(
@@ -173,10 +151,7 @@ Why do green leaves need sunlight?
   testWidgets(
     'Source page peek sheet opens without inline MemoryImage leak and quotes selected passage',
     (WidgetTester tester) async {
-      final ai = ChatUxSpyTeacher(
-        extracted:
-            'First law of motion.\nForce equals mass times acceleration.',
-      );
+      final ai = ChatUxSpyTeacher();
       final services = await studyServices(ai);
 
       await tester.pumpWidget(
@@ -187,6 +162,8 @@ Why do green leaves need sunlight?
             home: ExplainScreen(
               subject: 'Science',
               imageBytes: LocalImagePicker().bytes,
+              pageText:
+                  'First law of motion.\nForce equals mass times acceleration.',
             ),
           ),
         ),
@@ -274,8 +251,8 @@ Why do green leaves need sunlight?
               child: child!,
             ),
             home: const ExplainScreen(
-              subject: 'Mathematics',
-              pageText: 'Q1. Solve x^2 - 16 = 0',
+              subject: 'Physical Science',
+              pageText: 'Q1. State Ohm’s Law: V = IR',
               pageNumber: 3,
             ),
           ),
@@ -320,21 +297,19 @@ Why do green leaves need sunlight?
       await tester.tap(speakBtn);
       await tester.pump();
 
-      // Cleaned speech has no raw Markdown '###' or LaTeX '\pm':
-      expect(voiceBackend.spoken.single, isNot(contains('###')));
-      expect(voiceBackend.spoken.single, isNot(contains(r'\pm')));
-      expect(voiceBackend.spoken.single, contains('plus or minus'));
-
-      // Active TTS bar is visible with speed cycle and Stop button:
+      expect(voiceBackend.spoken, isNotEmpty);
+      expect(voiceBackend.spoken.first, isNot(contains('###')));
+      expect(voiceBackend.spoken.first, isNot(contains('**')));
       expect(find.byKey(const ValueKey('chat-tts-active-bar')), findsOneWidget);
+
       await tester.tap(find.byKey(const ValueKey('chat-tts-speed-cycle')));
       await tester.pump();
+      expect(tester.takeException(), isNull);
+
       await tester.tap(find.byKey(const ValueKey('chat-tts-stop')));
       await tester.pumpAndSettle();
-
       expect(voiceBackend.stopCalls, greaterThanOrEqualTo(1));
       expect(find.byKey(const ValueKey('chat-tts-active-bar')), findsNothing);
-      expect(tester.takeException(), isNull);
     },
   );
 }

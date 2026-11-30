@@ -35,6 +35,10 @@ void main() {
       () {
     expect(SubjectCatalog.suggestions('WBBSE', '10'), contains('Life Science'));
     expect(
+      SubjectCatalog.suggestions('WBBSE', '10'),
+      isNot(contains('Mathematics')),
+    );
+    expect(
         SubjectCatalog.suggestions('CBSE', '10'), contains('Social Science'));
     expect(SubjectCatalog.suggestions('CBSE', '4'),
         contains('Environmental Studies'));
@@ -60,9 +64,10 @@ void main() {
           subjects: <String>['Bengali', 'Science']);
     addTearDown(service.dispose);
     await openEditor(tester, service);
-    expect(find.widgetWithText(FilterChip, 'Mathematics'), findsOneWidget);
-    await tester.ensureVisible(find.widgetWithText(FilterChip, 'Mathematics'));
-    await tester.tap(find.widgetWithText(FilterChip, 'Mathematics'));
+    expect(find.widgetWithText(FilterChip, 'History'), findsOneWidget);
+    expect(find.widgetWithText(FilterChip, 'Mathematics'), findsNothing);
+    await tester.ensureVisible(find.widgetWithText(FilterChip, 'History'));
+    await tester.tap(find.widgetWithText(FilterChip, 'History'));
     await tester
         .ensureVisible(find.byKey(const ValueKey<String>('custom-subject')));
     await tester.enterText(
@@ -71,7 +76,7 @@ void main() {
     await tester.tap(find.text('Save profile'));
     await tester.pumpAndSettle();
     expect(service.saved!.subjects,
-        containsAll(<String>['Bengali', 'Science', 'Mathematics', 'Music']));
+        containsAll(<String>['Bengali', 'Science', 'History', 'Music']));
     expect(
         service.saved!.subjects
             .where((s) => s.toLowerCase() == 'science')

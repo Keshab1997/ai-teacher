@@ -147,8 +147,8 @@ void main() {
     final services = await studyServices(PageTeacher());
     final saved = await services.shelf.saveScanImage(
       LocalImagePicker().bytes,
-      subject: 'Mathematics',
-      title: 'Fractions',
+      subject: 'Physical Science',
+      title: 'Light Reflection',
     );
     await _pumpAt(tester,
         services: services, child: ScanScreen(picker: LocalImagePicker()));

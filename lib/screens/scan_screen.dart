@@ -30,7 +30,6 @@ class ScanScreen extends StatefulWidget {
 
 class _ScanScreenState extends State<ScanScreen> {
   static const List<String> _defaultSubjects = <String>[
-    'Mathematics',
     'Science',
     'English',
     'Bengali',
@@ -724,7 +723,7 @@ class _ScanScreenState extends State<ScanScreen> {
                             minLines: 1,
                             decoration: InputDecoration(
                               hintText: bn
-                                  ? 'অধ্যায় বা নির্দিষ্ট প্রশ্ন লিখতে পারো (যেমন: অঙ্ক নং ৪)'
+                                  ? 'অধ্যায় বা নির্দিষ্ট প্রশ্ন লিখতে পারো (যেমন: প্রশ্ন নং ৪)'
                                   : 'Add a chapter title or question (e.g. Q4 or Friction)',
                               prefixIcon: const Icon(Icons.edit_note_rounded),
                             ),
@@ -766,7 +765,7 @@ class _ScanScreenState extends State<ScanScreen> {
                                 const SizedBox(height: 3),
                                 Text(
                                   bn
-                                      ? 'ভালো আলোয়, সোজা করে পাতার ছবি তুললে অঙ্ক আর ডায়াগ্রাম সবচেয়ে ভালো বোঝা যায়।'
+                                      ? 'ভালো আলোয়, সোজা করে পাতার ছবি তুললে লেখা আর ডায়াগ্রাম সবচেয়ে ভালো বোঝা যায়।'
                                       : 'Good light and a straight photo help Deepa read diagrams, formulas and fine print cleanly.',
                                   style: TextStyle(
                                     fontSize: 12,

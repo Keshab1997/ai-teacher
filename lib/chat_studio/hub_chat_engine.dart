@@ -1,0 +1,841 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:ai_key_hub_client/ai_key_hub_client.dart';
+
+import 'hub_chat_models.dart';
+
+final RegExp _unicodeWordRe = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+final RegExp _codeFenceRe = RegExp(r'```[\s\S]*?```');
+final RegExp _mdTableRowRe = RegExp(r'^\|.*\|$', multiLine: true);
+final RegExp _multiBlankRe = RegExp(r'\n{3,}');
+final RegExp _multiSpaceRe = RegExp(r'[ \t]{2,}');
+final RegExp _pageNumberOnlyRe =
+    RegExp(r'^(?:page\s*)?\d+(?:\s*(?:/|of)\s*\d+)?$', caseSensitive: false);
+
+const Set<String> _stopWords = <String>{
+  'the',
+  'and',
+  'for',
+  'that',
+  'with',
+  'this',
+  'from',
+  'are',
+  'was',
+  'were',
+  'have',
+  'has',
+  'had',
+  'what',
+  'when',
+  'where',
+  'which',
+  'who',
+  'why',
+  'how',
+  'can',
+  'could',
+  'would',
+  'should',
+  'about',
+  'into',
+  'your',
+  'please',
+  'tell',
+  'explain',
+  'give',
+  'make',
+  'একটি',
+  'এবং',
+  'করে',
+  'করা',
+  'করো',
+  'জন্য',
+  'থেকে',
+  'হয়',
+  'হবে',
+  'কি',
+  'কী',
+  'এই',
+  'সেই',
+  'আমার',
+  'আমি',
+};
+
+String _imageMime(Uint8List bytes) => bytes.length >= 4 &&
+        bytes[0] == 137 &&
+        bytes[1] == 80 &&
+        bytes[2] == 78 &&
+        bytes[3] == 71
+    ? 'image/png'
+    : 'image/jpeg';
+
+List<String> tokenizeHubUnicode(String text) {
+  final tokens = <String>[];
+  for (final match in _unicodeWordRe.allMatches(text.toLowerCase())) {
+    final tok = match.group(0);
+    if (tok != null && tok.length >= 2 && !_stopWords.contains(tok)) {
+      tokens.add(tok);
+    }
+  }
+  return tokens;
+}
+
+String compactHubAssistantReplyText(String raw, {int maxChars = 320}) {
+  final trimmed = raw.trim();
+  if (trimmed.length <= maxChars) return trimmed;
+  final stripped = trimmed
+      .replaceAll(_codeFenceRe, ' [code omitted] ')
+      .replaceAll(_mdTableRowRe, '')
+      .replaceAll(_multiBlankRe, '\n\n')
+      .replaceAll(_multiSpaceRe, ' ')
+      .trim();
+  if (stripped.length <= maxChars) return stripped;
+  return '${stripped.substring(0, maxChars).trim()}…';
+}
+
+class HubOptimizedHistoryResult {
+  const HubOptimizedHistoryResult({
+    required this.messages,
+    required this.rawTokens,
+    required this.sentTokens,
+    required this.savedTokens,
+    required this.compactedCount,
+  });
+
+  final List<AiMessage> messages;
+  final int rawTokens;
+  final int sentTokens;
+  final int savedTokens;
+  final int compactedCount;
+}
+
+HubOptimizedHistoryResult buildHubOptimizedHistoryMessages({
+  required List<HubChatTurn> windowedTurns,
+  required String currentTurnOutgoingText,
+  required bool hasActiveDocPacket,
+  Uint8List? visionImageBytes,
+  required bool autoTrimEnabled,
+  required bool ecoMode,
+}) {
+  const keepRecent = 4;
+  final maxOlderAssistantChars = ecoMode ? 240 : 340;
+  final maxOlderUserChars = ecoMode ? 480 : 900;
+  final cutoff = math.max(0, windowedTurns.length - keepRecent);
+
+  final out = <AiMessage>[];
+  var rawTokens = 0;
+  var sentTokens = 0;
+  var compactedCount = 0;
+
+  for (var idx = 0; idx < windowedTurns.length; idx++) {
+    final t = windowedTurns[idx];
+    final isLastUser =
+        idx == windowedTurns.length - 1 && t.role == HubTurnRole.user;
+
+    if (isLastUser && visionImageBytes != null) {
+      final prompt = t.apiText ?? currentTurnOutgoingText;
+      final tok = AiTokenSaver.estimateTokens(prompt);
+      rawTokens += tok;
+      sentTokens += tok;
+      out.add(
+        AiMessage.userWithImage(
+          prompt: prompt,
+          imageBytes: visionImageBytes,
+          mimeType: _imageMime(visionImageBytes),
+        ),
+      );
+      continue;
+    }
+
+    if (isLastUser && hasActiveDocPacket) {
+      final tok = AiTokenSaver.estimateTokens(currentTurnOutgoingText);
+      rawTokens += tok;
+      sentTokens += tok;
+      out.add(AiMessage.user(currentTurnOutgoingText));
+      continue;
+    }
+
+    final fullText = t.apiText ?? t.content;
+    final rawTok = AiTokenSaver.estimateTokens(fullText);
+    rawTokens += rawTok;
+
+    if (autoTrimEnabled && idx < cutoff) {
+      if (t.role == HubTurnRole.assistant) {
+        final compacted = compactHubAssistantReplyText(
+          fullText,
+          maxChars: maxOlderAssistantChars,
+        );
+        final sentTok = AiTokenSaver.estimateTokens(compacted);
+        sentTokens += sentTok;
+        if (compacted.length < fullText.trim().length) {
+          compactedCount++;
+        }
+        out.add(AiMessage.assistant(compacted));
+        continue;
+      }
+
+      if (t.role == HubTurnRole.user && fullText.length > maxOlderUserChars) {
+        final collapsed = AiTokenSaver.normalizeText(fullText);
+        final trimmed = collapsed.length <= maxOlderUserChars
+            ? collapsed
+            : '${collapsed.substring(0, maxOlderUserChars).trim()}…';
+        final sentTok = AiTokenSaver.estimateTokens(trimmed);
+        sentTokens += sentTok;
+        compactedCount++;
+        out.add(AiMessage.user(trimmed));
+        continue;
+      }
+    }
+
+    sentTokens += rawTok;
+    out.add(
+      t.role == HubTurnRole.user
+          ? AiMessage.user(fullText)
+          : AiMessage.assistant(fullText),
+    );
+  }
+
+  return HubOptimizedHistoryResult(
+    messages: out,
+    rawTokens: rawTokens,
+    sentTokens: sentTokens,
+    savedTokens: math.max(0, rawTokens - sentTokens),
+    compactedCount: compactedCount,
+  );
+}
+
+class HubSmartMemorySelection {
+  const HubSmartMemorySelection({
+    required this.selected,
+    required this.totalActive,
+    required this.skippedCount,
+    required this.savedTokens,
+  });
+
+  final List<HubMemoryItem> selected;
+  final int totalActive;
+  final int skippedCount;
+  final int savedTokens;
+}
+
+HubSmartMemorySelection selectRelevantHubMemories({
+  required List<HubMemoryItem> memories,
+  required String query,
+  required bool enabled,
+  required bool smartFilterEnabled,
+  int maxSecondary = 4,
+}) {
+  final active = memories.where((m) => m.enabled).toList();
+  if (!enabled || active.isEmpty) {
+    return HubSmartMemorySelection(
+      selected: const <HubMemoryItem>[],
+      totalActive: active.length,
+      skippedCount: 0,
+      savedTokens: 0,
+    );
+  }
+  if (!smartFilterEnabled || active.length <= 4) {
+    return HubSmartMemorySelection(
+      selected: active,
+      totalActive: active.length,
+      skippedCount: 0,
+      savedTokens: 0,
+    );
+  }
+
+  final alwaysKeep = <HubMemoryItem>[];
+  final candidates = <HubMemoryItem>[];
+  for (final m in active) {
+    if (m.category == HubMemoryCategory.profile ||
+        m.category == HubMemoryCategory.rule) {
+      alwaysKeep.add(m);
+    } else {
+      candidates.add(m);
+    }
+  }
+
+  if (candidates.length <= maxSecondary) {
+    return HubSmartMemorySelection(
+      selected: active,
+      totalActive: active.length,
+      skippedCount: 0,
+      savedTokens: 0,
+    );
+  }
+
+  final queryTokens = tokenizeHubUnicode(query);
+  if (queryTokens.isEmpty) {
+    final kept = candidates.take(maxSecondary).toList();
+    final skipped = candidates.skip(maxSecondary);
+    final saved = skipped.fold<int>(
+      0,
+      (sum, m) => sum + AiTokenSaver.estimateTokens(m.content) + 4,
+    );
+    return HubSmartMemorySelection(
+      selected: <HubMemoryItem>[...alwaysKeep, ...kept],
+      totalActive: active.length,
+      skippedCount: candidates.length - kept.length,
+      savedTokens: saved,
+    );
+  }
+
+  final docTokens =
+      candidates.map((m) => tokenizeHubUnicode(m.content)).toList();
+  final totalDocLen = docTokens.fold<int>(0, (s, list) => s + list.length);
+  final avgLen = totalDocLen / math.max(1, docTokens.length);
+  final df = <String, int>{};
+  for (final toks in docTokens) {
+    for (final uniq in toks.toSet()) {
+      df[uniq] = (df[uniq] ?? 0) + 1;
+    }
+  }
+
+  final scored = <({HubMemoryItem memory, double score})>[];
+  const k1 = 1.2;
+  const b = 0.75;
+  for (var i = 0; i < candidates.length; i++) {
+    final toks = docTokens[i];
+    final tf = <String, int>{};
+    for (final tok in toks) {
+      tf[tok] = (tf[tok] ?? 0) + 1;
+    }
+    var score = 0.0;
+    for (final qt in queryTokens) {
+      final freq = tf[qt] ?? 0;
+      if (freq == 0) continue;
+      final n = df[qt] ?? 0;
+      final idf = math.log((candidates.length - n + 0.5) / (n + 0.5) + 1);
+      score += idf *
+          ((freq * (k1 + 1)) /
+              (freq +
+                  k1 * (1 - b + b * (toks.length / math.max(1.0, avgLen)))));
+    }
+    scored.add((memory: candidates[i], score: score));
+  }
+  scored.sort((a, b) => b.score.compareTo(a.score));
+
+  final kept = <HubMemoryItem>[];
+  for (var i = 0; i < scored.length && kept.length < maxSecondary; i++) {
+    if (scored[i].score > 0 || i < 2) {
+      kept.add(scored[i].memory);
+    }
+  }
+  final keptIds = kept.map((m) => m.id).toSet();
+  final skipped = candidates.where((m) => !keptIds.contains(m.id)).toList();
+  final saved = skipped.fold<int>(
+    0,
+    (sum, m) => sum + AiTokenSaver.estimateTokens(m.content) + 4,
+  );
+  return HubSmartMemorySelection(
+    selected: <HubMemoryItem>[...alwaysKeep, ...kept],
+    totalActive: active.length,
+    skippedCount: skipped.length,
+    savedTokens: saved,
+  );
+}
+
+String buildHubEffectiveSystemPrompt({
+  required String baseSystemPrompt,
+  required List<HubMemoryItem> selectedMemories,
+  required bool memoryEnabled,
+}) {
+  final parts = <String>[];
+  if (baseSystemPrompt.trim().isNotEmpty) {
+    parts.add(baseSystemPrompt.trim());
+  }
+  if (memoryEnabled && selectedMemories.isNotEmpty) {
+    final lines = selectedMemories
+        .map((m) => '- [${m.category.labelEn}] ${m.content.trim()}')
+        .join('\n');
+    parts.add(
+        'STUDENT LONG-TERM MEMORY (apply silently when relevant):\n$lines');
+  }
+  return parts.join('\n\n').trim();
+}
+
+String buildHubSummarizeTranscript(List<HubChatTurn> turns,
+    {String language = 'en'}) {
+  final lines = <String>[];
+  for (final t in turns) {
+    if (t.role != HubTurnRole.user && t.role != HubTurnRole.assistant) continue;
+    final text = compactHubAssistantReplyText(t.content, maxChars: 420);
+    if (text.isEmpty) continue;
+    lines.add('${t.role == HubTurnRole.user ? "Student" : "Teacher"}: $text');
+  }
+  var joined = lines.join('\n');
+  if (joined.length > 6500) {
+    joined = joined.substring(joined.length - 6500);
+  }
+  final langHint = language == 'bn'
+      ? 'Write the summary in simple Bengali (বাংলা).'
+      : 'Write the summary in the same language as the conversation.';
+  return 'Compress the study conversation below into 4–6 crisp bullet points '
+      'capturing ALL key facts, definitions, formulas, and open doubts. '
+      '$langHint Keep it under 160 words:\n\n$joined';
+}
+
+String deriveHubChatTitle(String prompt, {bool isBangla = false}) {
+  final cleaned = prompt
+      .replaceAll(RegExp(r'---[\s\S]*$'), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (cleaned.isEmpty) return isBangla ? 'নতুন চ্যাট' : 'New Chat';
+  return cleaned.length <= 44 ? cleaned : '${cleaned.substring(0, 44).trim()}…';
+}
+
+String exportHubSessionToMarkdown(HubChatSession session) {
+  final buf = StringBuffer()
+    ..writeln('# ${session.title}')
+    ..writeln();
+  for (final t in session.messages) {
+    if (t.role == HubTurnRole.error) continue;
+    final who = t.role == HubTurnRole.user ? '## Student' : '## Deepa Madam';
+    buf
+      ..writeln(who)
+      ..writeln(t.content.trim())
+      ..writeln();
+  }
+  return buf.toString().trim();
+}
+
+int countHubDocWords(String text) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return 0;
+  return trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+}
+
+String cleanHubDocPageText(String raw) {
+  final normalized = raw
+      .replaceAll('\u200B', '')
+      .replaceAll('\uFEFF', '')
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n');
+  final lines = <String>[];
+  for (final rawLine in normalized.split('\n')) {
+    final cleaned = rawLine.replaceAll(RegExp(r'[ \t]{2,}'), ' ').trim();
+    if (_pageNumberOnlyRe.hasMatch(cleaned)) continue;
+    lines.add(cleaned);
+  }
+  return lines.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+}
+
+List<String> stripHubRepeatedHeadersFooters(List<String> rawPages) {
+  final cleaned = rawPages.map(cleanHubDocPageText).toList();
+  if (cleaned.length < 3) return cleaned;
+  final freq = <String, int>{};
+  for (final page in cleaned) {
+    final lines = page.split('\n').where((l) => l.trim().isNotEmpty).toList();
+    if (lines.isEmpty) continue;
+    for (final c in <String>{lines.first.trim(), lines.last.trim()}) {
+      if (c.length >= 4 && c.length <= 90) {
+        freq[c] = (freq[c] ?? 0) + 1;
+      }
+    }
+  }
+  final threshold = math.max(3, (cleaned.length * 0.45).ceil());
+  final noisy =
+      freq.entries.where((e) => e.value >= threshold).map((e) => e.key).toSet();
+  if (noisy.isEmpty) return cleaned;
+  return cleaned
+      .map((page) => page
+          .split('\n')
+          .where((l) => !noisy.contains(l.trim()))
+          .join('\n')
+          .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+          .trim())
+      .toList();
+}
+
+Set<int> parseHubPageRangeExpression(String expr, int maxPage) {
+  final out = <int>{};
+  if (maxPage <= 0) return out;
+  for (final rawPart in expr.split(RegExp(r'[,;\s]+'))) {
+    final part = rawPart.trim();
+    if (part.isEmpty) continue;
+    if (part.contains('-')) {
+      final bounds = part.split('-');
+      if (bounds.length == 2) {
+        final a = int.tryParse(bounds[0].trim());
+        final b = int.tryParse(bounds[1].trim());
+        if (a != null && b != null) {
+          final start = math.max(1, math.min(a, b));
+          final end = math.min(maxPage, math.max(a, b));
+          for (var p = start; p <= end; p++) {
+            out.add(p);
+          }
+        }
+      }
+    } else {
+      final n = int.tryParse(part);
+      if (n != null && n >= 1 && n <= maxPage) {
+        out.add(n);
+      }
+    }
+  }
+  return out;
+}
+
+List<HubDocPageItem> buildHubDocPagesFromRaw({
+  required String sourceName,
+  required List<String> rawPages,
+  int startingPageNumber = 1,
+}) {
+  final cleaned = stripHubRepeatedHeadersFooters(rawPages);
+  final now = DateTime.now().microsecondsSinceEpoch;
+  final result = <HubDocPageItem>[];
+  for (var i = 0; i < cleaned.length; i++) {
+    final text = cleaned[i];
+    final num = startingPageNumber + i;
+    result.add(
+      HubDocPageItem(
+        id: 'doc-$now-$num',
+        sourceName: sourceName,
+        pageNumber: num,
+        label: cleaned.length == 1 ? sourceName : '$sourceName · p.$num',
+        text: text,
+        tokens: AiTokenSaver.estimateTokens(text),
+        wordCount: countHubDocWords(text),
+        selected: true,
+      ),
+    );
+  }
+  return result;
+}
+
+List<String> splitHubPastedTextIntoPages(String rawText,
+    {int wordsPerPage = 450}) {
+  final cleaned = cleanHubDocPageText(rawText);
+  if (cleaned.isEmpty) return const <String>[];
+  final paragraphs = cleaned.split(RegExp(r'\n{2,}'));
+  final pages = <String>[];
+  final cur = StringBuffer();
+  var curWords = 0;
+  for (final para in paragraphs) {
+    final w = countHubDocWords(para);
+    if (curWords > 0 && curWords + w > wordsPerPage) {
+      pages.add(cur.toString().trim());
+      cur.clear();
+      curWords = 0;
+    }
+    if (cur.isNotEmpty) cur.write('\n\n');
+    cur.write(para);
+    curWords += w;
+  }
+  if (cur.isNotEmpty) {
+    pages.add(cur.toString().trim());
+  }
+  return pages;
+}
+
+class _HubDocChunk {
+  const _HubDocChunk({
+    required this.pageNumber,
+    required this.sourceName,
+    required this.text,
+    required this.tokens,
+    required this.orderIndex,
+    required this.words,
+  });
+
+  final int pageNumber;
+  final String sourceName;
+  final String text;
+  final int tokens;
+  final int orderIndex;
+  final List<String> words;
+}
+
+List<_HubDocChunk> _chunkPages(List<HubDocPageItem> pages) {
+  final chunks = <_HubDocChunk>[];
+  var order = 0;
+  for (final p in pages) {
+    final paragraphs = p.text
+        .split(RegExp(r'\n{2,}'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (paragraphs.isEmpty) continue;
+    final buf = StringBuffer();
+    var bufTok = 0;
+    for (final para in paragraphs) {
+      final pTok = AiTokenSaver.estimateTokens(para);
+      if (bufTok > 0 && bufTok + pTok > 280) {
+        final chunkText = buf.toString().trim();
+        chunks.add(
+          _HubDocChunk(
+            pageNumber: p.pageNumber,
+            sourceName: p.sourceName,
+            text: chunkText,
+            tokens: AiTokenSaver.estimateTokens(chunkText),
+            orderIndex: order++,
+            words: tokenizeHubUnicode(chunkText),
+          ),
+        );
+        buf.clear();
+        bufTok = 0;
+      }
+      if (buf.isNotEmpty) buf.write('\n\n');
+      buf.write(para);
+      bufTok += pTok;
+    }
+    if (buf.isNotEmpty) {
+      final chunkText = buf.toString().trim();
+      chunks.add(
+        _HubDocChunk(
+          pageNumber: p.pageNumber,
+          sourceName: p.sourceName,
+          text: chunkText,
+          tokens: AiTokenSaver.estimateTokens(chunkText),
+          orderIndex: order++,
+          words: tokenizeHubUnicode(chunkText),
+        ),
+      );
+    }
+  }
+  return chunks;
+}
+
+String _trimToTokenBudget(String text, int maxTokens) {
+  if (maxTokens <= 10) return '';
+  if (AiTokenSaver.estimateTokens(text) <= maxTokens) return text;
+  var lo = 0;
+  var hi = text.length;
+  while (lo < hi) {
+    final mid = (lo + hi + 1) >> 1;
+    if (AiTokenSaver.estimateTokens(text.substring(0, mid)) <= maxTokens) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return '${text.substring(0, lo).trim()}…';
+}
+
+HubDocContextPacket buildHubDocContextPacket({
+  required List<HubDocPageItem> pages,
+  required String query,
+  required HubDocContextMode mode,
+  required int tokenBudget,
+}) {
+  final selectedPages =
+      pages.where((p) => p.selected && p.text.trim().isNotEmpty).toList();
+  final fullDocTokens = pages.fold<int>(0, (s, p) => s + p.tokens);
+  final visionBaselineTokens = pages.length * 1400;
+
+  if (selectedPages.isEmpty) {
+    return HubDocContextPacket(
+      mode: mode,
+      contextBlock: '',
+      usedTokens: 0,
+      fullDocTokens: fullDocTokens,
+      visionBaselineTokens: visionBaselineTokens,
+      includedPageNumbers: const <int>[],
+      totalSelectedPages: 0,
+      savingsPercent: 0,
+      summaryBadge: 'No pages selected',
+    );
+  }
+
+  final safeBudget = tokenBudget.clamp(400, 12000);
+  final included = <int>{};
+  final sections = <String>[];
+  var usedTokens = 0;
+
+  if (mode == HubDocContextMode.selectedPages) {
+    for (final p in selectedPages) {
+      final remaining = safeBudget - usedTokens;
+      if (remaining < 40) break;
+      final header = '[Page ${p.pageNumber} — ${p.sourceName}]';
+      final body = _trimToTokenBudget(
+        p.text,
+        remaining - AiTokenSaver.estimateTokens(header) - 4,
+      );
+      if (body.isEmpty) break;
+      final block = '$header\n$body';
+      sections.add(block);
+      included.add(p.pageNumber);
+      usedTokens += AiTokenSaver.estimateTokens(block);
+    }
+  } else if (mode == HubDocContextMode.fullDigest) {
+    final perPageBudget = math.max(80, safeBudget ~/ selectedPages.length);
+    for (final p in selectedPages) {
+      final remaining = safeBudget - usedTokens;
+      if (remaining < 40) break;
+      final header = '[Page ${p.pageNumber} — ${p.sourceName}]';
+      final body = _trimToTokenBudget(
+        p.text,
+        math.min(perPageBudget, remaining) -
+            AiTokenSaver.estimateTokens(header) -
+            4,
+      );
+      if (body.isEmpty) continue;
+      final block = '$header\n$body';
+      sections.add(block);
+      included.add(p.pageNumber);
+      usedTokens += AiTokenSaver.estimateTokens(block);
+    }
+  } else {
+    final chunks = _chunkPages(selectedPages);
+    final queryTokens = tokenizeHubUnicode(query);
+    if (queryTokens.isEmpty || chunks.length <= 2) {
+      for (final c in chunks) {
+        final remaining = safeBudget - usedTokens;
+        if (remaining < 40) break;
+        final header = '[Page ${c.pageNumber} — ${c.sourceName}]';
+        final body = _trimToTokenBudget(
+          c.text,
+          remaining - AiTokenSaver.estimateTokens(header) - 4,
+        );
+        if (body.isEmpty) break;
+        final block = '$header\n$body';
+        sections.add(block);
+        included.add(c.pageNumber);
+        usedTokens += AiTokenSaver.estimateTokens(block);
+      }
+    } else {
+      final avgLen = chunks.fold<int>(0, (s, c) => s + c.words.length) /
+          math.max(1, chunks.length);
+      final df = <String, int>{};
+      for (final c in chunks) {
+        for (final w in c.words.toSet()) {
+          df[w] = (df[w] ?? 0) + 1;
+        }
+      }
+      final scored = <({_HubDocChunk chunk, double score})>[];
+      const k1 = 1.3;
+      const b = 0.75;
+      for (final c in chunks) {
+        final tf = <String, int>{};
+        for (final w in c.words) {
+          tf[w] = (tf[w] ?? 0) + 1;
+        }
+        var score = 0.0;
+        for (final qt in queryTokens) {
+          final freq = tf[qt] ?? 0;
+          if (freq == 0) continue;
+          final n = df[qt] ?? 0;
+          final idf = math.log((chunks.length - n + 0.5) / (n + 0.5) + 1);
+          score += idf *
+              ((freq * (k1 + 1)) /
+                  (freq +
+                      k1 *
+                          (1 -
+                              b +
+                              b * (c.words.length / math.max(1.0, avgLen)))));
+        }
+        if (score == 0 &&
+            query.trim().length >= 3 &&
+            c.text.toLowerCase().contains(query.trim().toLowerCase())) {
+          score = 0.5;
+        }
+        scored.add((chunk: c, score: score));
+      }
+      scored.sort((a, b) => b.score.compareTo(a.score));
+
+      final picked = <_HubDocChunk>[];
+      var running = 0;
+      for (final item in scored) {
+        final needed = item.chunk.tokens + 14;
+        if (running + needed > safeBudget) {
+          if (picked.isEmpty) {
+            picked.add(item.chunk);
+            running = safeBudget;
+          }
+          continue;
+        }
+        picked.add(item.chunk);
+        running += needed;
+      }
+      picked.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+
+      for (final c in picked) {
+        final remaining = safeBudget - usedTokens;
+        if (remaining < 35) break;
+        final header = '[Page ${c.pageNumber} — ${c.sourceName}]';
+        final body = _trimToTokenBudget(
+          c.text,
+          remaining - AiTokenSaver.estimateTokens(header) - 4,
+        );
+        if (body.isEmpty) break;
+        final block = '$header\n$body';
+        sections.add(block);
+        included.add(c.pageNumber);
+        usedTokens += AiTokenSaver.estimateTokens(block);
+      }
+    }
+  }
+
+  final sortedPages = included.toList()..sort();
+  final baseline = math.max(fullDocTokens, math.max(usedTokens, 1));
+  final savedVsFull = math.max(0, baseline - usedTokens);
+  final textSavingsPct = ((savedVsFull / baseline) * 100).round();
+  final visionSavingsPct = visionBaselineTokens > 0
+      ? (((visionBaselineTokens - usedTokens).clamp(0, visionBaselineTokens) /
+                  visionBaselineTokens) *
+              100)
+          .round()
+      : textSavingsPct;
+  final displaySavings =
+      math.max(textSavingsPct, visionSavingsPct).clamp(0, 99);
+  final pageTag = sortedPages.length <= 4
+      ? 'p.${sortedPages.join(",")}'
+      : '${sortedPages.length} pages';
+  final modeShort = switch (mode) {
+    HubDocContextMode.smartFocus => 'Local RAG',
+    HubDocContextMode.selectedPages => 'Selected',
+    HubDocContextMode.fullDigest => 'Full Digest',
+  };
+
+  return HubDocContextPacket(
+    mode: mode,
+    contextBlock: sections.join('\n\n'),
+    usedTokens: usedTokens,
+    fullDocTokens: fullDocTokens,
+    visionBaselineTokens: visionBaselineTokens,
+    includedPageNumbers: sortedPages,
+    totalSelectedPages: selectedPages.length,
+    savingsPercent: displaySavings,
+    summaryBadge: '$modeShort · $pageTag · ~$usedTokens tok',
+  );
+}
+
+const List<HubDocStudyPreset> defaultHubStudyPresets = <HubDocStudyPreset>[
+  HubDocStudyPreset(
+    labelEn: 'Quick Summary',
+    labelBn: 'সহজ সারসংক্ষেপ',
+    promptEn:
+        'Summarise the key points of this document in clear bullet points and mention page numbers where helpful.',
+    promptBn:
+        'এই ডকুমেন্টের মূল পয়েন্টগুলো সহজ বাংলায় বুলেট পয়েন্টে সারসংক্ষেপ করো এবং প্রয়োজনীয় পৃষ্ঠা নম্বর উল্লেখ করো।',
+    mode: HubDocContextMode.fullDigest,
+  ),
+  HubDocStudyPreset(
+    labelEn: 'Practice MCQs',
+    labelBn: 'MCQ কুইজ',
+    promptEn:
+        'Create 8 exam-style MCQ questions (4 options each with answers at the end) from this document.',
+    promptBn:
+        'এই ডকুমেন্ট থেকে পরীক্ষার উপযোগী ৮টি MCQ প্রশ্ন (৪টি অপশন ও শেষে সঠিক উত্তরসহ) তৈরি করো।',
+    mode: HubDocContextMode.fullDigest,
+  ),
+  HubDocStudyPreset(
+    labelEn: 'Key Notes & Tables',
+    labelBn: 'মূল নোট ও ছক',
+    promptEn:
+        'Extract important definitions, dates, formulas, and comparisons cleanly using Markdown tables and bullet lists.',
+    promptBn:
+        'এই ডকুমেন্ট থেকে গুরুত্বপূর্ণ সংজ্ঞা, সাল, সূত্র ও পার্থক্যগুলো সুন্দর Markdown টেবিল ও পয়েন্ট আকারে সাজিয়ে দাও।',
+    mode: HubDocContextMode.fullDigest,
+  ),
+  HubDocStudyPreset(
+    labelEn: 'Exam Q&A',
+    labelBn: 'পরীক্ষার প্রশ্নোত্তর',
+    promptEn:
+        'Write 5 important short-answer exam questions and model answers from this document.',
+    promptBn:
+        'এই ডকুমেন্ট থেকে ৫টি গুরুত্বপূর্ণ সংক্ষিপ্ত প্রশ্ন ও তার আদর্শ উত্তর সহজ ভাষায় লেখো।',
+    mode: HubDocContextMode.smartFocus,
+  ),
+];

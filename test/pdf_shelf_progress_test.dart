@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:ai_teacher/models/page_understanding.dart';
 import 'package:ai_teacher/screens/explain_screen.dart';
 import 'package:ai_teacher/screens/pdf_reader_screen.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
@@ -17,23 +16,6 @@ import 'package:smart_review_feedback/smart_review_feedback.dart';
 
 class CountingAiTeacher extends AiTeacherService {
   int inspections = 0;
-
-  @override
-  Future<PageUnderstanding> inspectPage({
-    Uint8List? imageBytes,
-    String? pageText,
-    required String language,
-    String? studentContext,
-    String? studySessionId,
-  }) async {
-    inspections++;
-    return const PageUnderstanding(
-      subject: 'Science',
-      topic: 'Photosynthesis',
-      confidence: 0.95,
-      readable: true,
-    );
-  }
 
   @override
   Future<String> chatAboutPage({
@@ -409,7 +391,7 @@ void main() {
       final explain = tester.widget<ExplainScreen>(find.byType(ExplainScreen));
       expect(explain.shelfBookId, saved.id);
       expect(explain.pageNumber, 2);
-      expect(ai.inspections, 1);
+      expect(ai.inspections, 0);
     },
   );
 

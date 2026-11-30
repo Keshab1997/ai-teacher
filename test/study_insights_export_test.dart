@@ -93,11 +93,11 @@ void main() {
     );
     final newer = ScanRecord(
       id: ScanStore.newId(),
-      title: 'অধ্যায় ২৪ ভগ্নাংশ',
-      subject: 'Mathematics',
+      title: 'অধ্যায় ২৪ আলোর প্রতিফলন',
+      subject: 'Physical Science',
       source: 'scan',
-      extractedText: 'ভগ্নাংশের যোগ ও বিয়োগ অনুশীলন।',
-      explanation: 'হর সমান থাকলে লব যোগ করো।',
+      extractedText: 'আলোর প্রতিফলন ও প্রতিসরণ অনুশীলন।',
+      explanation: 'আপতন কোণ ও প্রতিফলন কোণ সমান।',
       createdAtIso: '2026-11-28T10:00:00Z',
       pageNumber: 9,
     );
@@ -346,18 +346,18 @@ void main() {
       await services.homework.add(
         HomeworkTask(
           id: ScanStore.newId(),
-          title: 'Fractions Drill',
-          subject: 'Mathematics',
+          title: 'Ohm Law Drill',
+          subject: 'Physical Science',
           questions: const <HomeworkQuestion>[
             HomeworkQuestion(
               id: 1,
-              prompt: '1/2 + 1/2 = ?',
-              hint: 'Add numerators',
+              prompt: 'State V = IR',
+              hint: 'Voltage and current',
             ),
             HomeworkQuestion(
               id: 2,
-              prompt: '1/4 + 2/4 = ?',
-              hint: 'Same denominator',
+              prompt: 'SI unit of R?',
+              hint: 'Ohm',
             ),
             HomeworkQuestion(
               id: 3,

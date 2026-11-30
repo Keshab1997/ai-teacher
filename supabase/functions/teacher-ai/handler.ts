@@ -6,27 +6,70 @@ export interface TeacherGateDeps {
   hub: (payload: Json) => Promise<Response>;
   configured: () => boolean;
 }
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization,apikey,content-type,x-client-info', 'Access-Control-Allow-Methods': 'POST,OPTIONS' };
-const reply = (data: Json, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-const uuid = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization,apikey,content-type,x-client-info,accept',
+  'Access-Control-Allow-Methods': 'POST,OPTIONS',
+};
+const reply = (data: Json, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+const sseHeaders = {
+  ...cors,
+  'Content-Type': 'text/event-stream; charset=utf-8',
+  'Cache-Control': 'no-cache, no-store, no-transform',
+  Connection: 'keep-alive',
+  'X-Accel-Buffering': 'no',
+};
+const encodeSse = (event: string, data: Json): Uint8Array =>
+  new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+const uuid = (v: unknown) =>
+  typeof v === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+
 async function body(req: Request): Promise<Json> {
-  const reader = req.body?.getReader(); if (!reader) throw new Error('body');
-  let size = 0; const chunks: Uint8Array[] = [];
-  try { while (true) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > 6 * 1024 * 1024) throw new Error('size'); chunks.push(value); } }
-  finally { await reader.cancel().catch(() => {}); }
-  const buffer = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { buffer.set(chunk, offset); offset += chunk.length; }
+  const reader = req.body?.getReader();
+  if (!reader) throw new Error('body');
+  let size = 0;
+  const chunks: Uint8Array[] = [];
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 6 * 1024 * 1024) throw new Error('size');
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  const buffer = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    buffer.set(chunk, offset);
+    offset += chunk.length;
+  }
   return JSON.parse(new TextDecoder().decode(buffer));
 }
+
 function messages(value: unknown): { value: unknown[]; image: boolean } {
   if (!Array.isArray(value) || value.length < 1 || value.length > 80) throw new Error('messages');
-  let text = 0, images = 0;
+  let text = 0,
+    images = 0;
   for (const m of value) {
-    if (!m || !['system','user','assistant'].includes(m.role)) throw new Error('role');
+    if (!m || !['system', 'user', 'assistant'].includes(m.role)) throw new Error('role');
     if (typeof m.content === 'string') text += m.content.length;
     else if (Array.isArray(m.content) && m.content.length <= 4) {
       for (const p of m.content) {
         if (p?.type === 'text' && typeof p.text === 'string') text += p.text.length;
-        else if (p?.type === 'image_url' && typeof p.image_url?.url === 'string' && /^data:image\/(jpeg|png);base64,[a-zA-Z0-9+/=]+$/.test(p.image_url.url)) images++;
+        else if (
+          p?.type === 'image_url' &&
+          typeof p.image_url?.url === 'string' &&
+          /^data:image\/(jpeg|png);base64,[a-zA-Z0-9+/=]+$/.test(p.image_url.url)
+        )
+          images++;
         else throw new Error('part');
       }
     } else throw new Error('content');
@@ -34,6 +77,46 @@ function messages(value: unknown): { value: unknown[]; image: boolean } {
   if (text > 120000 || images > 1) throw new Error('budget');
   return { value, image: images === 1 };
 }
+
+function sanitizeAnswer(data: Json, fallbackText = ''): Json {
+  const text = typeof data.text === 'string' && data.text.length > 0 ? data.text : fallbackText;
+  const out: Json = {
+    text,
+    provider: String(data.provider ?? 'hub'),
+    model: String(data.model ?? ''),
+    usage: typeof data.usage === 'object' && data.usage !== null ? data.usage : {},
+  };
+  if (typeof data.cached === 'boolean') out.cached = data.cached;
+  if (typeof data.hedged === 'boolean') out.hedged = data.hedged;
+  if (typeof data.saved_tokens === 'number') out.saved_tokens = data.saved_tokens;
+  if (typeof data.latency_ms === 'number') out.latency_ms = data.latency_ms;
+  if (typeof data.attempts === 'number') out.attempts = data.attempts;
+  return out;
+}
+
+function instantCachedSse(cached: Json): Response {
+  const safe = sanitizeAnswer(cached);
+  const text = String(safe.text ?? '');
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(
+        encodeSse('meta', {
+          provider: safe.provider,
+          model: safe.model,
+          cached: true,
+          attempts: 0,
+        }),
+      );
+      if (text.length > 0) {
+        controller.enqueue(encodeSse('delta', { text }));
+      }
+      controller.enqueue(encodeSse('done', { ...safe, cached: true }));
+      controller.close();
+    },
+  });
+  return new Response(stream, { status: 200, headers: sseHeaders });
+}
+
 export function makeTeacherHandler(deps: TeacherGateDeps) {
   return async (req: Request): Promise<Response> => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -41,37 +124,241 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
     const jwt = req.headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1];
     if (!jwt) return reply({ error: 'invalid_token' }, 401);
     let user: string | null;
-    try { user = await deps.authenticate(jwt); } catch { return reply({ error: 'auth_unavailable' }, 503); }
+    try {
+      user = await deps.authenticate(jwt);
+    } catch {
+      return reply({ error: 'auth_unavailable' }, 503);
+    }
     if (!user) return reply({ error: 'invalid_token' }, 401);
     if (!deps.configured()) return reply({ error: 'server_not_configured' }, 503);
+
     let input: Json, payload: Json;
+    let wantStream = false;
     try {
       input = await body(req);
-      if (!uuid(input.request_id) || !uuid(input.study_id) || !['inspect','scan','doubt'].includes(String(input.action))) throw new Error('request');
+      if (
+        !uuid(input.request_id) ||
+        !uuid(input.study_id) ||
+        !['inspect', 'scan', 'doubt'].includes(String(input.action))
+      ) {
+        throw new Error('request');
+      }
       const selected = messages(input.messages);
+      wantStream = input.stream === true;
+      const eco = input.eco === true;
+      const compactHistory = input.compact_history === true;
+      const hedged = input.hedged === true;
+      const tier =
+        input.tier === 'fast' || input.tier === 'smart' ? String(input.tier) : undefined;
       // Model/tools/token budgets are server policy, never arbitrary client options.
-      payload = { messages: selected.value, feature: selected.image ? 'ai_teacher_page' : 'ai_teacher_text', temperature: 0.4, max_tokens: 2048, cache: true };
-    } catch { return reply({ error: 'invalid_request' }, 400); }
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(payload)));
-    const hash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2,'0')).join('');
+      payload = {
+        messages: selected.value,
+        feature: selected.image ? 'ai_teacher_page' : 'ai_teacher_text',
+        temperature: 0.4,
+        max_tokens: eco ? 768 : 2048,
+        cache: true,
+        ...(wantStream ? { stream: true } : {}),
+        ...(eco ? { eco: true } : {}),
+        ...(compactHistory ? { compact_history: true } : {}),
+        ...(hedged ? { hedged: true } : {}),
+        ...(tier ? { tier } : {}),
+      };
+    } catch {
+      return reply({ error: 'invalid_request' }, 400);
+    }
+
+    const hashPayload = { ...payload };
+    delete hashPayload.stream;
+    const digest = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(JSON.stringify(hashPayload)),
+    );
+    const hash = Array.from(new Uint8Array(digest))
+      .map(b => b.toString(16).padStart(2, '0'))
+      .join('');
+
     let reservation: Json;
-    try { reservation = await deps.reserve({ p_user: user, p_request: input.request_id, p_study: input.study_id, p_action: input.action, p_hash: hash }); }
-    catch { return reply({ error: 'gate_unavailable' }, 503); }
-    if (reservation.error) return reply({ error: reservation.error }, reservation.error === 'premium_required' ? 402 : reservation.error === 'ai_paused' ? 503 : 409);
-    if (reservation.cached) return reply(reservation.cached as Json);
+    try {
+      reservation = await deps.reserve({
+        p_user: user,
+        p_request: input.request_id,
+        p_study: input.study_id,
+        p_action: input.action,
+        p_hash: hash,
+      });
+    } catch {
+      return reply({ error: 'gate_unavailable' }, 503);
+    }
+    if (reservation.error) {
+      return reply(
+        { error: reservation.error },
+        reservation.error === 'premium_required'
+          ? 402
+          : reservation.error === 'ai_paused'
+            ? 503
+            : 409,
+      );
+    }
+    if (reservation.cached) {
+      return wantStream
+        ? instantCachedSse(reservation.cached as Json)
+        : reply(reservation.cached as Json);
+    }
     if (reservation.reserved !== true) return reply({ error: 'gate_unavailable' }, 503);
+
+    const requestId = String(input.request_id);
     try {
       const upstream = await deps.hub(payload);
       if (!upstream.ok) throw new Error('upstream');
-      const data = await upstream.json();
-      if (typeof data.text !== 'string' || !data.text.trim() || data.text.length > 100000) throw new Error('answer');
-      const answer: Json = { text: data.text, provider: String(data.provider ?? 'hub'), model: String(data.model ?? ''), usage: data.usage ?? {} };
-      await deps.finish(String(input.request_id), user, 'succeeded', answer);
-      return reply(answer);
+      const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
+
+      if (wantStream && contentType.includes('text/event-stream') && upstream.body) {
+        const reader = upstream.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let accumulated = '';
+        let currentProvider = 'hub';
+        let currentModel = '';
+        let currentCached = false;
+        let currentHedged = false;
+        let doneAnswer: Json | null = null;
+        let settled = false;
+
+        const settleOnce = async (ok: boolean, ans: Json | null) => {
+          if (settled) return;
+          settled = true;
+          await deps.finish(requestId, user!, ok ? 'succeeded' : 'failed', ans).catch(() => {});
+        };
+
+        const stream = new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            try {
+              const { done, value } = await reader.read();
+              if (done) {
+                const finalText = (
+                  typeof doneAnswer?.text === 'string' && doneAnswer.text.trim()
+                    ? String(doneAnswer.text)
+                    : accumulated
+                ).trim();
+                if (finalText.length > 0 && finalText.length <= 100000) {
+                  const finalSafe = sanitizeAnswer(
+                    doneAnswer ?? {
+                      provider: currentProvider,
+                      model: currentModel,
+                      cached: currentCached,
+                      hedged: currentHedged,
+                    },
+                    finalText,
+                  );
+                  if (!doneAnswer) {
+                    controller.enqueue(encodeSse('done', finalSafe));
+                  }
+                  await settleOnce(true, finalSafe);
+                } else {
+                  await settleOnce(false, null);
+                }
+                controller.close();
+                return;
+              }
+
+              buffer += decoder.decode(value, { stream: true });
+              const blocks = buffer.split(/\r?\n\r?\n/);
+              buffer = blocks.pop() ?? '';
+
+              for (const block of blocks) {
+                if (!block.trim()) continue;
+                let eventName = 'message';
+                const dataLines: string[] = [];
+                for (const rawLine of block.split(/\r?\n/)) {
+                  if (rawLine.startsWith('event:')) {
+                    eventName = rawLine.slice(6).trim();
+                  } else if (rawLine.startsWith('data:')) {
+                    dataLines.push(rawLine.slice(5).trimStart());
+                  }
+                }
+                if (dataLines.length === 0) continue;
+                let parsed: Json;
+                try {
+                  parsed = JSON.parse(dataLines.join('\n')) as Json;
+                } catch {
+                  continue;
+                }
+
+                if (eventName === 'meta') {
+                  if (typeof parsed.provider === 'string') currentProvider = parsed.provider;
+                  if (typeof parsed.model === 'string') currentModel = parsed.model;
+                  currentCached = parsed.cached === true;
+                  currentHedged = parsed.hedged === true;
+                  controller.enqueue(
+                    encodeSse('meta', {
+                      provider: currentProvider,
+                      model: currentModel,
+                      cached: currentCached,
+                      hedged: currentHedged,
+                      ...(typeof parsed.attempts === 'number'
+                        ? { attempts: parsed.attempts }
+                        : {}),
+                      ...(typeof parsed.preflight_ms === 'number'
+                        ? { preflight_ms: parsed.preflight_ms }
+                        : {}),
+                    }),
+                  );
+                } else if (eventName === 'delta') {
+                  const chunk = typeof parsed.text === 'string' ? parsed.text : '';
+                  if (chunk.length > 0 && accumulated.length + chunk.length <= 100000) {
+                    accumulated += chunk;
+                    controller.enqueue(encodeSse('delta', { text: chunk }));
+                  }
+                } else if (eventName === 'done') {
+                  doneAnswer = sanitizeAnswer(parsed, accumulated);
+                  controller.enqueue(encodeSse('done', doneAnswer));
+                } else if (eventName === 'error') {
+                  controller.enqueue(
+                    encodeSse('error', { error: { code: 'ai_unavailable', message: 'ai_unavailable' } }),
+                  );
+                }
+              }
+            } catch {
+              await settleOnce(
+                accumulated.trim().length > 0,
+                accumulated.trim().length > 0
+                  ? sanitizeAnswer(
+                      { provider: currentProvider, model: currentModel },
+                      accumulated.trim(),
+                    )
+                  : null,
+              );
+              controller.close();
+            }
+          },
+          async cancel() {
+            await reader.cancel().catch(() => {});
+            const trimmed = accumulated.trim();
+            await settleOnce(
+              trimmed.length > 0,
+              trimmed.length > 0
+                ? sanitizeAnswer(
+                    { provider: currentProvider, model: currentModel },
+                    trimmed,
+                  )
+                : null,
+            );
+          },
+        });
+        return new Response(stream, { status: 200, headers: sseHeaders });
+      }
+
+      const data = (await upstream.json()) as Json;
+      if (typeof data.text !== 'string' || !data.text.trim() || data.text.length > 100000) {
+        throw new Error('answer');
+      }
+      const answer = sanitizeAnswer(data);
+      await deps.finish(requestId, user, 'succeeded', answer);
+      return wantStream ? instantCachedSse(answer) : reply(answer);
     } catch {
       // A dispatched attempt retains its reservation: unknown upstream billing
       // must not enable unlimited free retries. Replays never dispatch twice.
-      await deps.finish(String(input.request_id), user, 'failed', null).catch(() => {});
+      await deps.finish(requestId, user, 'failed', null).catch(() => {});
       return reply({ error: 'ai_unavailable', attempted: true }, 502);
     }
   };

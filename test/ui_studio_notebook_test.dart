@@ -41,11 +41,11 @@ List<ScanRecord> _sampleScans() => const <ScanRecord>[
       ),
       ScanRecord(
         id: '22222222-2222-4222-8222-222222222222',
-        title: 'অধ্যায় ২৪ ভগ্নাংশের অনুশীলন',
-        subject: 'গণিত',
+        title: 'অধ্যায় ২৪ আলোর প্রতিফলন অনুশীলন',
+        subject: 'ভৌত বিজ্ঞান',
         source: 'scan',
-        extractedText: 'সমহর ভগ্নাংশের যোগ ও বিয়োগ।',
-        explanation: 'হর সমান থাকলে লব যোগ বা বিয়োগ করো।',
+        extractedText: 'আলোর প্রতিফলন ও প্রতিসরণের সূত্র।',
+        explanation: 'আপতন কোণ ও প্রতিফলন কোণ সমান থাকে।',
         createdAtIso: '2026-11-29T12:00:00Z',
         pageNumber: 9,
       ),
@@ -108,12 +108,12 @@ List<HomeworkTask> _sampleHomework() {
 
   const pendingTask = HomeworkTask(
     id: '33333333-3333-4333-8333-333333333333',
-    title: 'Fractions Quick Practice',
-    subject: 'Mathematics',
+    title: 'Optics Quick Practice',
+    subject: 'Physical Science',
     questions: questions,
     format: 'mcq',
     suggestions: suggestions,
-    lessonContext: 'Fractions chapter',
+    lessonContext: 'Light chapter',
     studentContext: 'Class 6',
     createdAtIso: '2026-11-29T09:00:00Z',
   );

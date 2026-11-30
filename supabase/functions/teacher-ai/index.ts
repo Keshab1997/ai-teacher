@@ -72,6 +72,7 @@ Deno.serve(makeTeacherHandler({
     signal: AbortSignal.timeout(70000),
     headers: {
       'Content-Type': 'application/json',
+      ...(payload.stream === true ? { Accept: 'text/event-stream' } : {}),
       'x-app-id': Deno.env.get('TEACHER_HUB_APP_ID')!,
       'x-app-token': Deno.env.get('TEACHER_HUB_TOKEN')!,
     },

@@ -1,30 +1,35 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:flutter/material.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
+import '../chat_studio/hub_chat_engine.dart';
+import '../chat_studio/hub_chat_models.dart';
+import '../chat_studio/hub_chat_sheets.dart';
 import '../models/ai_language.dart';
 import '../models/scan_record.dart';
 import '../models/study_memory.dart';
-import 'study_memory_screen.dart';
-import '../models/page_understanding.dart';
 import '../models/teacher_answer.dart';
 import '../services/entitlement_service.dart';
-import '../services/teacher_services.dart';
 import '../services/scan_store.dart';
+import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import '../utils/chat_ux_helpers.dart';
-import '../widgets/premium_gate.dart';
 import '../widgets/lesson_message_bubble.dart';
+import '../widgets/premium_gate.dart';
 import '../widgets/source_page_peek_sheet.dart';
 import '../widgets/study_surfaces.dart';
-import 'lesson_reading_screen.dart';
 import 'homework_screen.dart';
+import 'lesson_reading_screen.dart';
+import 'study_memory_screen.dart';
 
-/// Chat about a scanned textbook page, with the original scan kept in context.
+/// Page study & Q&A screen powered by the `ai_key_hub` real-time SSE streaming
+/// & Token Saver engine, with zero upfront AI chapter-naming calls (`0` latency).
 class ExplainScreen extends StatefulWidget {
   const ExplainScreen({
     super.key,
@@ -55,54 +60,113 @@ class ExplainScreen extends StatefulWidget {
 class _ExplainScreenState extends State<ExplainScreen> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _chatScrollController = ScrollController();
-  AiChatController? _chat;
-  AiQuotaController? _packageQuota;
+
+  final List<AiChatMessage> _messages = <AiChatMessage>[];
+  final Map<String, HubTurnMeta> _turnMeta = <String, HubTurnMeta>{};
+  StreamSubscription<AiStreamEvent>? _activeStreamSub;
+
   SmartVoiceController? _voiceRef;
   String? _speakingTargetId;
   bool _showJumpToBottom = false;
   int _lastObservedMessageCount = 0;
   bool _saved = false;
   bool _saving = false;
+  bool _isGenerating = false;
+  bool _stoppedManually = false;
+  bool _summarizing = false;
+  String? _notice;
+  Timer? _noticeTimer;
+
+  // `ai_key_hub` Token Saver settings
+  bool _streamEnabled = true;
+  bool _ecoMode = false;
+  bool _autoTrimHistory = true;
+  AiModelTier _modelTier = AiModelTier.balanced;
+  int _contextWindowTurns = 10;
+
   final String _recordId = ScanStore.newId();
   String? _conversationOwner;
   String? _recordTitle;
   String? _recordSubject;
   String? _homeworkId;
-  late String _activeSubject = widget.subject;
-  PageUnderstanding? _understanding;
-  String? _extractedPageText;
+  late String _activeSubject = widget.subject.trim();
   bool _firstTurnIncludedUsed = false;
-  bool _identifying = false;
-  bool _needsSubject = false;
   bool _subjectExpanded = false;
   bool _includePriorContext = false;
-  String? _inspectionError;
+  bool _preparedOnce = false;
 
   TeacherServices get _services => TeacherScope.of(context);
 
   String? get _effectivePageText {
-    final extracted = _extractedPageText?.trim() ?? '';
-    if (extracted.isNotEmpty) return extracted;
     final initial = widget.pageText?.trim() ?? '';
-    if (initial.isNotEmpty) return initial;
-    return null;
+    return initial.isNotEmpty ? initial : null;
+  }
+
+  String _localLessonTitle(TeacherServices services) {
+    final explicit = widget.title?.trim() ?? '';
+    if (explicit.isNotEmpty) return explicit;
+    if (widget.shelfBookId != null) {
+      final book = services.shelf.findBook(widget.shelfBookId);
+      if (book != null) {
+        final base = book.fileName.replaceFirst(
+          RegExp(r'\.pdf$', caseSensitive: false),
+          '',
+        );
+        return widget.pageNumber != null
+            ? '$base · ${services.isBangla ? "পৃষ্ঠা" : "Page"} ${widget.pageNumber}'
+            : base;
+      }
+    }
+    if (widget.shelfScanImageId != null) {
+      final scan = services.shelf.findScanImage(widget.shelfScanImageId);
+      if (scan != null && scan.title.trim().isNotEmpty) {
+        return scan.title.trim();
+      }
+    }
+    if (widget.pageNumber != null) {
+      return services.isBangla
+          ? 'পৃষ্ঠা ${widget.pageNumber}'
+          : 'Page ${widget.pageNumber}';
+    }
+    final firstUser = _messages.where((m) => m.role == AiMessageRole.user);
+    if (firstUser.isNotEmpty) {
+      return deriveHubChatTitle(
+        firstUser.first.text,
+        isBangla: services.isBangla,
+      );
+    }
+    return '';
   }
 
   @override
   void initState() {
     super.initState();
     _chatScrollController.addListener(_handleChatScroll);
-    unawaited(_preparePage());
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _voiceRef = TeacherScope.of(context).voice;
+    final services = TeacherScope.of(context);
+    _voiceRef = services.voice;
+    if (!_preparedOnce) {
+      _preparedOnce = true;
+      _conversationOwner = services.supabase?.userId;
+      if (_activeSubject.isEmpty) {
+        final profileSubjects =
+            services.studentProfile.profile?.subjects ?? const <String>[];
+        _activeSubject = profileSubjects.isNotEmpty
+            ? profileSubjects.first
+            : (services.isBangla ? 'সাধারণ' : 'Science');
+      }
+      unawaited(_autoMarkSourceStudied(services, _conversationOwner));
+    }
   }
 
   @override
   void dispose() {
+    _noticeTimer?.cancel();
+    unawaited(_activeStreamSub?.cancel() ?? Future<void>.value());
     if (_voiceRef?.isSpeaking == true) {
       unawaited(_voiceRef!.stop());
     }
@@ -110,9 +174,15 @@ class _ExplainScreenState extends State<ExplainScreen> {
       ..removeListener(_handleChatScroll)
       ..dispose();
     _inputController.dispose();
-    _chat?.dispose();
-    _packageQuota?.dispose();
     super.dispose();
+  }
+
+  void _showNotice(String text) {
+    _noticeTimer?.cancel();
+    if (mounted) setState(() => _notice = text);
+    _noticeTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _notice = null);
+    });
   }
 
   void _handleChatScroll() {
@@ -149,11 +219,12 @@ class _ExplainScreenState extends State<ExplainScreen> {
 
   Future<void> _openSourcePagePeek() async {
     final services = _services;
+    final title = _localLessonTitle(services);
     final String? asked = await showSourcePagePeekSheet(
       context: context,
       isBangla: services.isBangla,
       subject: _activeSubject,
-      title: widget.title ?? _understanding?.topic,
+      title: title.isEmpty ? null : title,
       pageNumber: widget.pageNumber,
       imageBytes: widget.imageBytes,
       pageText: _effectivePageText,
@@ -239,65 +310,11 @@ class _ExplainScreenState extends State<ExplainScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _preparePage() async {
-    await Future<void>.delayed(Duration.zero);
-    if (!mounted) return;
-    setState(() {
-      _identifying = true;
-      _inspectionError = null;
-    });
-    try {
-      final services = _services;
-      if (!services.remoteConfig.aiEnabled) throw StateError('AI paused');
-      if (services.studentProfile.configured &&
-          services.studentProfile.profile == null) {
-        await services.studentProfile.refresh();
-      }
-      final owner = services.supabase?.userId;
-      final result = await services.ai.inspectPage(
-        imageBytes: widget.imageBytes,
-        pageText: widget.pageText,
-        language: services.languageCode,
-        studySessionId: _recordId,
-        studentContext: services.studentProfile.profile?.aiContext,
-      );
-      if (!mounted) return;
-      if (owner != services.supabase?.userId) {
-        throw StateError('Account changed');
-      }
-      _conversationOwner = owner;
-      setState(() {
-        _understanding = result;
-        if (result.extractedText.trim().isNotEmpty) {
-          _extractedPageText = result.extractedText.trim();
-        }
-        _activeSubject = result.subject;
-        _needsSubject = result.needsChoice;
-      });
-      if (!_needsSubject) {
-        await _autoMarkSourceStudied(services, owner);
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _needsSubject = true;
-          _inspectionError = _services.isBangla
-              ? 'পাতাটি নিশ্চিতভাবে চেনা যায়নি। পরিষ্কার ছবি দাও বা বিষয় বেছে নাও।'
-              : 'Could not identify the page reliably. Use a clearer image or choose the subject.';
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _identifying = false);
-    }
-    if (mounted && !_needsSubject) await _initializeChat();
-  }
-
   Future<void> _chooseSubject() async {
     final bn = _services.isBangla;
     final input = TextEditingController(text: _activeSubject);
     final choices = <String>{
       ...?_services.studentProfile.profile?.subjects,
-      'Mathematics',
       'Science',
       'Life Science',
       'Physical Science',
@@ -353,8 +370,6 @@ class _ExplainScreenState extends State<ExplainScreen> {
     if (!mounted || chosen == null) return;
     setState(() {
       _activeSubject = chosen;
-      _needsSubject = false;
-      _inspectionError = null;
       _recordSubject = chosen;
       _saved = false;
     });
@@ -362,7 +377,6 @@ class _ExplainScreenState extends State<ExplainScreen> {
       _services,
       _conversationOwner ?? _services.supabase?.userId,
     );
-    if (_chat == null) await _initializeChat();
   }
 
   String _buildContinuityContext(TeacherServices services) {
@@ -393,6 +407,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
     String? owner,
   ) async {
     if (owner != services.supabase?.userId) return;
+    final topicLabel = _localLessonTitle(services);
     try {
       if (widget.shelfBookId != null && widget.pageNumber != null) {
         await services.shelf.markBookPageStudied(
@@ -400,7 +415,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
           widget.pageNumber!,
           studied: true,
           subject: _activeSubject,
-          topic: _understanding?.topic,
+          topic: topicLabel.isEmpty ? null : topicLabel,
         );
       }
       if (widget.shelfScanImageId != null) {
@@ -408,7 +423,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
           widget.shelfScanImageId!,
           studied: true,
           subject: _activeSubject,
-          topic: _understanding?.topic,
+          topic: topicLabel.isEmpty ? null : topicLabel,
           linkedRecordId: _recordId,
         );
       }
@@ -423,6 +438,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
         _conversationOwner != services.supabase?.userId) {
       return;
     }
+    final topicLabel = _localLessonTitle(services);
     if (widget.shelfBookId != null && widget.pageNumber != null) {
       final current = services.shelf.isBookPageStudied(
         widget.shelfBookId,
@@ -433,7 +449,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
         widget.pageNumber!,
         studied: !current,
         subject: _activeSubject,
-        topic: _understanding?.topic,
+        topic: topicLabel.isEmpty ? null : topicLabel,
       );
     } else if (widget.shelfScanImageId != null) {
       final current =
@@ -443,107 +459,176 @@ class _ExplainScreenState extends State<ExplainScreen> {
         widget.shelfScanImageId!,
         studied: !current,
         subject: _activeSubject,
-        topic: _understanding?.topic,
+        topic: topicLabel.isEmpty ? null : topicLabel,
         linkedRecordId: _recordId,
       );
     }
   }
 
-  Future<void> _initializeChat() async {
-    // EntitlementService is the app's source of truth for scans, doubts, and
-    // premium access. Keep the kit's internal counter effectively non-binding
-    // and hidden so students are never charged by two independent quota systems.
-    final AiQuotaController quota = await AiQuotaController.create(
-      dailyFreeLimit: 1000000,
-    );
-    final AiChatController controller = AiChatController(
-      backend: CallbackAiBackend((
-        String prompt,
-        List<AiChatMessage> history,
-        String _,
-      ) async {
-        try {
-          if (!_services.remoteConfig.aiEnabled) throw StateError('AI paused');
-          if (_services.studentProfile.configured &&
-              _services.studentProfile.profile == null) {
-            await _services.studentProfile.refresh();
-          }
-          _conversationOwner ??= _services.supabase?.userId;
-          if (_conversationOwner != null &&
-              _conversationOwner != _services.supabase?.userId) {
-            throw StateError('Account changed. Please open a new lesson.');
-          }
-          final services = _services;
-          final owner = services.supabase?.userId;
-          final baseContext =
-              services.studentProfile.profile?.aiContext.trim() ?? '';
-          final continuity =
-              _includePriorContext ? _buildContinuityContext(services) : '';
-          final combinedContext = <String>[
-            if (baseContext.isNotEmpty) baseContext,
-            if (continuity.isNotEmpty) continuity,
-          ].join('\n\n');
-          final effectiveText = _effectivePageText;
-          final bool hasExtractedText =
-              effectiveText != null && effectiveText.isNotEmpty;
-          final answer = await services.ai.chatAboutPage(
-            prompt: prompt,
-            history: history,
-            studySessionId: _recordId,
-            subject: _activeSubject,
-            language: _services.languageCode,
-            studentContext: combinedContext.isEmpty ? null : combinedContext,
-            pageText: effectiveText,
-            imageBytes: hasExtractedText ? null : widget.imageBytes,
-          );
-          if (owner == services.supabase?.userId) {
-            if (answer.trim().isNotEmpty) {
-              await _autoMarkSourceStudied(services, owner);
-            }
-            unawaited(
-              services.memory.capture(
-                StudyMemory(
-                  id: ScanStore.newId(),
-                  subject: _activeSubject,
-                  title:
-                      widget.title ?? _understanding?.topic ?? _activeSubject,
-                  kind: 'lesson_chat',
-                  createdAtIso: DateTime.now().toUtc().toIso8601String(),
-                  content:
-                      'Topic: ${_understanding?.topic ?? _activeSubject}\n${effectiveText == null || history.isNotEmpty ? '' : 'Source lesson: $effectiveText\n'}Student: $prompt\nDeepa (AI answer): $answer',
-                ),
-              ),
-            );
-          }
-          return answer;
-        } on AiTeacherException catch (error) {
-          final strings = _services.strings;
-          throw StateError(
-            error.message == 'premium_required'
-                ? strings.quotaExceeded
-                : strings.aiUnavailable,
-          );
-        }
-      }),
-      quota: quota,
-      systemPrompt: _activeSubject,
-      modelId: 'ai-teacher-hub',
-    );
-    if (!mounted) {
-      controller.dispose();
-      quota.dispose();
-      return;
+  List<AiChatMessage> _buildOptimizedPriorHistory(List<AiChatMessage> raw) {
+    final valid = raw
+        .where((m) =>
+            !m.isError &&
+            (m.role == AiMessageRole.user || m.role == AiMessageRole.assistant))
+        .toList();
+    final windowed =
+        _contextWindowTurns > 0 && valid.length > _contextWindowTurns * 2
+            ? valid.sublist(valid.length - _contextWindowTurns * 2)
+            : valid;
+    if (!(_autoTrimHistory || _ecoMode) || windowed.length <= 4) {
+      return windowed;
     }
+    final cutoff = math.max(0, windowed.length - 4);
+    final maxChars = _ecoMode ? 240 : 340;
+    return <AiChatMessage>[
+      for (var i = 0; i < windowed.length; i++)
+        if (i < cutoff && windowed[i].role == AiMessageRole.assistant)
+          AiChatMessage(
+            id: windowed[i].id,
+            role: AiMessageRole.assistant,
+            text: compactHubAssistantReplyText(
+              windowed[i].text,
+              maxChars: maxChars,
+            ),
+            createdAt: windowed[i].createdAt,
+          )
+        else
+          windowed[i],
+    ];
+  }
+
+  String? _resolveFocusedPageText(String query) {
+    final raw = _effectivePageText;
+    if (raw == null || raw.isEmpty) return null;
+    // Short/normal pages pass verbatim; very long multi-page chapters use local BM25 RAG!
+    if (AiTokenSaver.estimateTokens(raw) <= 1200) return raw;
+    final pages = buildHubDocPagesFromRaw(
+      sourceName: _activeSubject.isEmpty ? 'Lesson' : _activeSubject,
+      rawPages: splitHubPastedTextIntoPages(raw),
+    );
+    final packet = buildHubDocContextPacket(
+      pages: pages,
+      query: query,
+      mode: HubDocContextMode.smartFocus,
+      tokenBudget: _ecoMode ? 1200 : 2200,
+    );
+    return packet.contextBlock.isEmpty ? raw : packet.contextBlock;
+  }
+
+  void _stopGenerating() {
+    if (_activeStreamSub == null) return;
+    _stoppedManually = true;
+    unawaited(_activeStreamSub!.cancel());
+    _activeStreamSub = null;
+    if (!mounted) return;
     setState(() {
-      _packageQuota = quota;
-      _chat = controller;
+      _isGenerating = false;
+      if (_messages.isNotEmpty &&
+          _messages.last.role == AiMessageRole.assistant) {
+        final last = _messages.last;
+        final text = last.text.trim().isEmpty
+            ? (_services.isBangla
+                ? '_(উত্তর থামানো হয়েছে)_'
+                : '_(Generation stopped)_')
+            : last.text;
+        _messages[_messages.length - 1] = AiChatMessage(
+          id: last.id,
+          role: AiMessageRole.assistant,
+          text: text,
+          createdAt: last.createdAt,
+        );
+        _turnMeta[last.id] = (_turnMeta[last.id] ?? const HubTurnMeta())
+            .copyWith(streaming: false, aborted: true);
+      }
     });
   }
 
-  Future<void> _send(String rawText) async {
+  Future<void> _summarizeAndReset() async {
+    final valid = _messages
+        .where((m) =>
+            !m.isError &&
+            (m.role == AiMessageRole.user || m.role == AiMessageRole.assistant))
+        .toList();
+    if (valid.length < 4 || _isGenerating || _summarizing) return;
+    if (!_services.remoteConfig.aiEnabled) {
+      await showAiPausedSheet(context);
+      return;
+    }
+    setState(() => _summarizing = true);
+    try {
+      final hubTurns = valid
+          .map(
+            (m) => HubChatTurn(
+              id: m.id,
+              role: m.role == AiMessageRole.user
+                  ? HubTurnRole.user
+                  : HubTurnRole.assistant,
+              content: m.text,
+              createdAt: m.createdAt,
+            ),
+          )
+          .toList();
+      final beforeTok = valid.fold<int>(
+        0,
+        (s, m) => s + AiTokenSaver.estimateTokens(m.text),
+      );
+      final prompt = buildHubSummarizeTranscript(
+        hubTurns,
+        language: _services.languageCode,
+      );
+      final res = await _services.ai.completeStudioMessages(
+        messages: <AiMessage>[
+          const AiMessage.system(
+            'Summarize study conversations into compact bullet points.',
+          ),
+          AiMessage.user(prompt),
+        ],
+        ecoMode: true,
+        modelTier: AiModelTier.fast,
+      );
+      if (!mounted) return;
+      final summary = res.text.trim();
+      if (summary.isEmpty) return;
+      final freed =
+          math.max(0, beforeTok - AiTokenSaver.estimateTokens(summary));
+      final seedId = ScanStore.newId();
+      final bn = _services.isBangla;
+      setState(() {
+        _messages
+          ..clear()
+          ..add(
+            AiChatMessage(
+              id: seedId,
+              role: AiMessageRole.assistant,
+              text: bn
+                  ? '📌 **সংক্ষিপ্ত পাঠের সারসংক্ষেপ** _(~$freed টোকেন সাশ্রয়)_\n\n$summary'
+                  : '📌 **Compressed Lesson Summary** _(~$freed tokens freed)_\n\n$summary',
+              createdAt: DateTime.now(),
+            ),
+          );
+        _turnMeta[seedId] = HubTurnMeta(
+          model: res.model,
+          savedTokens: freed,
+          savingsLabel: 'Compressed -$freed tok',
+        );
+      });
+      _showNotice(
+        bn ? '~$freed টোকেন সাশ্রয় হয়েছে!' : 'Freed ~$freed prompt tokens!',
+      );
+    } catch (_) {
+      _showNotice(
+        _services.isBangla
+            ? 'সংক্ষিপ্ত করা যায়নি'
+            : 'Could not summarize right now',
+      );
+    } finally {
+      if (mounted) setState(() => _summarizing = false);
+    }
+  }
+
+  Future<void> _send(String rawText, {List<AiChatMessage>? baseHistory}) async {
     final String text = rawText.trim();
-    final AiChatController? chat = _chat;
-    if (text.isEmpty || chat == null || chat.isGenerating) return;
+    if (text.isEmpty || _isGenerating) return;
     if (!_services.remoteConfig.aiEnabled) {
       await showAiPausedSheet(context);
       return;
@@ -561,14 +646,298 @@ class _ExplainScreenState extends State<ExplainScreen> {
     } else {
       _firstTurnIncludedUsed = true;
     }
-    setState(() => _saved = false);
-    await chat.sendMessage(text);
+
+    final services = _services;
+    if (services.studentProfile.configured &&
+        services.studentProfile.profile == null) {
+      await services.studentProfile.refresh();
+    }
+    _conversationOwner ??= services.supabase?.userId;
+    if (_conversationOwner != null &&
+        _conversationOwner != services.supabase?.userId) {
+      _showNotice(
+        services.isBangla
+            ? 'অ্যাকাউন্ট বদলেছে। নতুন পাঠ খোলো।'
+            : 'Account changed. Please open a new lesson.',
+      );
+      return;
+    }
+
+    final priorMessages = baseHistory != null
+        ? List<AiChatMessage>.from(baseHistory)
+        : List<AiChatMessage>.from(_messages);
+    final optimizedHistory = _buildOptimizedPriorHistory(priorMessages);
+
+    final userMsg = AiChatMessage(
+      id: ScanStore.newId(),
+      role: AiMessageRole.user,
+      text: text,
+      createdAt: DateTime.now(),
+    );
+    final assistantId = ScanStore.newId();
+    final startedAt = DateTime.now();
+
+    setState(() {
+      _saved = false;
+      _isGenerating = true;
+      _stoppedManually = false;
+      _messages
+        ..clear()
+        ..addAll(priorMessages)
+        ..add(userMsg);
+      if (_streamEnabled) {
+        _turnMeta[assistantId] = const HubTurnMeta(streaming: true);
+      }
+    });
+
+    final baseContext = services.studentProfile.profile?.aiContext.trim() ?? '';
+    final continuity =
+        _includePriorContext ? _buildContinuityContext(services) : '';
+    final combinedContext = <String>[
+      if (baseContext.isNotEmpty) baseContext,
+      if (continuity.isNotEmpty) continuity,
+    ].join('\n\n');
+    final focusedText = _resolveFocusedPageText(text);
+    final hasExtractedText = focusedText != null && focusedText.isNotEmpty;
+    final owner = services.supabase?.userId;
+
+    if (!_streamEnabled) {
+      try {
+        final answer = await services.ai.chatAboutPageOptimized(
+          prompt: text,
+          history: optimizedHistory,
+          studySessionId: _recordId,
+          subject: _activeSubject,
+          language: services.languageCode,
+          studentContext: combinedContext.isEmpty ? null : combinedContext,
+          pageText: focusedText,
+          imageBytes: hasExtractedText ? null : widget.imageBytes,
+          ecoMode: _ecoMode,
+          autoTrimHistory: _autoTrimHistory,
+          modelTier: _modelTier,
+        );
+        if (!mounted) return;
+        setState(() {
+          _isGenerating = false;
+          _messages.add(
+            AiChatMessage(
+              id: assistantId,
+              role: AiMessageRole.assistant,
+              text: answer,
+              createdAt: DateTime.now(),
+            ),
+          );
+          _turnMeta[assistantId] = HubTurnMeta(
+            savingsLabel: _ecoMode ? '⚡ Eco Concise' : null,
+          );
+        });
+        await _captureSuccessSideEffects(
+          services: services,
+          owner: owner,
+          prompt: text,
+          answer: answer,
+          effectiveText: focusedText,
+          hadHistory: optimizedHistory.isNotEmpty,
+        );
+      } catch (error) {
+        _handleSendError(error, usingIncludedFirstTurn);
+      }
+      return;
+    }
+
+    final completer = Completer<void>();
+    var streamedText = '';
+    var addedAssistantBubble = false;
+    var liveMeta = const HubTurnMeta(streaming: true);
+    int? ttftMs;
+
+    _activeStreamSub = services.ai
+        .streamChatAboutPage(
+      prompt: text,
+      history: optimizedHistory,
+      studySessionId: _recordId,
+      subject: _activeSubject,
+      language: services.languageCode,
+      studentContext: combinedContext.isEmpty ? null : combinedContext,
+      pageText: focusedText,
+      imageBytes: hasExtractedText ? null : widget.imageBytes,
+      ecoMode: _ecoMode,
+      autoTrimHistory: _autoTrimHistory,
+      modelTier: _modelTier,
+    )
+        .listen(
+      (event) {
+        if (_stoppedManually || !mounted) return;
+        if (event.isMeta) {
+          liveMeta = liveMeta.copyWith(
+            provider: event.provider,
+            model: event.model,
+            attempts: event.attempts,
+            cached: event.cached,
+            hedged: event.hedged,
+            preflightMs: event.preflightMs,
+            streaming: true,
+          );
+          _turnMeta[assistantId] = liveMeta;
+        } else if (event.isDelta) {
+          ttftMs ??= DateTime.now().difference(startedAt).inMilliseconds;
+          streamedText = event.accumulatedText;
+          setState(() {
+            if (!addedAssistantBubble) {
+              addedAssistantBubble = true;
+              _messages.add(
+                AiChatMessage(
+                  id: assistantId,
+                  role: AiMessageRole.assistant,
+                  text: streamedText,
+                  createdAt: DateTime.now(),
+                ),
+              );
+            } else {
+              final idx = _messages.indexWhere((m) => m.id == assistantId);
+              if (idx >= 0) {
+                _messages[idx] = AiChatMessage(
+                  id: assistantId,
+                  role: AiMessageRole.assistant,
+                  text: streamedText,
+                  createdAt: _messages[idx].createdAt,
+                );
+              }
+            }
+          });
+        } else if (event.isDone) {
+          final res = event.response;
+          final finalText =
+              (res?.text.isNotEmpty == true ? res!.text : streamedText).trim();
+          final isCached = (res?.cached ?? false) || event.cached;
+          final finalMeta = HubTurnMeta(
+            provider: res?.provider.isNotEmpty == true
+                ? res!.provider
+                : (event.provider.isNotEmpty
+                    ? event.provider
+                    : liveMeta.provider),
+            model: res?.model.isNotEmpty == true
+                ? res!.model
+                : (event.model.isNotEmpty ? event.model : liveMeta.model),
+            latencyMs: res?.latencyMs ??
+                DateTime.now().difference(startedAt).inMilliseconds,
+            ttftMs: ttftMs,
+            promptTokens: res?.usage.promptTokens,
+            completionTokens: res?.usage.completionTokens,
+            cached: isCached,
+            hedged: (res?.hedged ?? false) || event.hedged || liveMeta.hedged,
+            streaming: false,
+            savingsLabel:
+                isCached ? '⚡ Cached' : (_ecoMode ? '⚡ Eco Concise' : null),
+          );
+          setState(() {
+            _turnMeta[assistantId] = finalMeta;
+            if (!addedAssistantBubble && finalText.isNotEmpty) {
+              addedAssistantBubble = true;
+              _messages.add(
+                AiChatMessage(
+                  id: assistantId,
+                  role: AiMessageRole.assistant,
+                  text: finalText,
+                  createdAt: DateTime.now(),
+                ),
+              );
+            } else {
+              final idx = _messages.indexWhere((m) => m.id == assistantId);
+              if (idx >= 0) {
+                _messages[idx] = AiChatMessage(
+                  id: assistantId,
+                  role: AiMessageRole.assistant,
+                  text: finalText,
+                  createdAt: _messages[idx].createdAt,
+                );
+              }
+            }
+          });
+          streamedText = finalText;
+        }
+      },
+      onError: (Object error) {
+        if (!_stoppedManually) {
+          _handleSendError(error, usingIncludedFirstTurn);
+        }
+        if (!completer.isCompleted) completer.complete();
+      },
+      onDone: () {
+        if (!completer.isCompleted) completer.complete();
+      },
+      cancelOnError: true,
+    );
+
+    await completer.future;
+    _activeStreamSub = null;
+    if (!_stoppedManually && mounted) {
+      setState(() => _isGenerating = false);
+      if (streamedText.trim().isNotEmpty) {
+        await _captureSuccessSideEffects(
+          services: services,
+          owner: owner,
+          prompt: text,
+          answer: streamedText,
+          effectiveText: focusedText,
+          hadHistory: optimizedHistory.isNotEmpty,
+        );
+      }
+    }
+  }
+
+  Future<void> _captureSuccessSideEffects({
+    required TeacherServices services,
+    required String? owner,
+    required String prompt,
+    required String answer,
+    required String? effectiveText,
+    required bool hadHistory,
+  }) async {
+    if (owner != services.supabase?.userId || answer.trim().isEmpty) return;
+    await _autoMarkSourceStudied(services, owner);
+    final lessonTitle = _localLessonTitle(services);
+    final effectiveTitle = lessonTitle.isEmpty ? _activeSubject : lessonTitle;
+    unawaited(
+      services.memory.capture(
+        StudyMemory(
+          id: ScanStore.newId(),
+          subject: _activeSubject,
+          title: effectiveTitle,
+          kind: 'lesson_chat',
+          createdAtIso: DateTime.now().toUtc().toIso8601String(),
+          content:
+              'Topic: $effectiveTitle\n${effectiveText == null || hadHistory ? '' : 'Source lesson: $effectiveText\n'}Student: $prompt\nDeepa (AI answer): $answer',
+        ),
+      ),
+    );
+  }
+
+  void _handleSendError(Object error, bool usingIncludedFirstTurn) {
+    if (!mounted) return;
     if (usingIncludedFirstTurn &&
-        !chat.messages.any(
+        !_messages.any(
           (m) => m.role == AiMessageRole.assistant && !m.isError,
         )) {
       _firstTurnIncludedUsed = false;
     }
+    final strings = _services.strings;
+    final messageText =
+        error is AiTeacherException && error.message == 'premium_required'
+            ? strings.quotaExceeded
+            : strings.aiUnavailable;
+    setState(() {
+      _isGenerating = false;
+      _messages.add(
+        AiChatMessage(
+          id: ScanStore.newId(),
+          role: AiMessageRole.assistant,
+          text: messageText,
+          createdAt: DateTime.now(),
+          isError: true,
+        ),
+      );
+    });
   }
 
   Future<void> _sendFromInput([String? spoken]) async {
@@ -588,28 +957,54 @@ class _ExplainScreenState extends State<ExplainScreen> {
   }
 
   Future<void> _retry() async {
-    final AiChatController? chat = _chat;
-    if (chat == null || chat.isGenerating) return;
-    if (!_services.remoteConfig.aiEnabled) {
-      await showAiPausedSheet(context);
-      return;
-    }
-    final bool allowed = await _services.entitlement.consume(
-      MeteredFeature.doubt,
+    if (_isGenerating) return;
+    final lastUserIdx = _messages.lastIndexWhere(
+      (m) => m.role == AiMessageRole.user,
     );
-    if (!mounted) return;
-    if (!allowed) {
-      await showUpgradeSheet(context);
-      return;
-    }
-    await chat.retryLast();
+    if (lastUserIdx < 0) return;
+    final prompt = _messages[lastUserIdx].text;
+    final base = _messages.sublist(0, lastUserIdx);
+    await _send(prompt, baseHistory: base);
+  }
+
+  Future<void> _regenerateAssistantMessage(String messageId) async {
+    if (_isGenerating) return;
+    final idx = _messages.indexWhere((m) => m.id == messageId);
+    if (idx <= 0) return;
+    final userIdx = _messages
+        .sublist(0, idx)
+        .lastIndexWhere((m) => m.role == AiMessageRole.user);
+    if (userIdx < 0) return;
+    final prompt = _messages[userIdx].text;
+    final base = _messages.sublist(0, userIdx);
+    await _send(prompt, baseHistory: base);
+  }
+
+  Future<void> _pinMessageToStudyMemory(AiChatMessage message) async {
+    final services = _services;
+    final compact = compactHubAssistantReplyText(message.text, maxChars: 260);
+    if (compact.isEmpty) return;
+    await services.memory.capture(
+      StudyMemory(
+        id: ScanStore.newId(),
+        subject: _activeSubject,
+        title: _localLessonTitle(services).isEmpty
+            ? _activeSubject
+            : _localLessonTitle(services),
+        kind: 'pinned_note',
+        createdAtIso: DateTime.now().toUtc().toIso8601String(),
+        content: compact,
+      ),
+    );
+    _showNotice(
+      services.isBangla ? 'স্টাডি মেমরিতে পিন হয়েছে' : 'Pinned to Study Memory',
+    );
   }
 
   Future<void> _save() async {
-    final chat = _chat;
-    if (chat == null || chat.isGenerating || _saving) return;
+    if (_isGenerating || _saving) return;
     final services = _services;
-    final messages = chat.messages
+    final messages = _messages
         .where(
           (m) =>
               !m.isError &&
@@ -624,8 +1019,10 @@ class _ExplainScreenState extends State<ExplainScreen> {
     if (answer.isEmpty) return;
     setState(() => _saving = true);
     if (_recordTitle == null) {
+      final defaultTitle = _localLessonTitle(services);
       final title = TextEditingController(
-        text: widget.title ?? services.strings.explanation,
+        text:
+            defaultTitle.isEmpty ? services.strings.explanation : defaultTitle,
       );
       final subject = TextEditingController(text: _activeSubject);
       final metadata = await showDialog<bool>(
@@ -694,7 +1091,6 @@ class _ExplainScreenState extends State<ExplainScreen> {
             ? (services.isBangla ? 'সাধারণ' : 'General')
             : subject.text.trim();
       }
-      // Keep the controllers alive until the dialog's exit transition ends.
       Future<void>.delayed(const Duration(milliseconds: 400), () {
         title.dispose();
         subject.dispose();
@@ -733,8 +1129,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
       );
       if (!mounted) return;
       setState(
-        () => _saved =
-            chat.messages.length == messages.length && !chat.isGenerating,
+        () => _saved = _messages.length == messages.length && !_isGenerating,
       );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -783,21 +1178,20 @@ class _ExplainScreenState extends State<ExplainScreen> {
       );
       return;
     }
-    final chat = _chat;
-    if (chat == null || chat.isGenerating) return;
+    if (_isGenerating) return;
     final effectiveText = _effectivePageText;
-    final contextText = [
+    final contextText = <String>[
       if (effectiveText != null && effectiveText.isNotEmpty) effectiveText,
-      for (final message in chat.messages)
+      for (final message in _messages)
         if (message.role == AiMessageRole.assistant && !message.isError)
           message.text,
     ].join('\n\n');
     Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => HomeworkScreen(
           existingId: _homeworkId,
           subject: _activeSubject,
-          topic: _understanding?.topic ?? '',
+          topic: _localLessonTitle(_services),
           lessonContext: contextText.length > 24000
               ? contextText.substring(0, 24000)
               : contextText,
@@ -813,9 +1207,9 @@ class _ExplainScreenState extends State<ExplainScreen> {
   }
 
   void _openReading() {
-    final chat = _chat;
-    if (chat == null || chat.isGenerating) return;
-    final List<Map<String, String>> messages = chat.messages
+    if (_isGenerating) return;
+    final services = _services;
+    final List<Map<String, String>> messages = _messages
         .where(
           (m) =>
               !m.isError &&
@@ -829,13 +1223,13 @@ class _ExplainScreenState extends State<ExplainScreen> {
           },
         )
         .toList();
+    final lessonTitle = _localLessonTitle(services);
     if (!messages.any((m) => m['role'] == 'assistant')) {
-      final services = _services;
       final effectiveText = _effectivePageText;
       final greeting = AiLanguages.contextReadyGreeting(
         languageCode: services.languageCode,
         subject: _activeSubject,
-        topic: _understanding?.topic ?? '',
+        topic: lessonTitle,
       );
       messages.add(<String, String>{
         'role': 'assistant',
@@ -845,12 +1239,12 @@ class _ExplainScreenState extends State<ExplainScreen> {
       });
     }
     Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => LessonReadingScreen(
           messages: messages,
           subject: _activeSubject,
-          topic: _understanding?.topic ?? '',
-          owner: _services.supabase?.userId,
+          topic: lessonTitle,
+          owner: services.supabase?.userId,
         ),
       ),
     );
@@ -871,21 +1265,65 @@ class _ExplainScreenState extends State<ExplainScreen> {
   @override
   Widget build(BuildContext context) {
     final TeacherServices services = TeacherScope.of(context);
-    final AiChatController? chat = _chat;
     final AiChatStrings chatStrings = _chatStrings(services.isBangla);
     final LegalStrings legalStrings =
         services.isBangla ? const LegalStrings.bn() : const LegalStrings();
+    final bool hasAnswer = _messages.any(
+      (AiChatMessage message) =>
+          message.role == AiMessageRole.assistant && !message.isError,
+    );
+    final bool compact = !_subjectExpanded;
+    final int validPairs =
+        _messages.where((m) => m.role == AiMessageRole.user).length;
+
+    final Widget disclaimer = Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: DomainDisclaimerBanner(
+        domain: LegalDomain.aiGenerated,
+        strings: legalStrings,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        customText: services.isBangla
+            ? 'AI-এর ব্যাখ্যায় ভুল থাকতে পারে। গুরুত্বপূর্ণ তথ্য পাঠ্যবই বা শিক্ষকের সাথে যাচাই করে নাও।'
+            : 'AI explanations can make mistakes. Verify important facts against your textbook or teacher.',
+      ),
+    );
+    final bool showWelcomeCard = _messages.isEmpty && !_isGenerating;
+
+    if (_messages.length != _lastObservedMessageCount) {
+      final nextCount = _messages.length;
+      _lastObservedMessageCount = nextCount;
+      if (nextCount > 2) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _scrollToBottom();
+        });
+      }
+    }
+
+    int lastAssistantIndex = -1;
+    if (!_isGenerating) {
+      for (int i = _messages.length - 1; i >= 0; i--) {
+        if (_messages[i].role == AiMessageRole.assistant &&
+            !_messages[i].isError) {
+          lastAssistantIndex = i;
+          break;
+        }
+      }
+    }
+
+    final bool showThinkingBubble = _isGenerating &&
+        (_messages.isEmpty || _messages.last.role == AiMessageRole.user);
+
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
         title: Row(
-          children: [
+          children: <Widget>[
             const _TeacherAvatar(size: 36),
             const SizedBox(width: 9),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                children: <Widget>[
                   Text(
                     services.isBangla ? 'দীপা ম্যাডাম' : 'Deepa Madam',
                     maxLines: 1,
@@ -913,66 +1351,43 @@ class _ExplainScreenState extends State<ExplainScreen> {
           ],
         ),
         actions: <Widget>[
-          ListenableBuilder(
-            listenable: chat ?? Listenable.merge(<Listenable>[]),
-            builder: (context, _) => IconButton(
-              key: const ValueKey('chat-reading-preview'),
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              tooltip: services.isBangla ? 'পড়ার প্রিভিউ' : 'Reading preview',
-              onPressed:
-                  chat != null && !chat.isGenerating ? _openReading : null,
-              icon: const Icon(Icons.auto_stories_outlined, size: 20),
-            ),
+          IconButton(
+            key: const ValueKey('chat-reading-preview'),
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            tooltip: services.isBangla ? 'পড়ার প্রিভিউ' : 'Reading preview',
+            onPressed: !_isGenerating ? _openReading : null,
+            icon: const Icon(Icons.auto_stories_outlined, size: 20),
           ),
-          ListenableBuilder(
-            listenable: chat ?? Listenable.merge(<Listenable>[]),
-            builder: (BuildContext context, Widget? child) {
-              final bool hasAnswer = chat?.messages.any(
-                    (AiChatMessage message) =>
-                        message.role == AiMessageRole.assistant &&
-                        !message.isError,
-                  ) ??
-                  false;
-              return Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
-                    textStyle: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  label: Text(
-                    _saving
-                        ? (services.isBangla ? 'সেভ হচ্ছে…' : 'Saving…')
-                        : _saved
-                            ? (services.isBangla ? 'সেভ হয়েছে' : 'Saved')
-                            : (services.isBangla
-                                ? 'পাঠ সেভ করো'
-                                : 'Save lesson'),
-                  ),
-                  onPressed: hasAnswer &&
-                          !_saving &&
-                          !_saved &&
-                          !(chat?.isGenerating ?? false)
-                      ? () => unawaited(_save())
-                      : null,
-                  icon: Icon(
-                    _saved
-                        ? Icons.bookmark_added_rounded
-                        : Icons.bookmark_add_outlined,
-                    size: 18,
-                  ),
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                textStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
                 ),
-              );
-            },
+              ),
+              label: Text(
+                _saving
+                    ? (services.isBangla ? 'সেভ হচ্ছে…' : 'Saving…')
+                    : _saved
+                        ? (services.isBangla ? 'সেভ হয়েছে' : 'Saved')
+                        : (services.isBangla ? 'পাঠ সেভ করো' : 'Save lesson'),
+              ),
+              onPressed: hasAnswer && !_saving && !_saved && !_isGenerating
+                  ? () => unawaited(_save())
+                  : null,
+              icon: Icon(
+                _saved
+                    ? Icons.bookmark_added_rounded
+                    : Icons.bookmark_add_outlined,
+                size: 18,
+              ),
+            ),
           ),
         ],
       ),
@@ -980,217 +1395,157 @@ class _ExplainScreenState extends State<ExplainScreen> {
         child: SafeArea(
           child: Column(
             children: <Widget>[
-              ListenableBuilder(
-                listenable: chat ?? Listenable.merge(<Listenable>[]),
-                builder: (BuildContext context, Widget? _) {
-                  final bool hasConversation = chat != null;
-                  final bool compact = hasConversation &&
-                      !_identifying &&
-                      !_needsSubject &&
-                      _inspectionError == null &&
-                      !_subjectExpanded;
-                  return AnimatedSize(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.topCenter,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            16,
-                            compact ? 4 : 6,
-                            16,
-                            compact ? 4 : 6,
-                          ),
-                          child: _lessonHeader(
-                            services,
-                            compact: compact,
-                            canCollapse: hasConversation &&
-                                !_identifying &&
-                                !_needsSubject &&
-                                _inspectionError == null,
-                          ),
-                        ),
-                        if (!compact &&
-                            widget.imageBytes == null &&
-                            widget.pageText != null)
-                          _PageTextPreview(
-                            text: widget.pageText!,
-                            pageNumber: widget.pageNumber,
-                          ),
-                      ],
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        compact ? 4 : 6,
+                        16,
+                        compact ? 2 : 6,
+                      ),
+                      child: _lessonHeader(
+                        services,
+                        compact: compact,
+                        canCollapse: true,
+                      ),
                     ),
-                  );
-                },
+                    HubStatusAndEcoBar(
+                      ecoKey: const ValueKey<String>('explain-eco-toggle'),
+                      optionsKey: const ValueKey<String>('explain-options-btn'),
+                      summarizeKey:
+                          const ValueKey<String>('explain-summarize-reset'),
+                      isBangla: services.isBangla,
+                      streamEnabled: _streamEnabled,
+                      ecoMode: _ecoMode,
+                      modelTier: _modelTier,
+                      validPairs: validPairs,
+                      contextWindowTurns: _contextWindowTurns,
+                      savedTokensPreview: 0,
+                      sending: _isGenerating,
+                      summarizing: _summarizing,
+                      notice: _notice,
+                      onToggleEco: () => setState(() {
+                        _ecoMode = !_ecoMode;
+                        if (_ecoMode) _autoTrimHistory = true;
+                      }),
+                      onSummarizeAndReset: _summarizeAndReset,
+                      onOpenOptions: () => showHubOptionsSheet(
+                        context: context,
+                        isBangla: services.isBangla,
+                        ecoMode: _ecoMode,
+                        streamEnabled: _streamEnabled,
+                        autoTrimHistory: _autoTrimHistory,
+                        smartMemoryFilter: true,
+                        modelTier: _modelTier,
+                        contextWindowTurns: _contextWindowTurns,
+                        onEcoChanged: (v) => setState(() {
+                          _ecoMode = v;
+                          if (v) _autoTrimHistory = true;
+                        }),
+                        onStreamChanged: (v) =>
+                            setState(() => _streamEnabled = v),
+                        onAutoTrimChanged: (v) =>
+                            setState(() => _autoTrimHistory = v),
+                        onSmartMemoryChanged: null,
+                        onTierChanged: (t) => setState(() => _modelTier = t),
+                        onContextWindowChanged: (w) =>
+                            setState(() => _contextWindowTurns = w),
+                      ),
+                    ),
+                    if (!compact &&
+                        widget.imageBytes == null &&
+                        widget.pageText != null)
+                      _PageTextPreview(
+                        text: widget.pageText!,
+                        pageNumber: widget.pageNumber,
+                      ),
+                  ],
+                ),
               ),
               Expanded(
-                child: chat == null
-                    ? Center(
-                        child: _needsSubject
-                            ? FilledButton.icon(
-                                onPressed: () => unawaited(_chooseSubject()),
-                                icon: const Icon(Icons.school_rounded),
-                                label: Text(
-                                  services.isBangla
-                                      ? 'বিষয় বেছে নাও'
-                                      : 'Choose the subject',
-                                ),
-                              )
-                            : const CircularProgressIndicator(),
-                      )
-                    : ListenableBuilder(
-                        listenable: chat,
-                        builder: (BuildContext context, Widget? child) {
-                          final List<AiChatMessage> chatMessages =
-                              chat.messages;
-                          final Widget disclaimer = Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: DomainDisclaimerBanner(
-                              domain: LegalDomain.aiGenerated,
-                              strings: legalStrings,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              customText: services.isBangla
-                                  ? 'AI-এর ব্যাখ্যায় ভুল থাকতে পারে। গুরুত্বপূর্ণ তথ্য পাঠ্যবই বা শিক্ষকের সাথে যাচাই করে নাও।'
-                                  : 'AI explanations can make mistakes. Verify important facts against your textbook or teacher.',
+                child: Stack(
+                  children: <Widget>[
+                    ListView.builder(
+                      controller: _chatScrollController,
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                      itemCount: (showWelcomeCard ? 2 : 1) +
+                          _messages.length +
+                          (showThinkingBubble ? 1 : 0),
+                      itemBuilder: (BuildContext context, int index) {
+                        if (index == 0) return disclaimer;
+                        if (showWelcomeCard && index == 1) {
+                          return _contextReadyCard(services);
+                        }
+                        final int msgIndex = index - (showWelcomeCard ? 2 : 1);
+                        if (msgIndex >= _messages.length) {
+                          return _madamThinkingBubble(
+                            services,
+                            chatStrings.thinkingLabel,
+                          );
+                        }
+                        String? promptText;
+                        for (int i = msgIndex - 1; i >= 0; i--) {
+                          if (_messages[i].role == AiMessageRole.user) {
+                            promptText = _messages[i].text;
+                            break;
+                          }
+                        }
+                        final bool isLatestAssistant =
+                            msgIndex == lastAssistantIndex;
+                        return _messageBubble(
+                          _messages[msgIndex],
+                          chatStrings,
+                          legalStrings,
+                          services,
+                          promptText,
+                          followUpPrompts: isLatestAssistant
+                              ? ChatUxHelpers.contextualFollowUps(
+                                  isBangla: services.isBangla,
+                                  lastAssistantReply: _messages[msgIndex].text,
+                                )
+                              : const <String>[],
+                        );
+                      },
+                    ),
+                    if (_showJumpToBottom)
+                      Positioned(
+                        right: 16,
+                        bottom: 10,
+                        child: FilledButton.tonalIcon(
+                          key: const ValueKey('chat-jump-bottom'),
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            elevation: 3,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
                             ),
-                          );
-                          final bool showWelcomeCard =
-                              chatMessages.isEmpty && !chat.isGenerating;
-                          if (chatMessages.length !=
-                              _lastObservedMessageCount) {
-                            final nextCount = chatMessages.length;
-                            _lastObservedMessageCount = nextCount;
-                            // Keep Turn 1 anchored at the top of Deepa Madam's
-                            // first reply; smoothly reveal Turn 2+ follow-ups.
-                            if (nextCount > 2) {
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                if (mounted) _scrollToBottom();
-                              });
-                            }
-                          }
-                          int lastAssistantIndex = -1;
-                          if (!chat.isGenerating) {
-                            for (int i = chatMessages.length - 1; i >= 0; i--) {
-                              if (chatMessages[i].role ==
-                                      AiMessageRole.assistant &&
-                                  !chatMessages[i].isError) {
-                                lastAssistantIndex = i;
-                                break;
-                              }
-                            }
-                          }
-                          return Column(
-                            children: <Widget>[
-                              Expanded(
-                                child: Stack(
-                                  children: <Widget>[
-                                    ListView.builder(
-                                      controller: _chatScrollController,
-                                      padding: const EdgeInsets.fromLTRB(
-                                        16,
-                                        12,
-                                        16,
-                                        16,
-                                      ),
-                                      itemCount: (showWelcomeCard ? 2 : 1) +
-                                          chatMessages.length +
-                                          (chat.isGenerating ? 1 : 0),
-                                      itemBuilder:
-                                          (BuildContext context, int index) {
-                                        if (index == 0) {
-                                          return disclaimer;
-                                        }
-                                        if (showWelcomeCard && index == 1) {
-                                          return _contextReadyCard(
-                                            services,
-                                            chat,
-                                          );
-                                        }
-                                        final int msgIndex =
-                                            index - (showWelcomeCard ? 2 : 1);
-                                        if (msgIndex >= chatMessages.length) {
-                                          return _madamThinkingBubble(
-                                            services,
-                                            chatStrings.thinkingLabel,
-                                          );
-                                        }
-                                        String? promptText;
-                                        for (int i = msgIndex - 1;
-                                            i >= 0;
-                                            i--) {
-                                          if (chatMessages[i].role ==
-                                              AiMessageRole.user) {
-                                            promptText = chatMessages[i].text;
-                                            break;
-                                          }
-                                        }
-                                        final bool isLatestAssistant =
-                                            msgIndex == lastAssistantIndex;
-                                        return _messageBubble(
-                                          chatMessages[msgIndex],
-                                          chatStrings,
-                                          legalStrings,
-                                          services,
-                                          promptText,
-                                          followUpPrompts: isLatestAssistant
-                                              ? ChatUxHelpers
-                                                  .contextualFollowUps(
-                                                  isBangla: services.isBangla,
-                                                  lastAssistantReply:
-                                                      chatMessages[msgIndex]
-                                                          .text,
-                                                )
-                                              : const <String>[],
-                                        );
-                                      },
-                                    ),
-                                    if (_showJumpToBottom)
-                                      Positioned(
-                                        right: 16,
-                                        bottom: 10,
-                                        child: FilledButton.tonalIcon(
-                                          key: const ValueKey(
-                                            'chat-jump-bottom',
-                                          ),
-                                          style: FilledButton.styleFrom(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            elevation: 3,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                              vertical: 6,
-                                            ),
-                                            textStyle: const TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                          onPressed: _scrollToBottom,
-                                          icon: const Icon(
-                                            Icons.arrow_downward_rounded,
-                                            size: 15,
-                                          ),
-                                          label: Text(
-                                            services.isBangla
-                                                ? 'নিচে যাও'
-                                                : 'Latest',
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              _voiceStatusStrip(services),
-                              _composer(chat, chatStrings, services),
-                            ],
-                          );
-                        },
+                            textStyle: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          onPressed: _scrollToBottom,
+                          icon: const Icon(
+                            Icons.arrow_downward_rounded,
+                            size: 15,
+                          ),
+                          label: Text(
+                            services.isBangla ? 'নিচে যাও' : 'Latest',
+                          ),
+                        ),
                       ),
+                  ],
+                ),
               ),
+              _voiceStatusStrip(services),
+              _composer(chatStrings, services),
             ],
           ),
         ),
@@ -1204,8 +1559,8 @@ class _ExplainScreenState extends State<ExplainScreen> {
     bool canCollapse = false,
   }) {
     final bn = services.isBangla;
+    final topic = _localLessonTitle(services);
     if (compact) {
-      final topic = _understanding?.topic.trim() ?? '';
       return StudySurfaceCard(
         key: const ValueKey('compact-subject-pill'),
         borderRadius: 16,
@@ -1265,17 +1620,15 @@ class _ExplainScreenState extends State<ExplainScreen> {
       padding: const EdgeInsets.all(16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Container(
             padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: .12),
               borderRadius: BorderRadius.circular(13),
             ),
-            child: Icon(
-              _needsSubject
-                  ? Icons.help_outline_rounded
-                  : Icons.auto_stories_rounded,
+            child: const Icon(
+              Icons.auto_stories_rounded,
               color: AppColors.marigold,
               size: 23,
             ),
@@ -1284,7 +1637,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+              children: <Widget>[
                 Text(
                   bn ? 'আজকের পাঠ' : 'TODAY’S LITTLE DISCOVERY',
                   style: const TextStyle(
@@ -1296,13 +1649,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                 ),
                 const SizedBox(height: 7),
                 Text(
-                  _identifying
-                      ? (bn ? 'পাতা পড়ে বিষয় চিনছি…' : 'Identifying your page…')
-                      : _needsSubject
-                          ? (bn
-                              ? 'বিষয় নিশ্চিত করো'
-                              : 'Please confirm the subject')
-                          : '${bn ? 'বিষয়' : 'Subject'}: $_activeSubject',
+                  '${bn ? 'বিষয়' : 'Subject'}: $_activeSubject',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -1311,15 +1658,12 @@ class _ExplainScreenState extends State<ExplainScreen> {
                     color: Colors.white,
                   ),
                 ),
-                if (!_identifying && !_needsSubject) ...[
-                  const SizedBox(height: 7),
-                  SubjectAccentBadge(subject: _activeSubject),
-                ],
-                if (_inspectionError != null ||
-                    _understanding?.topic.isNotEmpty == true) ...[
+                const SizedBox(height: 7),
+                SubjectAccentBadge(subject: _activeSubject),
+                if (topic.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 5),
                   Text(
-                    _inspectionError ?? _understanding!.topic,
+                    topic,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -1349,9 +1693,8 @@ class _ExplainScreenState extends State<ExplainScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                onPressed: _identifying || (_chat?.isGenerating ?? false)
-                    ? null
-                    : () => unawaited(_chooseSubject()),
+                onPressed:
+                    _isGenerating ? null : () => unawaited(_chooseSubject()),
                 child: Text(bn ? 'বদলাও' : 'Change'),
               ),
               if (canCollapse)
@@ -1561,18 +1904,20 @@ class _ExplainScreenState extends State<ExplainScreen> {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final user = message.role == AiMessageRole.user;
+    final meta = _turnMeta[message.id];
+
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 6),
       child: Column(
         crossAxisAlignment:
             user ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!user) ...[
+              children: <Widget>[
+                if (!user) ...<Widget>[
                   const _TeacherAvatar(size: 22),
                   const SizedBox(width: 7),
                 ],
@@ -1589,7 +1934,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-                if (user) ...[
+                if (user) ...<Widget>[
                   const SizedBox(width: 6),
                   Icon(
                     Icons.edit_note_rounded,
@@ -1642,24 +1987,130 @@ class _ExplainScreenState extends State<ExplainScreen> {
               },
             ),
           ),
+          if (!user && !message.isError && meta?.streaming != true)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 4),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  if (meta?.model != null && meta!.model!.isNotEmpty)
+                    _telemetryBadge(
+                      theme.colorScheme.onSurfaceVariant,
+                      meta.model!,
+                    ),
+                  if (meta?.ttftMs != null)
+                    _telemetryBadge(
+                      theme.colorScheme.primary,
+                      'TTFT ${meta!.ttftMs}ms',
+                    ),
+                  if (meta?.savingsLabel != null)
+                    _telemetryBadge(AppColors.mint, meta!.savingsLabel!),
+                  if (meta?.aborted == true)
+                    _telemetryBadge(
+                      AppColors.coral,
+                      services.isBangla ? 'থামানো হয়েছে' : 'Stopped',
+                    ),
+                  InkWell(
+                    key: ValueKey<String>('explain-regenerate-${message.id}'),
+                    onTap: _isGenerating
+                        ? null
+                        : () =>
+                            unawaited(_regenerateAssistantMessage(message.id)),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            Icons.refresh_rounded,
+                            size: 13.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            services.isBangla ? 'আবার' : 'Regenerate',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    key: ValueKey<String>('explain-pin-memory-${message.id}'),
+                    onTap: () => unawaited(_pinMessageToStudyMemory(message)),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            Icons.psychology_alt_rounded,
+                            size: 13.5,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            services.isBangla ? 'মেমরি পিন' : 'Pin memory',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _contextReadyCard(
-    TeacherServices services,
-    AiChatController chat,
-  ) {
+  Widget _telemetryBadge(Color color, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Widget _contextReadyCard(TeacherServices services) {
     final theme = Theme.of(context);
     final bn = services.isBangla;
-    final topic = _understanding?.topic.trim() ?? '';
+    final topic = _localLessonTitle(services);
     final greeting = AiLanguages.contextReadyGreeting(
       languageCode: services.languageCode,
       subject: _activeSubject,
       topic: topic,
     );
-    final bool showQuickStarters = chat.messages.isEmpty && !chat.isGenerating;
+    final bool showQuickStarters = _messages.isEmpty && !_isGenerating;
     final List<String> detectedQuestions = showQuickStarters
         ? ChatUxHelpers.extractPageQuestions(_effectivePageText)
         : const <String>[];
@@ -1705,11 +2156,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                         if (greetingSpeaking) {
                           _stopSpeaking(services.voice);
                         } else {
-                          _speakItem(
-                            services.voice,
-                            '__greeting__',
-                            greeting,
-                          );
+                          _speakItem(services.voice, '__greeting__', greeting);
                         }
                       },
                       icon: Icon(
@@ -1823,15 +2270,14 @@ class _ExplainScreenState extends State<ExplainScreen> {
   }
 
   Widget _composer(
-    AiChatController chat,
     AiChatStrings strings,
     TeacherServices services,
   ) {
     final theme = Theme.of(context);
     final bn = services.isBangla;
     final suggestions = bn
-        ? ['সহজ করে বোঝাও', 'একটা উদাহরণ দাও', 'আমাকে প্রশ্ন করো']
-        : ['Explain simply', 'Give an example', 'Quiz me'];
+        ? <String>['সহজ করে বোঝাও', 'একটা উদাহরণ দাও', 'আমাকে প্রশ্ন করো']
+        : <String>['Explain simply', 'Give an example', 'Quiz me'];
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       child: Material(
@@ -1850,11 +2296,11 @@ class _ExplainScreenState extends State<ExplainScreen> {
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: [
+              children: <Widget>[
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
-                    children: [
+                    children: <Widget>[
                       if (widget.shelfBookId != null ||
                           widget.shelfScanImageId != null)
                         ListenableBuilder(
@@ -2025,7 +2471,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                             fontWeight: FontWeight.w800,
                             color: theme.colorScheme.primary,
                           ),
-                          onPressed: !chat.isGenerating
+                          onPressed: !_isGenerating
                               ? () => unawaited(
                                     _send(
                                       bn
@@ -2057,7 +2503,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                           side: BorderSide(
                             color: AppColors.marigold.withValues(alpha: .5),
                           ),
-                          onPressed: !chat.isGenerating ? _openReading : null,
+                          onPressed: !_isGenerating ? _openReading : null,
                         ),
                       ),
                       Padding(
@@ -2075,7 +2521,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                             fontWeight: FontWeight.w700,
                             color: theme.colorScheme.primary,
                           ),
-                          onPressed: !chat.isGenerating ? _openHomework : null,
+                          onPressed: !_isGenerating ? _openHomework : null,
                         ),
                       ),
                       Padding(
@@ -2153,7 +2599,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            onPressed: chat.isGenerating
+                            onPressed: _isGenerating
                                 ? null
                                 : () {
                                     _inputController.text = suggestion;
@@ -2179,12 +2625,11 @@ class _ExplainScreenState extends State<ExplainScreen> {
                     ),
                   ),
                   child: Row(
-                    children: [
+                    children: <Widget>[
                       IconButton(
                         tooltip: services.strings.askDoubt,
-                        onPressed: chat.isGenerating
-                            ? null
-                            : () => unawaited(_listen()),
+                        onPressed:
+                            _isGenerating ? null : () => unawaited(_listen()),
                         icon: Icon(
                           Icons.mic_none_rounded,
                           color: theme.colorScheme.primary,
@@ -2216,46 +2661,56 @@ class _ExplainScreenState extends State<ExplainScreen> {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _inputController,
-                        builder: (
-                          BuildContext context,
-                          TextEditingValue value,
-                          Widget? _,
-                        ) {
-                          final hasDraft = value.text.trim().isNotEmpty;
-                          return Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              if (value.text.isNotEmpty && !chat.isGenerating)
-                                IconButton(
-                                  key: const ValueKey('chat-clear-input'),
-                                  visualDensity: VisualDensity.compact,
-                                  tooltip: bn ? 'মুছে ফেলো' : 'Clear',
-                                  onPressed: _inputController.clear,
-                                  icon: Icon(
-                                    Icons.close_rounded,
-                                    size: 17,
-                                    color: theme.colorScheme.onSurfaceVariant,
+                      if (_isGenerating)
+                        IconButton.filled(
+                          key: const ValueKey('chat-stop-generating'),
+                          tooltip: bn ? 'থামাও' : 'Stop generating',
+                          onPressed: _stopGenerating,
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.coral,
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.stop_rounded),
+                        )
+                      else
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _inputController,
+                          builder: (
+                            BuildContext context,
+                            TextEditingValue value,
+                            Widget? _,
+                          ) {
+                            final hasDraft = value.text.trim().isNotEmpty;
+                            return Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                if (value.text.isNotEmpty)
+                                  IconButton(
+                                    key: const ValueKey('chat-clear-input'),
+                                    visualDensity: VisualDensity.compact,
+                                    tooltip: bn ? 'মুছে ফেলো' : 'Clear',
+                                    onPressed: _inputController.clear,
+                                    icon: Icon(
+                                      Icons.close_rounded,
+                                      size: 17,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
+                                IconButton.filled(
+                                  tooltip: strings.sendTooltip,
+                                  onPressed: () => unawaited(_sendFromInput()),
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: hasDraft
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.primary
+                                            .withValues(alpha: 0.72),
+                                  ),
+                                  icon: const Icon(Icons.arrow_upward_rounded),
                                 ),
-                              IconButton.filled(
-                                tooltip: strings.sendTooltip,
-                                onPressed: chat.isGenerating
-                                    ? null
-                                    : () => unawaited(_sendFromInput()),
-                                style: IconButton.styleFrom(
-                                  backgroundColor: hasDraft
-                                      ? theme.colorScheme.primary
-                                      : theme.colorScheme.primary
-                                          .withValues(alpha: 0.72),
-                                ),
-                                icon: const Icon(Icons.arrow_upward_rounded),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
+                              ],
+                            );
+                          },
+                        ),
                     ],
                   ),
                 ),
@@ -2314,7 +2769,7 @@ class _PageTextPreview extends StatelessWidget {
             '${services.isBangla ? 'পাতার লেখা' : 'Page text'}${pageNumber == null ? '' : ' · $pageNumber'}',
             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
           ),
-          children: [
+          children: <Widget>[
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 120),
               child: SingleChildScrollView(
