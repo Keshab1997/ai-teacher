@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show zlib;
+import 'dart:io' show ZLibCodec;
 import 'dart:typed_data';
 
 import 'package:ai_teacher/models/ai_language.dart';
@@ -7,6 +7,7 @@ import 'package:ai_teacher/models/page_understanding.dart';
 import 'package:ai_teacher/screens/explain_screen.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:ai_teacher/services/pdf_import_service.dart';
+import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -110,7 +111,12 @@ Uint8List _makeLargePng(int width, int height) {
   final out = BytesBuilder()
     ..add(const <int>[137, 80, 78, 71, 13, 10, 26, 10])
     ..add(_pngChunk('IHDR', ihdr.buffer.asUint8List()))
-    ..add(_pngChunk('IDAT', zlib.encode(rawScanlines.toBytes(), level: 0)))
+    ..add(
+      _pngChunk(
+        'IDAT',
+        ZLibCodec(level: 0).encode(rawScanlines.toBytes()),
+      ),
+    )
     ..add(_pngChunk('IEND', const <int>[]));
   return out.toBytes();
 }
@@ -138,24 +144,24 @@ void main() {
       final requests = <Map<String, dynamic>>[];
       var callIndex = 0;
       final service = AiTeacherService(
-        baseUrl: 'https://hub.example',
-        apiKey: 'secret',
-        client: clientFor((http.Request req) {
-          requests.add(jsonDecode(req.body) as Map<String, dynamic>);
-          callIndex++;
-          if (callIndex == 1) {
-            return hubSuccess(
-              jsonEncode(<String, Object?>{
-                'subject': 'Mathematics',
-                'topic': 'Trigonometry',
-                'confidence': 0.95,
-                'readable': true,
-                'extracted_text': 'Q3. Prove sin^2(theta) + cos^2(theta) = 1',
-              }),
-            );
-          }
-          return hubSuccess('Here is step-by-step proof for Q3.');
-        }),
+        backend: HubTeacherBackend(
+          client: clientFor((http.Request req) async {
+            requests.add(jsonDecode(req.body) as Map<String, dynamic>);
+            callIndex++;
+            if (callIndex == 1) {
+              return hubSuccess(
+                text: jsonEncode(<String, Object?>{
+                  'subject': 'Mathematics',
+                  'topic': 'Trigonometry',
+                  'confidence': 0.95,
+                  'readable': true,
+                  'extracted_text': 'Q3. Prove sin^2(theta) + cos^2(theta) = 1',
+                }),
+              );
+            }
+            return hubSuccess(text: 'Here is step-by-step proof for Q3.');
+          }),
+        ),
       );
 
       final imageBytes = Uint8List.fromList(<int>[137, 80, 78, 71, 1, 2, 3]);
