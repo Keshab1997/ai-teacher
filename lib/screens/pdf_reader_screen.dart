@@ -297,60 +297,14 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
   Future<void> _openGoToPageDialog(int totalPages, bool bn) async {
     if (totalPages <= 0) return;
-    final controller = TextEditingController(
-      text: _selectedPageNumber?.toString() ?? '',
-    );
-    String? validationError;
     final int? target = await showDialog<int>(
       context: context,
-      builder: (BuildContext dialogContext) {
-        return StatefulBuilder(
-          builder: (BuildContext context, StateSetter setModalState) {
-            void submit() {
-              final parsed = _parsePageInput(controller.text, totalPages);
-              if (parsed == null) {
-                setModalState(() {
-                  validationError = bn
-                      ? '১ থেকে $totalPages-এর মধ্যে পাতা নম্বর লেখো'
-                      : 'Enter a page between 1 and $totalPages';
-                });
-                return;
-              }
-              Navigator.of(dialogContext).pop(parsed);
-            }
-
-            return AlertDialog(
-              key: const ValueKey<String>('pdf-go-to-page-dialog'),
-              title: Text(bn ? 'কোন পাতায় যাবে?' : 'Go to page'),
-              content: TextField(
-                key: const ValueKey<String>('pdf-go-to-page-input'),
-                controller: controller,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.go,
-                onSubmitted: (_) => submit(),
-                decoration: InputDecoration(
-                  hintText: bn ? 'যেমন: ১২ বা 12' : '1 – $totalPages',
-                  errorText: validationError,
-                ),
-              ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: Text(bn ? 'বাতিল' : 'Cancel'),
-                ),
-                FilledButton(
-                  key: const ValueKey<String>('pdf-go-to-page-confirm'),
-                  onPressed: submit,
-                  child: Text(bn ? 'দেখাও' : 'Show page'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => _GoToPageDialog(
+        totalPages: totalPages,
+        initialValue: _selectedPageNumber?.toString() ?? '',
+        bn: bn,
+      ),
     );
-    controller.dispose();
     if (target == null || !mounted) return;
     setState(() {
       _filter = _PageFilter.all;
@@ -1956,6 +1910,83 @@ class _PdfPageImageBoxState extends State<_PdfPageImageBox> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _GoToPageDialog extends StatefulWidget {
+  const _GoToPageDialog({
+    required this.totalPages,
+    required this.initialValue,
+    required this.bn,
+  });
+
+  final int totalPages;
+  final String initialValue;
+  final bool bn;
+
+  @override
+  State<_GoToPageDialog> createState() => _GoToPageDialogState();
+}
+
+class _GoToPageDialogState extends State<_GoToPageDialog> {
+  late final TextEditingController _controller;
+  String? _validationError;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final parsed = _parsePageInput(_controller.text, widget.totalPages);
+    if (parsed == null) {
+      setState(() {
+        _validationError = widget.bn
+            ? '১ থেকে ${widget.totalPages}-এর মধ্যে পাতা নম্বর লেখো'
+            : 'Enter a page between 1 and ${widget.totalPages}';
+      });
+      return;
+    }
+    Navigator.of(context).pop(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bn = widget.bn;
+    return AlertDialog(
+      key: const ValueKey<String>('pdf-go-to-page-dialog'),
+      title: Text(bn ? 'কোন পাতায় যাবে?' : 'Go to page'),
+      content: TextField(
+        key: const ValueKey<String>('pdf-go-to-page-input'),
+        controller: _controller,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.go,
+        onSubmitted: (_) => _submit(),
+        decoration: InputDecoration(
+          hintText: bn ? 'যেমন: ১২ বা 12' : '1 – ${widget.totalPages}',
+          errorText: _validationError,
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(bn ? 'বাতিল' : 'Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey<String>('pdf-go-to-page-confirm'),
+          onPressed: _submit,
+          child: Text(bn ? 'দেখাও' : 'Show page'),
+        ),
+      ],
     );
   }
 }
