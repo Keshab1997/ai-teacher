@@ -7,6 +7,14 @@ import 'hub_chat_models.dart';
 
 final RegExp _unicodeWordRe = RegExp(r'[\p{L}\p{M}\p{N}]+', unicode: true);
 final RegExp _codeFenceRe = RegExp(r'```[\s\S]*?```');
+final RegExp _fillerOpenerRe = RegExp(
+  r'^(?:sure|certainly|of course|absolutely)[!,.\s]*(?:here\s+(?:is|are)\b[^\n]*:\s*)?',
+  caseSensitive: false,
+);
+final RegExp _fillerCloserRe = RegExp(
+  r'\n*(?:feel free to ask|let me know if)[^\n]*$',
+  caseSensitive: false,
+);
 final RegExp _mdTableRowRe = RegExp(r'^\|.*\|$', multiLine: true);
 final RegExp _multiBlankRe = RegExp(r'\n{3,}');
 final RegExp _multiSpaceRe = RegExp(r'[ \t]{2,}');
@@ -86,6 +94,8 @@ String compactHubAssistantReplyText(String raw, {int maxChars = 320}) {
   final trimmed = raw.trim();
   if (trimmed.length <= maxChars) return trimmed;
   final stripped = trimmed
+      .replaceFirst(_fillerOpenerRe, '')
+      .replaceFirst(_fillerCloserRe, '')
       .replaceAll(_codeFenceRe, ' [code omitted] ')
       .replaceAll(_mdTableRowRe, '')
       .replaceAll(_multiBlankRe, '\n\n')
