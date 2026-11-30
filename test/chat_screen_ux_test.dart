@@ -284,8 +284,11 @@ Why do green leaves need sunlight?
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      // Switch AI teaching language mid-chat via compact language pill -> Hindi!
-      await tester.tap(find.byKey(const ValueKey('chat-language-pill')));
+      // Switch AI teaching language mid-chat via composer language pill -> Hindi!
+      final langPill = find.byKey(const ValueKey('chat-language-pill'));
+      await tester.ensureVisible(langPill);
+      await tester.pumpAndSettle();
+      await tester.tap(langPill);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('chat-lang-opt-hi')),
@@ -297,13 +300,23 @@ Why do green leaves need sunlight?
       expect(services.languageCode, 'hi');
 
       // Trigger first explanation and test TTS Play -> Active Bar -> Stop!
-      await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
+      final quickExplain = find.byKey(const ValueKey('quick-explain-page'));
+      await Scrollable.ensureVisible(
+        tester.element(quickExplain),
+        alignment: 0.4,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(quickExplain);
       await tester.pumpAndSettle();
       expect(ai.receivedLanguages.single, 'hi');
 
       // Tap speaker icon on assistant bubble:
       final speakBtn = find.byIcon(Icons.volume_up_rounded).first;
-      await tester.ensureVisible(speakBtn);
+      await Scrollable.ensureVisible(
+        tester.element(speakBtn),
+        alignment: 0.4,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(speakBtn);
       await tester.pump();
 
