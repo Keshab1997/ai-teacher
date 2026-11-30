@@ -10153,14 +10153,15 @@ _.b=b
 _.c=c
 _.d=d
 _.e=e},
-bkU:function bkU(a,b,c,d,e,f,g){var _=this
+bkU:function bkU(a,b,c,d,e,f,g,h){var _=this
 _.a=a
 _.b=b
 _.c=c
 _.d=d
 _.e=e
 _.f=f
-_.r=g},
+_.r=g
+_.w=h},
 bko:function bko(a){this.a=a},
 bkn:function bkn(a){this.a=a},
 bkp:function bkp(a){this.a=a},
@@ -74048,22 +74049,23 @@ $0(){this.a.yE()
 return null},
 $S:0}
 A.bl_.prototype={
-$2(a,b){var s=this,r=null,q=s.b,p=A.cZ(q.f,t.rn),o=s.c,n=s.d,m=n.b.c?"AI-\u098f\u09b0 \u09ac\u09cd\u09af\u09be\u0996\u09cd\u09af\u09be\u09df \u09ad\u09c1\u09b2 \u09a5\u09be\u0995\u09a4\u09c7 \u09aa\u09be\u09b0\u09c7\u0964 \u0997\u09c1\u09b0\u09c1\u09a4\u09cd\u09ac\u09aa\u09c2\u09b0\u09cd\u09a3 \u09a4\u09a5\u09cd\u09af \u09aa\u09be\u09a0\u09cd\u09af\u09ac\u0987 \u09ac\u09be \u09b6\u09bf\u0995\u09cd\u09b7\u0995\u09c7\u09b0 \u09b8\u09be\u09a5\u09c7 \u09af\u09be\u099a\u09be\u0987 \u0995\u09b0\u09c7 \u09a8\u09be\u0993\u0964":"AI explanations can make mistakes. Verify important facts against your textbook or teacher.",l=q.r?1:0,k=s.a,j=s.e
-return A.ai(A.b([A.aQ(A.aSV(r,new A.bkU(k,new A.ab(B.h3,new A.r9(B.mY,o,m,B.jz,r),r),n,q,p,j,o),2+p.length+l,B.B1),1),k.aIJ(q,j,n)],t.p),B.I,r,B.u,B.z,0,B.F)},
+$2(a,b){var s=this,r=null,q=s.b,p=A.cZ(q.f,t.rn),o=s.c,n=s.d,m=n.b.c?"AI-\u098f\u09b0 \u09ac\u09cd\u09af\u09be\u0996\u09cd\u09af\u09be\u09df \u09ad\u09c1\u09b2 \u09a5\u09be\u0995\u09a4\u09c7 \u09aa\u09be\u09b0\u09c7\u0964 \u0997\u09c1\u09b0\u09c1\u09a4\u09cd\u09ac\u09aa\u09c2\u09b0\u09cd\u09a3 \u09a4\u09a5\u09cd\u09af \u09aa\u09be\u09a0\u09cd\u09af\u09ac\u0987 \u09ac\u09be \u09b6\u09bf\u0995\u09cd\u09b7\u0995\u09c7\u09b0 \u09b8\u09be\u09a5\u09c7 \u09af\u09be\u099a\u09be\u0987 \u0995\u09b0\u09c7 \u09a8\u09be\u0993\u0964":"AI explanations can make mistakes. Verify important facts against your textbook or teacher.",l=p.length,k=l===0&&!q.r,j=k?2:1,i=q.r?1:0,h=s.a,g=s.e
+return A.ai(A.b([A.aQ(A.aSV(r,new A.bkU(h,new A.ab(B.h3,new A.r9(B.mY,o,m,B.jz,r),r),k,n,q,p,g,o),j+l+i,B.B1),1),h.aIJ(q,g,n)],t.p),B.I,r,B.u,B.z,0,B.F)},
 $S:367}
 A.bkU.prototype={
 $2(a,b){var s,r,q,p,o,n=this,m=null
 if(b===0)return n.b
-if(b===1)return n.a.aJ6(n.c,n.d)
-s=b-2
-r=n.e
-if(s>=r.length){r=A.E(a).ax
-q=r.rx
-return new A.ab(B.la,A.o(n.f.c,m,m,m,m,m,A.aP(m,m,q==null?r.k3:q,m,m,m,m,m,m,m,m,m,m,m,m,m,m,!0,m,m,m,m,m,m,m,m),m,m,m),m)}o=s-1
+s=n.c
+if(s&&b===1)return n.a.aJ6(n.d,n.e)
+r=b-(s?2:1)
+s=n.f
+if(r>=s.length){s=A.E(a).ax
+q=s.rx
+return new A.ab(B.la,A.o(n.r.c,m,m,m,m,m,A.aP(m,m,q==null?s.k3:q,m,m,m,m,m,m,m,m,m,m,m,m,m,m,!0,m,m,m,m,m,m,m,m),m,m,m),m)}o=r-1
 for(;;){if(!(o>=0)){p=m
-break}q=r[o]
+break}q=s[o]
 if(q.b===B.fT){p=q.c
-break}--o}return n.a.aUp(r[s],n.f,n.r,n.c,p)},
+break}--o}return n.a.aUp(s[r],n.r,n.w,n.d,p)},
 $S:201}
 A.bko.prototype={
 $0(){var s=this.a
