@@ -231,7 +231,7 @@ class StudyHeroBanner extends StatelessWidget {
                                 fontSize: 21,
                                 fontWeight: FontWeight.w900,
                                 color: Colors.white,
-                                height: 1.28,
+                                height: 1.24,
                                 letterSpacing: 0,
                               ),
                             ),

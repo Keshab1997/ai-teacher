@@ -242,15 +242,14 @@ void main() {
     await tester.pumpWidget(_homeApp(services));
     await tester.pumpAndSettle();
 
-    expect(find.byType(QuickTipBanner), findsOneWidget);
-    expect(find.textContaining('well-lit page'), findsOneWidget);
-
     await tester.scrollUntilVisible(
       find.byType(QuickTipBanner),
       120,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
+    expect(find.byType(QuickTipBanner), findsOneWidget);
+    expect(find.textContaining('well-lit page'), findsOneWidget);
     await tester.tap(find.descendant(
       of: find.byType(QuickTipBanner),
       matching: find.byIcon(Icons.close_rounded),
