@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -38,6 +39,10 @@ class ImportedPdf {
   final String? filePath;
   final String? shelfBookId;
 
+  bool get canRenderPages =>
+      (bytes != null && bytes!.isNotEmpty) ||
+      (filePath != null && filePath!.isNotEmpty);
+
   ImportedPdf copyWith({
     String? fileName,
     int? pageCount,
@@ -66,9 +71,15 @@ class PdfImportService {
     Future<List<PlatformFile>> Function()? picker,
     Future<Uint8List> Function(Uint8List, int)? renderer,
     Future<Uint8List> Function(String, int)? fileRenderer,
+    Future<Uint8List> Function(ImportedPdf, int)? previewRenderer,
     Future<int> Function(String)? filePageCounter,
-  })  : _renderer = renderer ?? renderPdfPage,
-        _fileRenderer = fileRenderer ?? renderPdfPageFromFile,
+  })  : _hasCustomBytesRenderer = renderer != null,
+        _hasCustomFileRenderer = fileRenderer != null,
+        _previewRenderer = previewRenderer,
+        _renderer = renderer ??
+            ((Uint8List data, int page) => renderPdfPage(data, page)),
+        _fileRenderer = fileRenderer ??
+            ((String path, int page) => renderPdfPageFromFile(path, page)),
         _filePageCounter = filePageCounter ?? readPdfPageCountFromFile,
         _picker = picker ??
             (() => FilePicker.pickFiles(
@@ -81,17 +92,61 @@ class PdfImportService {
   static const int kDirectParseThresholdBytes = 15 * 1024 * 1024;
   static const int kDefaultMaxPages = 2500;
 
+  final bool _hasCustomBytesRenderer;
+  final bool _hasCustomFileRenderer;
+  final Future<Uint8List> Function(ImportedPdf, int)? _previewRenderer;
   final Future<List<PlatformFile>> Function() _picker;
   final Future<Uint8List> Function(Uint8List, int) _renderer;
   final Future<Uint8List> Function(String, int) _fileRenderer;
   final Future<int> Function(String) _filePageCounter;
 
+  /// Whether visual page preview images can be rendered for [pdf].
+  bool canRenderPreview(ImportedPdf pdf) {
+    if (_previewRenderer != null) return true;
+    return pdf.canRenderPages;
+  }
+
+  /// Opens a reusable page-preview rendering session for [pdf] so scrolling
+  /// through pages reuses a single open PDF handle instead of reopening the
+  /// textbook file on every card.
+  PdfPageRenderSession? openRenderSession(ImportedPdf pdf) {
+    final customPreview = _previewRenderer;
+    if (customPreview != null) {
+      return _CallbackRenderSession(
+        (int pageNumber) => customPreview(pdf, pageNumber),
+      );
+    }
+    final bytes = pdf.bytes;
+    if (bytes != null && bytes.isNotEmpty) {
+      if (_hasCustomBytesRenderer) {
+        return _CallbackRenderSession(
+          (int pageNumber) => _renderer(bytes, pageNumber),
+        );
+      }
+      return PdfiumRenderSession(bytes: bytes);
+    }
+    final path = pdf.filePath;
+    if (path != null && path.isNotEmpty) {
+      if (_hasCustomFileRenderer) {
+        return _CallbackRenderSession(
+          (int pageNumber) => _fileRenderer(path, pageNumber),
+        );
+      }
+      return PdfiumRenderSession(filePath: path);
+    }
+    return null;
+  }
+
   Future<Uint8List> renderPage(ImportedPdf pdf, int pageNumber) async {
     if (pageNumber < 1 || pageNumber > pdf.pageCount) {
       throw RangeError('Invalid PDF page');
     }
+    final customPreview = _previewRenderer;
+    if (customPreview != null && !pdf.canRenderPages) {
+      return customPreview(pdf, pageNumber);
+    }
     final bytes = pdf.bytes;
-    if (bytes != null) {
+    if (bytes != null && bytes.isNotEmpty) {
       return _renderer(bytes, pageNumber);
     }
     final path = pdf.filePath;
@@ -247,6 +302,41 @@ class PdfImportService {
     } finally {
       document?.dispose();
     }
+  }
+}
+
+class _CallbackRenderSession implements PdfPageRenderSession {
+  _CallbackRenderSession(this._callback);
+
+  final Future<Uint8List> Function(int pageNumber) _callback;
+  bool _closed = false;
+  Future<void> _queue = Future<void>.value();
+
+  @override
+  Future<Uint8List> renderPage(
+    int pageNumber, {
+    double targetLongSide = 1400,
+    bool Function()? isCancelled,
+  }) {
+    final completer = Completer<Uint8List>();
+    _queue = _queue.then((_) async {
+      if (_closed || (isCancelled != null && isCancelled())) {
+        completer.completeError(const PdfPreviewCancelledException());
+        return;
+      }
+      try {
+        completer.complete(await _callback(pageNumber));
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
+  }
+
+  @override
+  Future<void> close() async {
+    _closed = true;
+    await _queue.catchError((_) {});
   }
 }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:smart_state_views_kit/smart_state_views_kit.dart';
 
 import '../services/entitlement_service.dart';
 import '../services/pdf_import_service.dart';
+import '../services/pdf_page_renderer.dart';
 import '../services/study_shelf_service.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
@@ -17,9 +19,96 @@ import 'explain_screen.dart';
 
 enum _PageFilter { all, unstudied, studied }
 
-/// Import, save locally on the student's Bookshelf, track `Studied ✓` pages,
-/// and select one page at a time in Warm Study Studio style.
-/// Only the explicit bottom button starts AI study.
+/// Bounded LRU cache of rendered PDF page PNGs so scrolling stays instant
+/// without unbounded memory growth on 500–2,500 page textbooks.
+class _PdfPreviewCache {
+  static const int _maxEntries = 18;
+  final LinkedHashMap<int, Uint8List> _entries =
+      LinkedHashMap<int, Uint8List>();
+  final Map<int, Future<Uint8List>> _inFlight = <int, Future<Uint8List>>{};
+
+  Uint8List? peek(int pageNumber) {
+    final hit = _entries.remove(pageNumber);
+    if (hit != null) {
+      _entries[pageNumber] = hit;
+    }
+    return hit;
+  }
+
+  void put(int pageNumber, Uint8List bytes) {
+    _entries.remove(pageNumber);
+    _entries[pageNumber] = bytes;
+    while (_entries.length > _maxEntries) {
+      _entries.remove(_entries.keys.first);
+    }
+  }
+
+  Future<Uint8List> load(
+    int pageNumber,
+    PdfPageRenderSession session, {
+    double targetLongSide = 1400,
+    bool Function()? isCancelled,
+  }) {
+    final cached = peek(pageNumber);
+    if (cached != null && targetLongSide <= 1400) {
+      return Future<Uint8List>.value(cached);
+    }
+    if (targetLongSide <= 1400) {
+      final existing = _inFlight[pageNumber];
+      if (existing != null) return existing;
+    }
+    final future = session
+        .renderPage(
+      pageNumber,
+      targetLongSide: targetLongSide,
+      isCancelled: isCancelled,
+    )
+        .then((Uint8List bytes) {
+      put(pageNumber, bytes);
+      return bytes;
+    }).whenComplete(() {
+      if (targetLongSide <= 1400) {
+        _inFlight.remove(pageNumber);
+      }
+    });
+    if (targetLongSide <= 1400) {
+      _inFlight[pageNumber] = future;
+    }
+    return future;
+  }
+
+  void clear() {
+    _entries.clear();
+    _inFlight.clear();
+  }
+}
+
+int? _parsePageInput(String raw, int maxPage) {
+  const Map<String, String> banglaDigits = <String, String>{
+    '০': '0',
+    '১': '1',
+    '২': '2',
+    '৩': '3',
+    '৪': '4',
+    '৫': '5',
+    '৬': '6',
+    '৭': '7',
+    '৮': '8',
+    '৯': '9',
+  };
+  final buffer = StringBuffer();
+  for (final rune in raw.trim().runes) {
+    final ch = String.fromCharCode(rune);
+    buffer.write(banglaDigits[ch] ?? ch);
+  }
+  final parsed = int.tryParse(buffer.toString());
+  if (parsed == null || parsed < 1 || parsed > maxPage) return null;
+  return parsed;
+}
+
+/// Import, save locally on the student's Bookshelf, see clear large page
+/// images, track `Studied ✓` pages, and select one page at a time in Warm Study
+/// Studio style. Only the explicit bottom button starts AI study.
 class PdfReaderScreen extends StatefulWidget {
   const PdfReaderScreen({
     super.key,
@@ -36,8 +125,13 @@ class PdfReaderScreen extends StatefulWidget {
 }
 
 class _PdfReaderScreenState extends State<PdfReaderScreen> {
+  final ScrollController _scrollController = ScrollController();
+  final _PdfPreviewCache _previewCache = _PdfPreviewCache();
+  PdfPageRenderSession? _renderSession;
+
   ImportedPdf? _pdf;
   int? _selectedPageNumber;
+  int? _startFromPage;
   bool _busy = false;
   bool _sending = false;
   bool _asImage = false;
@@ -56,6 +150,41 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       _attemptedInitialBook = true;
       unawaited(_openInitialBook(widget.initialBookId!));
     }
+  }
+
+  @override
+  void dispose() {
+    final oldSession = _renderSession;
+    _renderSession = null;
+    _previewCache.clear();
+    if (oldSession != null) {
+      unawaited(oldSession.close());
+    }
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _activateBook(
+    ImportedPdf nextPdf,
+    PdfImportService pdfService, {
+    int? selectedPage,
+    int? startFromPage,
+  }) {
+    final oldSession = _renderSession;
+    _previewCache.clear();
+    _renderSession = pdfService.canRenderPreview(nextPdf)
+        ? pdfService.openRenderSession(nextPdf)
+        : null;
+    if (oldSession != null) {
+      unawaited(oldSession.close());
+    }
+    setState(() {
+      _pdf = nextPdf;
+      _selectedPageNumber = selectedPage;
+      _startFromPage = startFromPage;
+      _asImage = false;
+      _filter = _PageFilter.all;
+    });
   }
 
   Future<void> _openInitialBook(String bookId) async {
@@ -78,12 +207,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       final lastPage = entry.lastStudiedPage;
       final hasLastPage = lastPage != null &&
           reopened.pages.any((PdfPageText p) => p.pageNumber == lastPage);
-      setState(() {
-        _pdf = reopened.copyWith(shelfBookId: entry.id);
-        _selectedPageNumber = hasLastPage ? lastPage : null;
-        _asImage = false;
-        _filter = _PageFilter.all;
-      });
+      _activateBook(
+        reopened.copyWith(shelfBookId: entry.id),
+        services.pdf,
+        selectedPage: hasLastPage ? lastPage : null,
+        startFromPage: hasLastPage && lastPage > 2 ? lastPage : null,
+      );
     } on PdfImportException catch (error) {
       if (mounted) {
         setState(() {
@@ -121,12 +250,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           subject: widget.subject,
         );
         if (!mounted) return;
-        setState(() {
-          _pdf = picked.copyWith(shelfBookId: saved.id);
-          _selectedPageNumber = null;
-          _asImage = false;
-          _filter = _PageFilter.all;
-        });
+        _activateBook(
+          picked.copyWith(shelfBookId: saved.id),
+          services.pdf,
+        );
       }
     } catch (_) {
       if (mounted) {
@@ -143,9 +270,16 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
   void _returnToBookshelf() {
     if (_busy || _sending) return;
+    final oldSession = _renderSession;
+    _renderSession = null;
+    _previewCache.clear();
+    if (oldSession != null) {
+      unawaited(oldSession.close());
+    }
     setState(() {
       _pdf = null;
       _selectedPageNumber = null;
+      _startFromPage = null;
       _asImage = false;
       _filter = _PageFilter.all;
       _error = null;
@@ -159,6 +293,112 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       if (page.pageNumber == target) return page;
     }
     return null;
+  }
+
+  Future<void> _openGoToPageDialog(int totalPages, bool bn) async {
+    if (totalPages <= 0) return;
+    final controller = TextEditingController(
+      text: _selectedPageNumber?.toString() ?? '',
+    );
+    String? validationError;
+    final int? target = await showDialog<int>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setModalState) {
+            void submit() {
+              final parsed = _parsePageInput(controller.text, totalPages);
+              if (parsed == null) {
+                setModalState(() {
+                  validationError = bn
+                      ? '১ থেকে $totalPages-এর মধ্যে পাতা নম্বর লেখো'
+                      : 'Enter a page between 1 and $totalPages';
+                });
+                return;
+              }
+              Navigator.of(dialogContext).pop(parsed);
+            }
+
+            return AlertDialog(
+              key: const ValueKey<String>('pdf-go-to-page-dialog'),
+              title: Text(bn ? 'কোন পাতায় যাবে?' : 'Go to page'),
+              content: TextField(
+                key: const ValueKey<String>('pdf-go-to-page-input'),
+                controller: controller,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.go,
+                onSubmitted: (_) => submit(),
+                decoration: InputDecoration(
+                  hintText: bn ? 'যেমন: ১২ বা 12' : '1 – $totalPages',
+                  errorText: validationError,
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: Text(bn ? 'বাতিল' : 'Cancel'),
+                ),
+                FilledButton(
+                  key: const ValueKey<String>('pdf-go-to-page-confirm'),
+                  onPressed: submit,
+                  child: Text(bn ? 'দেখাও' : 'Show page'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    controller.dispose();
+    if (target == null || !mounted) return;
+    setState(() {
+      _filter = _PageFilter.all;
+      _startFromPage = target > 1 ? target : null;
+      _selectedPageNumber = target;
+    });
+    if (_scrollController.hasClients) {
+      unawaited(
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  Future<void> _openFullPageViewer({
+    required ImportedPdf pdf,
+    required int initialPageNumber,
+    required bool bn,
+  }) async {
+    final session = _renderSession;
+    if (session == null) return;
+    final _FullPageAction? action = await showModalBottomSheet<_FullPageAction>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _PdfFullPageViewerSheet(
+        fileName: pdf.fileName,
+        totalPages: pdf.pageCount,
+        initialPageNumber: initialPageNumber,
+        session: session,
+        cache: _previewCache,
+        bn: bn,
+      ),
+    );
+    if (action == null || !mounted) return;
+    setState(() {
+      _selectedPageNumber = action.pageNumber;
+      if (_startFromPage != null && action.pageNumber < _startFromPage!) {
+        _startFromPage = action.pageNumber > 1 ? action.pageNumber : null;
+      }
+    });
+    if (action.startStudy) {
+      await _study();
+    }
   }
 
   Future<void> _study() async {
@@ -241,10 +481,14 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         final totalPages = pdf?.pageCount ?? 0;
         final progressFraction =
             totalPages <= 0 ? 0.0 : (studiedCount / totalPages).clamp(0.0, 1.0);
+        final startPage = _startFromPage;
 
         final List<PdfPageText> visiblePages = pdf == null
             ? const <PdfPageText>[]
             : pdf.pages.where((PdfPageText page) {
+                if (startPage != null && page.pageNumber < startPage) {
+                  return false;
+                }
                 final isStudied =
                     activeBook?.isPageStudied(page.pageNumber) ?? false;
                 return switch (_filter) {
@@ -278,6 +522,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                 children: <Widget>[
                   Expanded(
                     child: ListView.builder(
+                      controller: _scrollController,
                       padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
                       itemCount: visiblePages.length +
                           1 +
@@ -351,8 +596,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                                                     ? 'যেকোনো সাইজের বইয়ের PDF · ২,৫০০ পাতা পর্যন্ত'
                                                     : 'Full textbook PDFs supported · up to 2,500 pages')
                                                 : (bn
-                                                    ? '${pdf.pageCount} পাতা · PDF-এর ক্রম অনুযায়ী'
-                                                    : '${pdf.pageCount} pages · In PDF order'),
+                                                    ? '${pdf.pageCount} পাতা · বড় ও স্পষ্ট পাতার প্রিভিউ'
+                                                    : '${pdf.pageCount} pages · Clear page previews'),
                                             style: TextStyle(
                                               fontSize: 11.5,
                                               color: colors.onSurfaceVariant,
@@ -462,9 +707,18 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                                   totalPages: totalPages,
                                   progress: progressFraction,
                                   filter: _filter,
+                                  startFromPage: startPage,
                                   bn: bn,
                                   onFilterChanged: (_PageFilter next) =>
                                       setState(() => _filter = next),
+                                  onGoToPage: () => unawaited(
+                                    _openGoToPageDialog(totalPages, bn),
+                                  ),
+                                  onClearStartPage: startPage == null
+                                      ? null
+                                      : () => setState(
+                                            () => _startFromPage = null,
+                                          ),
                                 ),
                                 const SizedBox(height: 16),
                               ],
@@ -474,7 +728,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                                         ? 'ছোট্ট তিন ধাপে শেখা'
                                         : 'A little reading, a lot of discovery')
                                     : (bn
-                                        ? 'আজ কোন পাতাটি পড়বে?'
+                                        ? 'পাতা দেখে আজকের পড়া বাছো'
                                         : 'What shall we explore today?'),
                                 subtitle: bn
                                     ? 'বাটন চাপলে শুধু বাছা পাতাটিই AI-কে পাঠানো হবে।'
@@ -506,8 +760,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                                             ? 'কোনো বই এখনো খোলা হয়নি'
                                             : 'No textbook PDF opened yet',
                                         subtitle: bn
-                                            ? 'যেকোনো সাইজের বই বা নোটের PDF আনো — প্রতিটা পাতা আলাদা কার্ডে সাজানো থাকবে।'
-                                            : 'Import full textbook or notes PDFs — every page appears as a neat study card.',
+                                            ? 'যেকোনো সাইজের বই বা নোটের PDF আনো — প্রতিটা পাতা স্পষ্ট ছবি সহ দেখা যাবে।'
+                                            : 'Import full textbook or notes PDFs — every page appears with a clear preview.',
                                         actionLabel: bn
                                             ? 'PDF বেছে নাও'
                                             : 'Import PDF book',
@@ -533,8 +787,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                                       ? 'যেকোনো সাইজের বই ও scanned PDF'
                                       : 'Full textbooks & scanned PDFs',
                                   detail: bn
-                                      ? 'বড় পাঠ্যবই হোক বা ছবি তোলা PDF — দুটোই দ্রুত খুলবে।'
-                                      : 'Large school textbooks or photographed books — both open smoothly.',
+                                      ? 'বড় পাঠ্যবই হোক বা ছবি তোলা PDF — পাতার ছবি স্পষ্ট বড় করে দেখা যাবে।'
+                                      : 'Large school textbooks or photographed books — see every page clearly before studying.',
                                   color: AppColors.plum,
                                 ),
                                 const SizedBox(height: 10),
@@ -581,9 +835,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                                 ),
                                 const SizedBox(height: 10),
                                 FilledButton.tonal(
-                                  onPressed: () => setState(
-                                    () => _filter = _PageFilter.all,
-                                  ),
+                                  onPressed: () => setState(() {
+                                    _filter = _PageFilter.all;
+                                    _startFromPage = null;
+                                  }),
                                   child: Text(
                                     bn ? 'সব পাতা দেখাও' : 'Show all pages',
                                   ),
@@ -607,9 +862,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                           AppColors.marigoldDeep,
                         ][(page.pageNumber - 1) % 4];
                         final shelfBookId = pdf?.shelfBookId;
+                        final renderSession = _renderSession;
 
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.only(bottom: 14),
                           child: _PdfPageCard(
                             page: page,
                             selected: selected,
@@ -618,12 +874,26 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                             locked: locked,
                             accent: accent,
                             bn: bn,
+                            renderSession: renderSession,
+                            previewCache: _previewCache,
                             onTap: _busy || _sending
                                 ? null
                                 : () => setState(
                                       () =>
                                           _selectedPageNumber = page.pageNumber,
                                     ),
+                            onZoom: pdf != null &&
+                                    renderSession != null &&
+                                    !_busy &&
+                                    !_sending
+                                ? () => unawaited(
+                                      _openFullPageViewer(
+                                        pdf: pdf,
+                                        initialPageNumber: page.pageNumber,
+                                        bn: bn,
+                                      ),
+                                    )
+                                : null,
                             onToggleStudied:
                                 shelfBookId != null && !_busy && !_sending
                                     ? () => unawaited(
@@ -895,14 +1165,20 @@ class _BookProgressCard extends StatelessWidget {
     required this.filter,
     required this.bn,
     required this.onFilterChanged,
+    required this.onGoToPage,
+    this.startFromPage,
+    this.onClearStartPage,
   });
 
   final int studiedCount;
   final int totalPages;
   final double progress;
   final _PageFilter filter;
+  final int? startFromPage;
   final bool bn;
   final ValueChanged<_PageFilter> onFilterChanged;
+  final VoidCallback onGoToPage;
+  final VoidCallback? onClearStartPage;
 
   @override
   Widget build(BuildContext context) {
@@ -990,6 +1266,22 @@ class _BookProgressCard extends StatelessWidget {
                 selected: filter == _PageFilter.studied,
                 onSelected: (_) => onFilterChanged(_PageFilter.studied),
               ),
+              if (totalPages > 1)
+                ActionChip(
+                  key: const ValueKey<String>('pdf-go-to-page'),
+                  avatar: const Icon(Icons.find_in_page_outlined, size: 16),
+                  label: Text(bn ? 'পাতা খুঁজো' : 'Go to page'),
+                  onPressed: onGoToPage,
+                ),
+              if (startFromPage != null && onClearStartPage != null)
+                InputChip(
+                  key: const ValueKey<String>('pdf-reset-start-page'),
+                  label: Text(
+                    bn ? 'পাতা $startFromPage থেকে' : 'From p.$startFromPage',
+                  ),
+                  onDeleted: onClearStartPage,
+                  onPressed: onClearStartPage,
+                ),
             ],
           ),
         ],
@@ -1108,8 +1400,11 @@ class _PdfPageCard extends StatelessWidget {
     required this.locked,
     required this.accent,
     required this.bn,
+    required this.previewCache,
+    this.renderSession,
     this.topic,
     this.onTap,
+    this.onZoom,
     this.onToggleStudied,
   });
 
@@ -1120,7 +1415,10 @@ class _PdfPageCard extends StatelessWidget {
   final bool locked;
   final Color accent;
   final bool bn;
+  final PdfPageRenderSession? renderSession;
+  final _PdfPreviewCache previewCache;
   final VoidCallback? onTap;
+  final VoidCallback? onZoom;
   final VoidCallback? onToggleStudied;
 
   @override
@@ -1129,6 +1427,7 @@ class _PdfPageCard extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final badgeColor =
         selected ? colors.primary : (studied ? AppColors.mint : accent);
+    final hasVisualPreview = renderSession != null;
     final excerpt = page.hasText
         ? page.text.trim().replaceAll(RegExp(r'\s+'), ' ')
         : (bn
@@ -1175,7 +1474,7 @@ class _PdfPageCard extends StatelessWidget {
                   StudyIconBadge(
                     icon: page.hasText
                         ? Icons.description_outlined
-                        : Icons.image_outlined,
+                        : Icons.menu_book_rounded,
                     color: badgeColor,
                     size: 40,
                     iconSize: 20,
@@ -1215,9 +1514,15 @@ class _PdfPageCard extends StatelessWidget {
                         Text(
                           selected
                               ? (bn ? 'এই পাতাটি পড়ব' : 'Ready for our lesson')
-                              : (page.hasText
-                                  ? (bn ? 'টেক্সট পাতা' : 'Text page')
-                                  : (bn ? 'ছবির পাতা' : 'Scanned page')),
+                              : (hasVisualPreview
+                                  ? (bn
+                                      ? 'পাতার ছবি দেখে বাছো বা বড় করে পড়ো'
+                                      : 'Tap to select · Zoom to inspect closely')
+                                  : (page.hasText
+                                      ? (bn ? 'টেক্সট পাতা' : 'Text page')
+                                      : (bn ? 'ছবির পাতা' : 'Scanned page'))),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight:
@@ -1271,34 +1576,46 @@ class _PdfPageCard extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
+              const SizedBox(height: 12),
+              if (hasVisualPreview)
+                _PdfPageImageBox(
+                  pageNumber: page.pageNumber,
+                  session: renderSession!,
+                  cache: previewCache,
+                  bn: bn,
+                  onZoom: onZoom,
                 ),
-                decoration: BoxDecoration(
-                  color: dark
-                      ? AppColors.darkElevated.withValues(alpha: 0.72)
-                      : AppColors.paperTint,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: (dark ? AppColors.darkBorder : AppColors.borderWarm)
-                        .withValues(alpha: 0.8),
+              if (!hasVisualPreview || page.hasText) ...<Widget>[
+                if (hasVisualPreview) const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: dark
+                        ? AppColors.darkElevated.withValues(alpha: 0.72)
+                        : AppColors.paperTint,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color:
+                          (dark ? AppColors.darkBorder : AppColors.borderWarm)
+                              .withValues(alpha: 0.8),
+                    ),
+                  ),
+                  child: Text(
+                    excerpt,
+                    maxLines: hasVisualPreview ? 1 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.45,
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
-                child: Text(
-                  excerpt,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.45,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
+              ],
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -1400,6 +1717,494 @@ class _PdfPageCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Large, crisp white-paper preview of a single PDF page rendered on demand.
+class _PdfPageImageBox extends StatefulWidget {
+  const _PdfPageImageBox({
+    required this.pageNumber,
+    required this.session,
+    required this.cache,
+    required this.bn,
+    this.onZoom,
+  });
+
+  final int pageNumber;
+  final PdfPageRenderSession session;
+  final _PdfPreviewCache cache;
+  final bool bn;
+  final VoidCallback? onZoom;
+
+  @override
+  State<_PdfPageImageBox> createState() => _PdfPageImageBoxState();
+}
+
+class _PdfPageImageBoxState extends State<_PdfPageImageBox> {
+  Uint8List? _bytes;
+  bool _failed = false;
+  int _requestToken = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PdfPageImageBox oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pageNumber != widget.pageNumber ||
+        oldWidget.session != widget.session) {
+      _load();
+    }
+  }
+
+  void _load() {
+    final token = ++_requestToken;
+    final cached = widget.cache.peek(widget.pageNumber);
+    if (cached != null) {
+      _bytes = cached;
+      _failed = false;
+      return;
+    }
+    _bytes = null;
+    _failed = false;
+    unawaited(
+      widget.cache
+          .load(
+        widget.pageNumber,
+        widget.session,
+        targetLongSide: 1400,
+        isCancelled: () => !mounted || _requestToken != token,
+      )
+          .then((Uint8List rendered) {
+        if (!mounted || _requestToken != token) return;
+        setState(() {
+          _bytes = rendered;
+          _failed = false;
+        });
+      }).catchError((Object error) {
+        if (error is PdfPreviewCancelledException) return;
+        if (!mounted || _requestToken != token) return;
+        setState(() {
+          _failed = true;
+        });
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final imageBytes = _bytes;
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: dark ? AppColors.darkBorder : AppColors.borderWarm,
+          width: 1.2,
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.24 : 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        alignment: Alignment.bottomRight,
+        children: <Widget>[
+          if (imageBytes != null)
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: 220,
+                maxHeight: 480,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Image.memory(
+                  imageBytes,
+                  key: ValueKey<String>(
+                    'pdf-page-image-${widget.pageNumber}',
+                  ),
+                  width: double.infinity,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.medium,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => _fallbackBox(colors),
+                ),
+              ),
+            )
+          else if (_failed)
+            _fallbackBox(colors)
+          else
+            SizedBox(
+              height: 260,
+              width: double.infinity,
+              child: ColoredBox(
+                color: dark ? AppColors.darkElevated : AppColors.paperTint,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    const SizedBox(
+                      width: 26,
+                      height: 26,
+                      child: CircularProgressIndicator(strokeWidth: 2.4),
+                    ),
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(
+                        widget.bn
+                            ? 'পাতা ${widget.pageNumber}-এর স্পষ্ট ছবি তৈরি হচ্ছে…'
+                            : 'Rendering clear preview of page ${widget.pageNumber}…',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (imageBytes != null && widget.onZoom != null)
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Material(
+                color: AppColors.ink.withValues(alpha: 0.82),
+                borderRadius: BorderRadius.circular(999),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: ValueKey<String>(
+                    'pdf-zoom-page-${widget.pageNumber}',
+                  ),
+                  onTap: widget.onZoom,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const Icon(
+                          Icons.zoom_out_map_rounded,
+                          size: 15,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          widget.bn ? 'বড় করে দেখো' : 'Full page',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fallbackBox(ColorScheme colors) {
+    return Container(
+      height: 160,
+      width: double.infinity,
+      color: AppColors.paperTint,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Icon(
+            Icons.find_in_page_outlined,
+            size: 28,
+            color: colors.primary,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            widget.bn ? 'পাতার ছবি লোড হয়নি' : 'Could not render page preview',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: () => setState(_load),
+            icon: const Icon(Icons.refresh_rounded, size: 16),
+            label: Text(widget.bn ? 'আবার চেষ্টা' : 'Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FullPageAction {
+  const _FullPageAction({
+    required this.pageNumber,
+    required this.startStudy,
+  });
+
+  final int pageNumber;
+  final bool startStudy;
+}
+
+/// Full-screen pinch-to-zoom textbook page reader with Previous / Next page
+/// flipping and direct "Select / Study this page" controls.
+class _PdfFullPageViewerSheet extends StatefulWidget {
+  const _PdfFullPageViewerSheet({
+    required this.fileName,
+    required this.totalPages,
+    required this.initialPageNumber,
+    required this.session,
+    required this.cache,
+    required this.bn,
+  });
+
+  final String fileName;
+  final int totalPages;
+  final int initialPageNumber;
+  final PdfPageRenderSession session;
+  final _PdfPreviewCache cache;
+  final bool bn;
+
+  @override
+  State<_PdfFullPageViewerSheet> createState() =>
+      _PdfFullPageViewerSheetState();
+}
+
+class _PdfFullPageViewerSheetState extends State<_PdfFullPageViewerSheet> {
+  final TransformationController _transform = TransformationController();
+  late int _pageNumber;
+  Uint8List? _bytes;
+  bool _loadingHighRes = false;
+  int _token = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageNumber = widget.initialPageNumber;
+    _loadPage(_pageNumber);
+  }
+
+  @override
+  void dispose() {
+    _transform.dispose();
+    super.dispose();
+  }
+
+  void _loadPage(int pageNumber) {
+    final currentToken = ++_token;
+    _transform.value = Matrix4.identity();
+    final cached = widget.cache.peek(pageNumber);
+    setState(() {
+      _pageNumber = pageNumber;
+      _bytes = cached;
+      _loadingHighRes = true;
+    });
+    unawaited(
+      widget.cache
+          .load(
+        pageNumber,
+        widget.session,
+        targetLongSide: 2000,
+        isCancelled: () => !mounted || _token != currentToken,
+      )
+          .then((Uint8List hiRes) {
+        if (!mounted || _token != currentToken) return;
+        setState(() {
+          _bytes = hiRes;
+          _loadingHighRes = false;
+        });
+      }).catchError((_) {
+        if (!mounted || _token != currentToken) return;
+        setState(() => _loadingHighRes = false);
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bn = widget.bn;
+    final canPrev = _pageNumber > 1;
+    final canNext = _pageNumber < widget.totalPages;
+    final imageBytes = _bytes;
+
+    return Container(
+      key: const ValueKey<String>('pdf-fullpage-viewer'),
+      height: MediaQuery.sizeOf(context).height * 0.92,
+      decoration: const BoxDecoration(
+        color: Color(0xFF141826),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      child: Column(
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 8),
+            child: Row(
+              children: <Widget>[
+                IconButton(
+                  key: const ValueKey<String>('pdf-fullpage-prev'),
+                  tooltip: bn ? 'আগের পাতা' : 'Previous page',
+                  onPressed: canPrev ? () => _loadPage(_pageNumber - 1) : null,
+                  icon: const Icon(
+                    Icons.chevron_left_rounded,
+                    color: Colors.white,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        bn
+                            ? 'পাতা $_pageNumber / ${widget.totalPages}'
+                            : 'Page $_pageNumber of ${widget.totalPages}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        '${widget.fileName} · ${bn ? 'দুই আঙুলে জুম করো' : 'Pinch to zoom'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.72),
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey<String>('pdf-fullpage-next'),
+                  tooltip: bn ? 'পরের পাতা' : 'Next page',
+                  onPressed: canNext ? () => _loadPage(_pageNumber + 1) : null,
+                  icon: const Icon(
+                    Icons.chevron_right_rounded,
+                    color: Colors.white,
+                  ),
+                ),
+                IconButton(
+                  tooltip: bn ? 'বন্ধ করো' : 'Close',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+          if (_loadingHighRes)
+            const LinearProgressIndicator(
+              minHeight: 2,
+              backgroundColor: Colors.transparent,
+            ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: ColoredBox(
+                  color: Colors.white,
+                  child: imageBytes == null
+                      ? const Center(
+                          child: CircularProgressIndicator(),
+                        )
+                      : InteractiveViewer(
+                          transformationController: _transform,
+                          minScale: 1.0,
+                          maxScale: 5.0,
+                          child: Center(
+                            child: Image.memory(
+                              imageBytes,
+                              key: ValueKey<String>(
+                                'pdf-fullpage-image-$_pageNumber',
+                              ),
+                              fit: BoxFit.contain,
+                              filterQuality: FilterQuality.high,
+                              gaplessPlayback: true,
+                              errorBuilder: (_, __, ___) => Center(
+                                child: Text(
+                                  bn
+                                      ? 'এই পাতাটি দেখানো যায়নি'
+                                      : 'Could not display this page',
+                                  style: const TextStyle(color: AppColors.ink),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: <Widget>[
+                OutlinedButton.icon(
+                  key: const ValueKey<String>('pdf-fullpage-select'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  onPressed: () => Navigator.of(context).pop(
+                    _FullPageAction(
+                      pageNumber: _pageNumber,
+                      startStudy: false,
+                    ),
+                  ),
+                  icon: const Icon(Icons.check_circle_outline_rounded),
+                  label: Text(
+                    bn ? 'পাতা $_pageNumber বাছো' : 'Select p.$_pageNumber',
+                  ),
+                ),
+                FilledButton.icon(
+                  key: const ValueKey<String>('pdf-fullpage-study'),
+                  onPressed: () => Navigator.of(context).pop(
+                    _FullPageAction(
+                      pageNumber: _pageNumber,
+                      startStudy: true,
+                    ),
+                  ),
+                  icon: const Icon(Icons.auto_awesome_rounded),
+                  label: Text(
+                    bn ? 'পাতা $_pageNumber পড়ো' : 'Study page $_pageNumber',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
