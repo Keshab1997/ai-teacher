@@ -254,7 +254,6 @@ Why do green leaves need sunlight?
         remoteConfig: base.remoteConfig,
         pulseController: base.pulseController,
         reviewController: base.reviewController,
-        studentProfile: base.studentProfile,
       );
 
       await tester.pumpWidget(

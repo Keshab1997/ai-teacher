@@ -78,10 +78,13 @@ class ChatUxHelpers {
     );
 
     // Strip Markdown headings, bold/italic markers, blockquotes, and table pipes.
-    text = text.replaceAll(RegExp(r'(?m)^\s*#{1,6}\s*'), '');
-    text = text.replaceAll(RegExp(r'(?m)^\s*>\s*'), '');
-    text = text.replaceAll(RegExp(r'(?m)^\s*[-*•]\s+'), '');
-    text = text.replaceAll(RegExp(r'(?m)^\s*\|[-:\s|]+\|\s*$'), ' ');
+    text = text.replaceAll(RegExp(r'^\s*#{1,6}\s*', multiLine: true), '');
+    text = text.replaceAll(RegExp(r'^\s*>\s*', multiLine: true), '');
+    text = text.replaceAll(RegExp(r'^\s*[-*•]\s+', multiLine: true), '');
+    text = text.replaceAll(
+      RegExp(r'^\s*\|[-:\s|]+\|\s*$', multiLine: true),
+      ' ',
+    );
     text = text.replaceAll('|', ', ');
     text = text
         .replaceAll('***', '')
