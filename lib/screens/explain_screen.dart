@@ -1258,7 +1258,7 @@ class _ExplainScreenState extends State<ExplainScreen> {
       padding: const EdgeInsets.only(bottom: 12),
       child: StudySurfaceCard(
         borderRadius: 22,
-        accent: AppColors.indigo,
+        accentColor: AppColors.indigo,
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
