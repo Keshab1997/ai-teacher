@@ -1572,8 +1572,8 @@ class _ExplainScreenState extends State<ExplainScreen> {
         onTap: () => setState(() => _subjectExpanded = true),
         child: Row(
           children: <Widget>[
-            Flexible(
-              flex: 0,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 112),
               child: SubjectAccentBadge(
                 subject: _activeSubject,
                 compact: true,

@@ -230,7 +230,10 @@ class ServerAiTransport {
       } catch (_) {
         return;
       }
-      if (eventName == 'meta') {
+      final resolvedEvent = eventName != 'message'
+          ? eventName
+          : (data['type'] as String? ?? 'message');
+      if (resolvedEvent == 'meta') {
         currentProvider = data['provider'] as String? ?? currentProvider;
         currentModel = data['model'] as String? ?? currentModel;
         currentAttempts =
@@ -249,8 +252,9 @@ class ServerAiTransport {
           hedged: currentHedged,
           preflightMs: currentPreflightMs,
         );
-      } else if (eventName == 'delta') {
-        final chunk = data['text'] as String? ?? '';
+      } else if (resolvedEvent == 'delta') {
+        final chunk =
+            (data['text'] as String?) ?? (data['delta'] as String?) ?? '';
         if (chunk.isNotEmpty) {
           textBuffer.write(chunk);
           yield AiStreamEvent(
@@ -265,7 +269,7 @@ class ServerAiTransport {
             preflightMs: currentPreflightMs,
           );
         }
-      } else if (eventName == 'done') {
+      } else if (resolvedEvent == 'done') {
         emittedDone = true;
         final response = AiChatResponse.fromJson(data);
         final fullText =
@@ -283,7 +287,7 @@ class ServerAiTransport {
           preflightMs: response.preflightMs ?? currentPreflightMs,
           response: response,
         );
-      } else if (eventName == 'error') {
+      } else if (resolvedEvent == 'error') {
         final err = data['error'];
         final msg = err is Map<String, dynamic>
             ? (err['message'] as String? ?? 'ai_unavailable')

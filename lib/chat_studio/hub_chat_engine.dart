@@ -5,7 +5,7 @@ import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 
 import 'hub_chat_models.dart';
 
-final RegExp _unicodeWordRe = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+final RegExp _unicodeWordRe = RegExp(r'[\p{L}\p{M}\p{N}]+', unicode: true);
 final RegExp _codeFenceRe = RegExp(r'```[\s\S]*?```');
 final RegExp _mdTableRowRe = RegExp(r'^\|.*\|$', multiLine: true);
 final RegExp _multiBlankRe = RegExp(r'\n{3,}');

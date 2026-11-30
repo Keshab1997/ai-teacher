@@ -111,7 +111,7 @@ void main() {
 
     await tester.scrollUntilVisible(find.text('Scan a book page'), 180,
         scrollable: find.byType(Scrollable).first);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -150));
+    await tester.ensureVisible(find.text('Scan a book page'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Scan a book page'));
     await tester.pumpAndSettle();
