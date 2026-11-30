@@ -243,7 +243,9 @@ void main() {
         tokenBudget: 220,
       );
 
-      expect(packet.includedPageNumbers.first, 3);
+      expect(packet.includedPageNumbers, contains(3));
+      expect(packet.includedPageNumbers, isNot(contains(1)));
+      expect(packet.includedPageNumbers, isNot(contains(4)));
       expect(packet.contextBlock, contains('ওহমের সূত্র'));
       expect(packet.savingsPercent, greaterThanOrEqualTo(0));
 
