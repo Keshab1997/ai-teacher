@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
+import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import 'page_study_test.dart' show LocalImagePicker, PageTeacher, studyServices;
 

@@ -680,7 +680,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                                 ],
                               )
                             : LessonRichText(
-                                data: meta?.streaming == true
+                                meta?.streaming == true
                                     ? '${turn.content} ▍'
                                     : turn.content,
                               ),

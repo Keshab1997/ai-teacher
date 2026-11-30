@@ -23,6 +23,7 @@ import 'package:app_pulse_kit/app_pulse_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 import 'package:smart_crash_diagnostics_kit/smart_crash_diagnostics_kit.dart';
@@ -32,18 +33,21 @@ import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
-class _FakeSession extends SupabaseSessionService {
-  _FakeSession() : super(url: 'https://test.supabase.co', anonKey: 'anon-key');
-
-  @override
-  bool get isConfigured => true;
-
-  @override
-  String? get accessToken => 'jwt-token';
-
-  @override
-  Future<void> ensureSession() async {}
-}
+SupabaseSessionService _makeFakeSession() => SupabaseSessionService(
+      supabaseUrl: 'https://test.supabase.co',
+      anonKey: 'anon-key',
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode(<String, dynamic>{
+            'access_token': 'jwt-token',
+            'refresh_token': 'refresh-token',
+            'expires_in': 3600,
+            'user': <String, dynamic>{'id': 'user-123', 'is_anonymous': true},
+          }),
+          200,
+        ),
+      ),
+    );
 
 class _SseHttpClient extends http.BaseClient {
   _SseHttpClient(this._responder);
@@ -179,10 +183,11 @@ void main() {
       'data: [DONE]\n\n',
     ].join();
 
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final session = _makeFakeSession();
+    addTearDown(session.dispose);
     final transport = ServerAiTransport(
-      session: _FakeSession(),
-      endpoint: 'https://test.supabase.co/functions/v1/teacher-ai',
-      anonKey: 'anon-key',
+      session: session,
       client: _SseHttpClient((req) async {
         if (req is http.Request) sentBody = req.body;
         return http.StreamedResponse(
@@ -197,7 +202,7 @@ void main() {
 
     final events = await transport.stream(
       messages: const <AiMessage>[AiMessage.user('State Ohm Law')],
-      feature: 'ai_teacher_text',
+      action: 'doubt',
       eco: true,
       compactHistory: true,
       hedged: true,
@@ -238,11 +243,11 @@ void main() {
         tokenBudget: 220,
       );
 
-      expect(packet.selectedPageNumbers.first, 3);
+      expect(packet.includedPageNumbers.first, 3);
       expect(packet.contextBlock, contains('ওহমের সূত্র'));
-      expect(packet.savedTokensVsFullDoc, greaterThanOrEqualTo(0));
+      expect(packet.savingsPercent, greaterThanOrEqualTo(0));
 
-      final longReply = 'Sure! Here is a detailed explanation:\n\n'
+      const longReply = 'Sure! Here is a detailed explanation:\n\n'
           '1. Chlorophyll absorbs sunlight in green leaves.\n'
           '2. Water and carbon dioxide combine to form glucose.\n'
           '```dart\nvoid demo() { print("very long code block"); }\n```\n'

@@ -301,11 +301,15 @@ class ServerAiTransport {
           final block = lineBuffer.substring(0, sep);
           lineBuffer = lineBuffer.substring(sep + 2);
           if (block.trim().isEmpty) continue;
-          yield* parseBlock(block);
+          for (final ev in parseBlock(block)) {
+            yield ev;
+          }
         }
       }
       if (lineBuffer.trim().isNotEmpty) {
-        yield* parseBlock(lineBuffer);
+        for (final ev in parseBlock(lineBuffer)) {
+          yield ev;
+        }
       }
       if (!emittedDone && textBuffer.isNotEmpty) {
         final full = textBuffer.toString();
