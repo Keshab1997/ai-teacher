@@ -236,6 +236,7 @@ on `AdminConsoleException.unavailable`.
 | `admin_promo_revoke(p_sha256)` | | — (deletes; one `promo.revoke` audit row) | ✅ 0020 |
 | `admin_audit_list(p_limit)` | default 30 | id, actor (email, else uuid), action, target_user_id, target_name, detail, created_at — newest first | ✅ 0020 |
 | `admin_ping()` | — | jsonb: `server_time` | ✅ 0020 |
+| `admin_server_info()` | — | jsonb: `server_time`, `latest_migration_version`, `latest_migration_name`, `migrations_applied`, `postgres_major`, `console_bundle` — the newest row of `supabase_migrations.schema_migrations` (null / 0 when the project tracks none). The Server tab's "database up to date?" check: the RPC answering proves 0021 is applied; `latest_migration_name` ≠ `admin_server_info` means the database is ahead of the build | ⏳ 0021 (`0021_admin_server_info.sql` in the repo — apply to the live project) |
 | `admin_set_subscription(p_user, p_active, p_expires_at)` | | — (also appends a `premium.grant` / `premium.revoke` audit row whose `detail` carries `active=` and `expires_at=`) | ✅ 0002, audited in 0020 |
 | `is_admin()` | — | boolean (the gate's check) | ✅ 0002 |
 
@@ -273,6 +274,7 @@ Future<void>                     createPromoCodes({required List<String> codes, 
 Future<void>                     revokePromoCode({required String sha256});
 Future<List<AdminAuditRow>>      auditLog({int limit = 30});           // needs bundle D
 Future<DateTime>                 ping();  int? lastPingMillis;         // needs bundle D
+Future<AdminServerInfo>          serverInfo();                            // needs 0021 (unavailable until then)
 Future<void>                     setSubscription({required String userId, required bool active, DateTime? expiresAt});
 ```
 
@@ -280,7 +282,13 @@ Models: `AdminUserRow` (`id`, `studentId`, `displayName`, `email`, `role`,
 `classLevel`, `board`, `isPremium`, `planId`, `planPlatform`, `expiresAt`,
 `pagesCount`, `scans30d`, `doubts30d`, `aiCalls30d`, `tokens30d`, `lastActive`,
 `createdAt`, `label`), `AdminSubscriptionRow`, `AdminUsageDay`, `AdminUsageUser`,
-`AdminActivityRow`, `AdminPromoCodeRow`, `AdminAuditRow`, `AdminDashboardStats`.
+`AdminActivityRow`, `AdminPromoCodeRow`, `AdminAuditRow`, `AdminDashboardStats`,
+`AdminServerInfo` (`serverTime`, `latestMigrationVersion`,
+`latestMigrationName`, `migrationsApplied`, `postgresMajor`, `consoleBundle`,
+`isInStep`, `isAhead`).
+`AdminConsoleService.requiredMigrationName` / `requiredMigrationFile` /
+`consoleV2MigrationFile` name the migrations the Server tab tells the owner to
+apply when `serverInfo()` / `ping()` answer `unavailable`.
 `AdminUserSort.values` = `newest`, `ai30d`, `name`.
 
 Preview: `AdminDemoConsole` (12 sample students, deterministic usage, 5 promo

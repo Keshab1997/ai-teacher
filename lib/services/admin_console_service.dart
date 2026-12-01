@@ -426,6 +426,55 @@ class AdminAuditRow {
   }
 }
 
+/// What the database says about itself (`public.admin_server_info()`, migration
+/// `0021_admin_server_info.sql`): the newest row of
+/// `supabase_migrations.schema_migrations`, how many are applied and the
+/// Postgres major — the Server tab's "is the database up to date?" check.
+class AdminServerInfo {
+  const AdminServerInfo({
+    this.serverTime,
+    this.latestMigrationVersion = '',
+    this.latestMigrationName = '',
+    this.migrationsApplied = 0,
+    this.postgresMajor = 0,
+    this.consoleBundle = '',
+  });
+
+  final DateTime? serverTime;
+
+  /// `20261201093048` — empty when the project tracks no migrations.
+  final String latestMigrationVersion;
+
+  /// `admin_server_info`, `admin_console_v2` … — empty when unknown.
+  final String latestMigrationName;
+  final int migrationsApplied;
+  final int postgresMajor;
+
+  /// The console RPC bundle the database knows about (`v2` since 0020).
+  final String consoleBundle;
+
+  /// The database has every migration this build needs. The RPC itself only
+  /// exists once [AdminConsoleService.requiredMigrationName] is applied, so a
+  /// successful call already proves the console bundle is complete; a
+  /// different newest name means the database is *ahead* of this build.
+  bool get isInStep =>
+      latestMigrationName == AdminConsoleService.requiredMigrationName;
+
+  /// The database has migrations newer than this build knows about.
+  bool get isAhead => latestMigrationName.isNotEmpty && !isInStep;
+
+  factory AdminServerInfo.fromJson(Map<String, dynamic> json) {
+    return AdminServerInfo(
+      serverTime: readDate(json['server_time']),
+      latestMigrationVersion: '${json['latest_migration_version'] ?? ''}',
+      latestMigrationName: '${json['latest_migration_name'] ?? ''}',
+      migrationsApplied: readInt(json['migrations_applied']),
+      postgresMajor: readInt(json['postgres_major']),
+      consoleBundle: '${json['console_bundle'] ?? ''}',
+    );
+  }
+}
+
 /// `null`-tolerant int reader: PostgREST sends numbers as ints, sometimes as
 /// strings, and `count(*)` values arrive as `int` or `double`.
 int readInt(Object? value) {
@@ -508,6 +557,18 @@ class AdminConsoleService {
   final String anonKey;
   final String accessToken;
   final http.Client? _client;
+
+  /// The newest database migration this build expects —
+  /// `supabase/migrations/0021_admin_server_info.sql`, recorded live as
+  /// `admin_server_info`. The Server tab compares it with
+  /// [AdminServerInfo.latestMigrationName]; while [serverInfo] answers
+  /// `unavailable`, the database is behind and that file is the one to apply.
+  static const String requiredMigrationName = 'admin_server_info';
+  static const String requiredMigrationFile = '0021_admin_server_info.sql';
+
+  /// The migration that shipped the console v2 RPCs (activity, promos, audit,
+  /// ping). When even [ping] is `unavailable`, this is the file to apply first.
+  static const String consoleV2MigrationFile = '0020_admin_console_v2.sql';
 
   bool get isConfigured =>
       supabaseUrl.trim().isNotEmpty &&
@@ -738,6 +799,23 @@ class AdminConsoleService {
 
   /// Milliseconds of the last [ping]; `null` until one ran.
   int? lastPingMillis;
+
+  /// The database's own migration status (`public.admin_server_info()`,
+  /// migration 0021): newest migration, how many are applied, Postgres major.
+  /// Throws `AdminConsoleException.unavailable` on a project that has not run
+  /// 0021 — callers then fall back to [ping] (0020) to name the missing file.
+  Future<AdminServerInfo> serverInfo() {
+    return _rpc<AdminServerInfo>(
+      'admin_server_info',
+      const <String, dynamic>{},
+      (Object? data) {
+        final List<Map<String, dynamic>> rows = _list(data);
+        final Map<String, dynamic> row =
+            rows.isEmpty ? const <String, dynamic>{} : rows.first;
+        return AdminServerInfo.fromJson(row);
+      },
+    );
+  }
 
   /// Grants or revokes premium by hand (`public.admin_set_subscription`).
   Future<void> setSubscription({

@@ -174,6 +174,21 @@ void main() {
       expect(server, isNotNull);
       expect(console.lastPingMillis, isNotNull);
     });
+
+    test('serverInfo presents the preview as a fully migrated project',
+        () async {
+      final AdminDemoConsole console = AdminDemoConsole(latency: Duration.zero);
+      final AdminServerInfo info = await console.serverInfo();
+      expect(info.serverTime, isNotNull);
+      expect(
+          info.latestMigrationName, AdminConsoleService.requiredMigrationName);
+      expect(info.latestMigrationVersion, isNotEmpty);
+      expect(info.migrationsApplied, greaterThan(0));
+      expect(info.postgresMajor, greaterThan(0));
+      expect(info.consoleBundle, 'v2');
+      expect(info.isInStep, isTrue);
+      expect(info.isAhead, isFalse);
+    });
   });
 
   group('AdminService preview mode', () {

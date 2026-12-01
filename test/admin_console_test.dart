@@ -137,6 +137,68 @@ void main() {
     expect(body['p_expires_at'], '2027-01-02T03:04:05.000Z');
   });
 
+  test('serverInfo maps the admin_server_info payload and its verdicts',
+      () async {
+    late http.Request captured;
+    String newest = 'admin_console_v2';
+    final AdminConsoleService console =
+        consoleWith((http.Request request) async {
+      captured = request;
+      return http.Response(
+        jsonEncode(<Map<String, dynamic>>[
+          <String, dynamic>{
+            'server_time': '2026-12-01T09:30:48.123Z',
+            'latest_migration_version': '20261201093048',
+            'latest_migration_name': newest,
+            'migrations_applied': 17,
+            'postgres_major': 17,
+            'console_bundle': 'v2',
+          },
+        ]),
+        200,
+      );
+    });
+
+    final AdminServerInfo behind = await console.serverInfo();
+    expect(captured.url.path, '/rest/v1/rpc/admin_server_info');
+    expect(captured.headers['Authorization'], 'Bearer jwt-admin');
+    // `readDate` converts to local time; compare the instant, not the flag.
+    expect(
+      behind.serverTime
+          ?.isAtSameMomentAs(DateTime.utc(2026, 12, 1, 9, 30, 48, 123)),
+      isTrue,
+    );
+    expect(behind.latestMigrationVersion, '20261201093048');
+    expect(behind.latestMigrationName, 'admin_console_v2');
+    expect(behind.migrationsApplied, 17);
+    expect(behind.postgresMajor, 17);
+    expect(behind.consoleBundle, 'v2');
+    // The RPC answered, so 0021 is applied; a different newest name only
+    // means the database is ahead of this build.
+    expect(behind.isInStep, isFalse);
+    expect(behind.isAhead, isTrue);
+
+    newest = AdminConsoleService.requiredMigrationName;
+    final AdminServerInfo inStep = await console.serverInfo();
+    expect(inStep.isInStep, isTrue);
+    expect(inStep.isAhead, isFalse);
+  });
+
+  test('serverInfo on a project without 0021 is unavailable, not an error',
+      () async {
+    final AdminConsoleService console = consoleWith((http.Request _) async {
+      return http.Response(
+          '{"code":"PGRST202","message":"Could not find the function '
+          'public.admin_server_info() in the schema cache"}',
+          404);
+    });
+    await expectLater(
+      console.serverInfo(),
+      throwsA(isA<AdminConsoleException>().having(
+          (AdminConsoleException e) => e.unavailable, 'unavailable', isTrue)),
+    );
+  });
+
   test('not_admin from the server becomes a friendly, flagged error', () async {
     final AdminConsoleService console = consoleWith((http.Request _) async {
       return http.Response('{"message":"not_admin"}', 403);

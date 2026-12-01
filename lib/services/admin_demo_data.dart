@@ -625,6 +625,17 @@ class AdminDemoData {
           'ok': true,
           'server_time': _iso(DateTime.now().toUtc()),
         };
+      case 'admin_server_info':
+        // The preview pretends every console migration is applied — the same
+        // answer a healthy live project gives after 0021.
+        return <String, dynamic>{
+          'server_time': _iso(DateTime.now().toUtc()),
+          'latest_migration_version': '20261201120000',
+          'latest_migration_name': 'admin_server_info',
+          'migrations_applied': 18,
+          'postgres_major': 17,
+          'console_bundle': 'v2',
+        };
       default:
         throw StateError('Unknown demo RPC $fn');
     }
