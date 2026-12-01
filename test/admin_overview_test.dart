@@ -270,12 +270,15 @@ void main() {
         (tester) async {
       tall(tester);
       final TeacherServices s = await services();
-      await tester.pumpWidget(app(s, 'server-ping', 7));
+      await tester.pumpWidget(app(s, 'server-ping', 8));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Supabase reachable'), findsOneWidget);
       expect(find.textContaining('ms'), findsWidgets);
-      expect(find.byTooltip('Retry'), findsOneWidget);
+      // The ping row's Retry plus the new schema card's Retry.
+      expect(find.byTooltip('Retry'), findsNWidgets(2));
+      // The schema card renders above the ping row (demo = in step).
+      expect(find.textContaining('Database up to date'), findsOneWidget);
       // The four static rows stay below.
       expect(find.text('AI Key Hub'), findsOneWidget);
       expect(find.text('Supabase (app backend)'), findsOneWidget);
@@ -285,7 +288,7 @@ void main() {
     });
   });
 
-  testWidgets('no overflow at 360 px with 1.3× text on all three tabs',
+  testWidgets('no overflow at 360 px with 1.3× text on all four tabs',
       (tester) async {
     tester.view.physicalSize = const Size(360, 2600);
     tester.view.devicePixelRatio = 1.0;
@@ -333,6 +336,20 @@ void main() {
                 ),
             home: const AdminHomeScreen(
                 key: ValueKey<String>('overflow-7'), initialTabIndex: 7))));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(TeacherScope(
+        services: s,
+        child: MaterialApp(
+            theme: AppTheme.light(),
+            builder: (BuildContext context, Widget? child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(1.3)),
+                  child: child!,
+                ),
+            home: const AdminHomeScreen(
+                key: ValueKey<String>('overflow-8'), initialTabIndex: 8))));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

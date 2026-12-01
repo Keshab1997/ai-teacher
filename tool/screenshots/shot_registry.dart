@@ -225,6 +225,14 @@ final List<Shot> shots = <Shot>[
       name: 'admin_promos',
       logicalSize: const Size(390, 1100),
       build: () => const AdminHomeScreen(initialTabIndex: 6)),
+  Shot(
+      name: 'admin_audit',
+      logicalSize: const Size(390, 1100),
+      build: () => const AdminHomeScreen(initialTabIndex: 7)),
+  Shot(
+      name: 'admin_server',
+      logicalSize: const Size(390, 1100),
+      build: () => const AdminHomeScreen(initialTabIndex: 8)),
   Shot(name: 'admin_gate', build: () => const AdminGateScreen()),
   Shot(
     name: 'settings',

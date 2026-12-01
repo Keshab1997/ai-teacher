@@ -10,6 +10,7 @@ import '../../services/admin_console_service.dart';
 import '../../services/admin_service.dart';
 import '../../services/teacher_services.dart';
 import '../../theme/app_theme.dart';
+import 'admin_audit_screen.dart';
 import 'admin_console_widgets.dart';
 import 'admin_subscriptions_screen.dart';
 import 'admin_usage_screen.dart';
@@ -25,12 +26,13 @@ import 'admin_users_screen.dart';
 /// * **App config** — welcome video, notice banner, free-tier meters,
 ///   maintenance mode (saved locally, pushed to Supabase when configured).
 /// * **Promo codes** — generate `AIT-XXXX-XXXX` codes + SHA-256 hashes.
+/// * **Audit** — every admin action: grants, revokes, promo codes, config.
 /// * **Server** — what is configured, and the exact steps still missing.
 class AdminHomeScreen extends StatelessWidget {
   const AdminHomeScreen({super.key, this.initialTabIndex = 0, this.onLocked});
 
-  /// Which tab is open first (0 Overview … 7 Server) — used by the screenshot
-  /// harness and the `?admin=demo` link to land on a given tab.
+  /// Which tab is open first (0 Overview … 7 Audit, 8 Server) — used by the
+  /// screenshot harness and the `?admin=demo` link to land on a given tab.
   final int initialTabIndex;
 
   /// Called instead of `pop()` when this screen is the app's root route (the
@@ -51,8 +53,8 @@ class AdminHomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
     return DefaultTabController(
-      length: 8,
-      initialIndex: initialTabIndex.clamp(0, 7),
+      length: 9,
+      initialIndex: initialTabIndex.clamp(0, 8),
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Admin console'),
@@ -74,6 +76,7 @@ class AdminHomeScreen extends StatelessWidget {
               Tab(text: 'API keys'),
               Tab(text: 'App config'),
               Tab(text: 'Promos'),
+              Tab(text: 'Audit'),
               Tab(text: 'Server'),
             ],
           ),
@@ -92,6 +95,7 @@ class AdminHomeScreen extends StatelessWidget {
                   _KeysTab(),
                   _ConfigTab(),
                   _PromosTab(),
+                  AdminAuditScreen(),
                   _ServerTab(),
                 ],
               ),
@@ -1494,6 +1498,33 @@ class _PromoRow extends StatelessWidget {
 
 // ────────────────────────────── Server ──────────────────────────────────────
 
+/// Outcome of the one-shot database schema check above the ping row
+/// (`admin_server_info()`, migration `0021_admin_server_info.sql`).
+class _SchemaReport {
+  const _SchemaReport({
+    this.info,
+    this.v2Present,
+    required this.isInStep,
+    this.error,
+  });
+
+  /// What `admin_server_info()` answered — non-null when the RPC exists.
+  final AdminServerInfo? info;
+
+  /// Only set when the RPC is missing (not applied yet): whether `admin_ping()`
+  /// works, i.e. the console v2 bundle
+  /// ([AdminConsoleService.consoleV2MigrationFile]) is applied but the schema
+  /// RPC ([AdminConsoleService.requiredMigrationFile]) is not (`true`), or
+  /// neither is (`false`).
+  final bool? v2Present;
+
+  final bool isInStep;
+
+  /// Anything else that went wrong (non-"not found" failure, or the
+  /// `admin_ping()` probe failed for a different reason).
+  final Object? error;
+}
+
 class _ServerTab extends StatefulWidget {
   const _ServerTab();
 
@@ -1504,6 +1535,7 @@ class _ServerTab extends StatefulWidget {
 class _ServerTabState extends State<_ServerTab> {
   AdminConsoleService? _console;
   Future<DateTime>? _pingFuture;
+  Future<_SchemaReport>? _schemaFuture;
 
   @override
   void didChangeDependencies() {
@@ -1513,14 +1545,49 @@ class _ServerTabState extends State<_ServerTab> {
     _console ??= TeacherScope.of(context).admin.console();
     if (_console != null) {
       _pingFuture ??= _ping();
+      _schemaFuture ??= _checkSchema();
     }
   }
 
   Future<DateTime> _ping() => _console!.ping();
 
+  /// One-shot schema check for the card above the ping row. Never throws;
+  /// every outcome is rendered.
+  Future<_SchemaReport> _checkSchema() async {
+    final AdminConsoleService console = _console!;
+    try {
+      final AdminServerInfo info = await console.serverInfo();
+      return _SchemaReport(info: info, isInStep: info.isInStep);
+    } on AdminConsoleException catch (error) {
+      if (error.unavailable) {
+        // The schema RPC itself is missing — figure out whether the console v2
+        // bundle is there at all by probing `admin_ping()`.
+        try {
+          await console.ping();
+          // 0020 applied, only 0021 is missing.
+          return const _SchemaReport(v2Present: true, isInStep: false);
+        } on AdminConsoleException catch (pingError) {
+          if (pingError.unavailable) {
+            // Neither migration is applied.
+            return const _SchemaReport(v2Present: false, isInStep: false);
+          }
+          return _SchemaReport(isInStep: false, error: pingError.message);
+        } catch (pingError) {
+          return _SchemaReport(isInStep: false, error: '$pingError');
+        }
+      }
+      return _SchemaReport(isInStep: false, error: error.message);
+    } catch (error) {
+      return _SchemaReport(isInStep: false, error: '$error');
+    }
+  }
+
   void _retry() {
     if (_console == null) return;
-    setState(() => _pingFuture = _ping());
+    setState(() {
+      _pingFuture = _ping();
+      _schemaFuture = _checkSchema();
+    });
   }
 
   @override
@@ -1559,13 +1626,17 @@ class _ServerTabState extends State<_ServerTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: <Widget>[
-        if (console != null)
+        if (console != null) ...<Widget>[
+          _SchemaCard(
+            future: _schemaFuture ??= _checkSchema(),
+            onRetry: _retry,
+          ),
           _PingRow(
             future: _pingFuture ??= _ping(),
             console: console,
             onRetry: _retry,
-          )
-        else
+          ),
+        ] else
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: _EmptyNote(
@@ -1712,6 +1783,158 @@ class _PingRow extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh_rounded, size: 20),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Database schema verdict for the Server tab (`admin_server_info()`):
+/// mint when in step / ahead of the build, marigold when the schema RPC is
+/// missing but the console v2 bundle is in, coral when neither is — with the
+/// exact file to apply.
+class _SchemaCard extends StatelessWidget {
+  const _SchemaCard({required this.future, required this.onRetry});
+
+  final Future<_SchemaReport> future;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_SchemaReport>(
+      future: future,
+      builder: (BuildContext context, AsyncSnapshot<_SchemaReport> snap) {
+        final Widget icon;
+        final Color tint;
+        final String title;
+        final String subtitle;
+        if (snap.connectionState == ConnectionState.waiting) {
+          icon = const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          );
+          tint = AppColors.marigold;
+          title = 'Database schema…';
+          subtitle = 'Calling '
+              '${AdminConsoleService.requiredMigrationName}()…';
+        } else if (snap.hasError) {
+          icon = const Icon(
+            Icons.error_outline_rounded,
+            color: AppColors.coral,
+            size: 20,
+          );
+          tint = AppColors.coral;
+          title = 'Database schema';
+          subtitle = 'Schema check failed: ${snap.error}';
+        } else {
+          final _SchemaReport report = snap.requireData;
+          final AdminServerInfo? info = report.info;
+          if (info != null && report.isInStep) {
+            icon = const Icon(
+              Icons.check_circle_rounded,
+              color: AppColors.mint,
+              size: 20,
+            );
+            tint = AppColors.mint;
+            title = 'Database up to date';
+            subtitle = 'Latest migration `${info.latestMigrationName}` '
+                '(`${info.latestMigrationVersion}`) · '
+                '${info.migrationsApplied} applied · '
+                'Postgres ${info.postgresMajor}';
+          } else if (info != null && info.isAhead) {
+            icon = const Icon(
+              Icons.check_circle_rounded,
+              color: AppColors.mint,
+              size: 20,
+            );
+            tint = AppColors.mint;
+            title = 'Database is ahead of this build';
+            subtitle = 'Latest migration `${info.latestMigrationName}` — '
+                'update the app when convenient';
+          } else if (info != null) {
+            // RPC answered but reports no tracked migrations — unusual.
+            icon = const Icon(
+              Icons.info_outline_rounded,
+              color: AppColors.marigold,
+              size: 20,
+            );
+            tint = AppColors.marigold;
+            title = 'Database reports no tracked migrations';
+            subtitle = 'Postgres ${info.postgresMajor} · expected '
+                '`${AdminConsoleService.requiredMigrationName}` '
+                '(`${AdminConsoleService.requiredMigrationFile}`).';
+          } else if (report.v2Present == true) {
+            icon = const Icon(
+              Icons.warning_amber_rounded,
+              color: AppColors.marigold,
+              size: 20,
+            );
+            tint = AppColors.marigold;
+            title = 'Database is one migration behind';
+            subtitle = '0020 applied, but '
+                '`${AdminConsoleService.requiredMigrationFile}` is missing — '
+                'apply it (Supabase → SQL editor)';
+          } else if (report.v2Present == false) {
+            icon = const Icon(
+              Icons.error_outline_rounded,
+              color: AppColors.coral,
+              size: 20,
+            );
+            tint = AppColors.coral;
+            title = 'Console RPCs missing';
+            subtitle = 'Console RPCs missing — apply '
+                '`${AdminConsoleService.consoleV2MigrationFile}`, then '
+                '`${AdminConsoleService.requiredMigrationFile}`';
+          } else {
+            icon = const Icon(
+              Icons.error_outline_rounded,
+              color: AppColors.coral,
+              size: 20,
+            );
+            tint = AppColors.coral;
+            title = 'Database schema';
+            subtitle = 'Schema check failed: ${report.error}';
+          }
+        }
+        return Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SizedBox(width: 20, child: Center(child: icon)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(title,
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        height: 1.45,
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Retry',
+                visualDensity: VisualDensity.compact,
+                onPressed: onRetry,
+                icon: Icon(Icons.refresh_rounded, size: 20, color: tint),
               ),
             ],
           ),
