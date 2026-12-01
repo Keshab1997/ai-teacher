@@ -553,7 +553,10 @@ in seconds; the stored v8 body simply never took effect. `teacher-ai` **v9**
 step ran; `formatToday` has an Intl-free twin (`formatTodayManual`, tested
 equal to the Intl path for every hour of 2026–27) as a fallback; every
 swallowed grounding error is `console.error`-ed; `bundle_teacher_ai.py`
-hoists `npm:` imports to the top and stamps the build id. Tests: 24/24 Deno.
+hoists `npm:` imports to the top and stamps the build id. v11: the
+`ai_search_cache` upsert is handed to `EdgeRuntime.waitUntil` — a floating
+promise is dropped when the isolate freezes at the end of the response, so
+v9/v10 never wrote a cache row. Tests: 24/24 Deno.
 Guest verification: date question ✓, routine question → "১৫ ফেব্রুয়ারি, ২০২৭"
 with an ABP Ananda source ✓.
 

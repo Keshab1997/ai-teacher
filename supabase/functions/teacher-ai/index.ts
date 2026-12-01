@@ -111,18 +111,24 @@ async function ground(query: string): Promise<GroundResult | null> {
         console.error('teacher_ai_news_fetch_empty', cleaned);
         return null;
       }
-      // Fire and forget: a cache miss must never delay or fail the answer.
-      void Promise.resolve(
-        db.from('ai_search_cache').upsert(
-          {
-            query_hash: key,
-            engine: 'google_news_rss',
-            result: result as unknown as Record<string, unknown>,
-            fetched_at: new Date().toISOString(),
-          },
-          { onConflict: 'query_hash' },
-        ),
-      ).catch(() => {});
+      // Fire and forget — but handed to EdgeRuntime.waitUntil, because the
+      // isolate is frozen the moment the response leaves and a bare floating
+      // promise is dropped with it (the first live deploy never wrote a row).
+      runWaitUntil(
+        Promise.resolve(
+          db.from('ai_search_cache').upsert(
+            {
+              query_hash: key,
+              engine: 'google_news_rss',
+              result: result as unknown as Record<string, unknown>,
+              fetched_at: new Date().toISOString(),
+            },
+            { onConflict: 'query_hash' },
+          ),
+        ).catch((error) => {
+          console.error('teacher_ai_cache_write_failed', String(error));
+        }),
+      );
       return result;
     } catch {
       return null;
