@@ -304,6 +304,8 @@ class AdminAiRequest {
 
   final String userId;
   final String displayName;
+
+  /// Local time — [readDate] normalises what PostgREST returns.
   final DateTime createdAt;
 
   /// `inspect`, `scan` or `doubt`.

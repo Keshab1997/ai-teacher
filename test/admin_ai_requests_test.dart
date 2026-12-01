@@ -22,7 +22,11 @@ void main() {
       expect(row.sources, 6);
       expect(row.latencyMs, 6120);
       expect(row.createdAt.year, 2026);
-      expect(row.createdAt.isUtc, isTrue);
+      // readDate() normalises to local time; compare the instant, not the zone.
+      expect(
+        row.createdAt.millisecondsSinceEpoch,
+        DateTime.utc(2026, 12, 1, 12, 26, 39, 782).millisecondsSinceEpoch,
+      );
     });
 
     test('a plain answer has no grounding fields and still parses', () {
