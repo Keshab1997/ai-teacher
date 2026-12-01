@@ -1,6 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { makeTeacherHandler } from './handler.ts';
-import { cacheKey, fetchGoogleNews, type GroundResult, type GroundSettings } from './grounding.ts';
+import {
+  cacheKey,
+  fetchGoogleNews,
+  type GroundResult,
+  type GroundSettings,
+} from './grounding.ts';
 
 const db = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -16,7 +21,8 @@ interface EdgeRuntimeLike {
 
 function runWaitUntil(task: Promise<unknown>): Promise<unknown> {
   const safe = task.catch(() => {});
-  const rt = (globalThis as unknown as { EdgeRuntime?: EdgeRuntimeLike }).EdgeRuntime;
+  const rt =
+    (globalThis as unknown as { EdgeRuntime?: EdgeRuntimeLike }).EdgeRuntime;
   if (rt && typeof rt.waitUntil === 'function') {
     try {
       rt.waitUntil(safe);
@@ -57,7 +63,8 @@ async function loadGroundSettings(): Promise<GroundSettings> {
     };
     settingsCache = { at: Date.now(), value };
     return value;
-  } catch {
+  } catch (error) {
+    console.error('teacher_ai_settings_load_failed', String(error));
     return DEFAULT_SETTINGS;
   }
 }
@@ -93,11 +100,17 @@ async function ground(query: string): Promise<GroundResult | null> {
         .select('result,fetched_at')
         .eq('query_hash', key)
         .maybeSingle();
-      if (hit && Date.parse(String(hit.fetched_at)) > Date.now() - SEARCH_CACHE_TTL_MS) {
+      if (
+        hit &&
+        Date.parse(String(hit.fetched_at)) > Date.now() - SEARCH_CACHE_TTL_MS
+      ) {
         return hit.result as GroundResult;
       }
       const result = await fetchGoogleNews(cleaned, { timeoutMs: 4000 });
-      if (!result) return null;
+      if (!result) {
+        console.error('teacher_ai_news_fetch_empty', cleaned);
+        return null;
+      }
       // Fire and forget: a cache miss must never delay or fail the answer.
       void Promise.resolve(
         db.from('ai_search_cache').upsert(
@@ -118,7 +131,9 @@ async function ground(query: string): Promise<GroundResult | null> {
   try {
     return await Promise.race([
       work,
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), GROUND_BUDGET_MS)),
+      new Promise<null>((resolve) =>
+        setTimeout(() => resolve(null), GROUND_BUDGET_MS)
+      ),
     ]);
   } catch {
     return null;
@@ -126,7 +141,7 @@ async function ground(query: string): Promise<GroundResult | null> {
 }
 
 Deno.serve(makeTeacherHandler({
-  authenticate: async jwt => {
+  authenticate: async (jwt) => {
     const { data, error } = await db.auth.getUser(jwt);
     if (error || !data.user) return null;
     if (!data.user.is_anonymous) {
@@ -140,7 +155,8 @@ Deno.serve(makeTeacherHandler({
           .eq('user_id', data.user.id)
           .maybeSingle();
         const now = Date.now();
-        const notExpired = !sub?.expires_at || Date.parse(String(sub.expires_at)) > now;
+        const notExpired = !sub?.expires_at ||
+          Date.parse(String(sub.expires_at)) > now;
         const verifiedAgeMs = sub?.play_verified_at
           ? now - Date.parse(String(sub.play_verified_at))
           : Number.POSITIVE_INFINITY;
@@ -151,16 +167,19 @@ Deno.serve(makeTeacherHandler({
           notExpired &&
           verifiedAgeMs > PLAY_REVERIFY_WINDOW_MS
         ) {
-          await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/verify-purchase`, {
-            method: 'POST',
-            signal: AbortSignal.timeout(15000),
-            headers: {
-              Authorization: `Bearer ${jwt}`,
-              apikey: Deno.env.get('SUPABASE_ANON_KEY')!,
-              'Content-Type': 'application/json',
+          await fetch(
+            `${Deno.env.get('SUPABASE_URL')}/functions/v1/verify-purchase`,
+            {
+              method: 'POST',
+              signal: AbortSignal.timeout(15000),
+              headers: {
+                Authorization: `Bearer ${jwt}`,
+                apikey: Deno.env.get('SUPABASE_ANON_KEY')!,
+                'Content-Type': 'application/json',
+              },
+              body: '{"action":"sync"}',
             },
-            body: '{"action":"sync"}',
-          });
+          );
         }
       } catch (_) {
         /* Existing SQL lease expiry remains authoritative. */
@@ -168,8 +187,9 @@ Deno.serve(makeTeacherHandler({
     }
     return data.user.id;
   },
-  configured: () => !!Deno.env.get('TEACHER_HUB_TOKEN') && !!Deno.env.get('TEACHER_HUB_APP_ID'),
-  reserve: async args => {
+  configured: () =>
+    !!Deno.env.get('TEACHER_HUB_TOKEN') && !!Deno.env.get('TEACHER_HUB_APP_ID'),
+  reserve: async (args) => {
     const { data, error } = await db.rpc('reserve_teacher_ai', args);
     if (error) throw error;
     return data;
@@ -187,17 +207,18 @@ Deno.serve(makeTeacherHandler({
       })(),
     );
   },
-  hub: payload => fetch('https://ai-key-hub-pi.vercel.app/functions/v1/ai-chat', {
-    method: 'POST',
-    signal: AbortSignal.timeout(90000),
-    headers: {
-      'Content-Type': 'application/json',
-      ...(payload.stream === true ? { Accept: 'text/event-stream' } : {}),
-      'x-app-id': Deno.env.get('TEACHER_HUB_APP_ID')!,
-      'x-app-token': Deno.env.get('TEACHER_HUB_TOKEN')!,
-    },
-    body: JSON.stringify(payload),
-  }),
+  hub: (payload) =>
+    fetch('https://ai-key-hub-pi.vercel.app/functions/v1/ai-chat', {
+      method: 'POST',
+      signal: AbortSignal.timeout(90000),
+      headers: {
+        'Content-Type': 'application/json',
+        ...(payload.stream === true ? { Accept: 'text/event-stream' } : {}),
+        'x-app-id': Deno.env.get('TEACHER_HUB_APP_ID')!,
+        'x-app-token': Deno.env.get('TEACHER_HUB_TOKEN')!,
+      },
+      body: JSON.stringify(payload),
+    }),
   settings: loadGroundSettings,
   ground,
 }));

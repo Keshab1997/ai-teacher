@@ -1,19 +1,24 @@
 import {
   buildSearchQuery,
   formatToday,
+  type GroundResult,
+  type GroundSettings,
   isTimeSensitive,
   mergeIntoSystem,
   renderCalendar,
   renderContext,
-  type GroundResult,
-  type GroundSettings,
 } from './grounding.ts';
 
 type Json = Record<string, unknown>;
 export interface TeacherGateDeps {
   authenticate: (jwt: string) => Promise<string | null>;
   reserve: (args: Json) => Promise<Json>;
-  finish: (id: string, user: string, status: string, response: Json | null) => Promise<void>;
+  finish: (
+    id: string,
+    user: string,
+    status: string,
+    response: Json | null,
+  ) => Promise<void>;
   hub: (payload: Json) => Promise<Response>;
   configured: () => boolean;
   /** app_config: the search switch and the owner's board calendar. */
@@ -21,28 +26,41 @@ export interface TeacherGateDeps {
   /** Live news lookup for one query — index.ts owns the cache and the limiter. */
   ground?: (query: string) => Promise<GroundResult | null>;
 }
+/** Stamp on every response (tool/bundle_teacher_ai.py fills it in): proves which build served a request. */
+export const TEACHER_AI_BUILD = '__TEACHER_AI_BUILD__';
 const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization,apikey,content-type,x-client-info,accept',
+  'Access-Control-Allow-Headers':
+    'authorization,apikey,content-type,x-client-info,accept',
   'Access-Control-Allow-Methods': 'POST,OPTIONS',
 };
-const reply = (data: Json, status = 200) =>
+const reply = (data: Json, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    headers: {
+      ...cors,
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      'x-teacher-ai-build': TEACHER_AI_BUILD,
+      ...extra,
+    },
   });
 const sseHeaders = {
   ...cors,
+  'x-teacher-ai-build': TEACHER_AI_BUILD,
   'Content-Type': 'text/event-stream; charset=utf-8',
   'Cache-Control': 'no-cache, no-store, no-transform',
   Connection: 'keep-alive',
   'X-Accel-Buffering': 'no',
 };
 const encodeSse = (event: string, data: Json): Uint8Array =>
-  new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  new TextEncoder().encode(
+    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
+  );
 const uuid = (v: unknown) =>
   typeof v === 'string' &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    .test(v);
 
 async function body(req: Request): Promise<Json> {
   const reader = req.body?.getReader();
@@ -70,22 +88,29 @@ async function body(req: Request): Promise<Json> {
 }
 
 function messages(value: unknown): { value: unknown[]; image: boolean } {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 80) throw new Error('messages');
+  if (!Array.isArray(value) || value.length < 1 || value.length > 80) {
+    throw new Error('messages');
+  }
   let text = 0,
     images = 0;
   for (const m of value) {
-    if (!m || !['system', 'user', 'assistant'].includes(m.role)) throw new Error('role');
+    if (!m || !['system', 'user', 'assistant'].includes(m.role)) {
+      throw new Error('role');
+    }
     if (typeof m.content === 'string') text += m.content.length;
     else if (Array.isArray(m.content) && m.content.length <= 4) {
       for (const p of m.content) {
-        if (p?.type === 'text' && typeof p.text === 'string') text += p.text.length;
-        else if (
+        if (p?.type === 'text' && typeof p.text === 'string') {
+          text += p.text.length;
+        } else if (
           p?.type === 'image_url' &&
           typeof p.image_url?.url === 'string' &&
-          /^data:image\/(jpeg|png);base64,[a-zA-Z0-9+/=]+$/.test(p.image_url.url)
-        )
+          /^data:image\/(jpeg|png);base64,[a-zA-Z0-9+/=]+$/.test(
+            p.image_url.url,
+          )
+        ) {
           images++;
-        else throw new Error('part');
+        } else throw new Error('part');
       }
     } else throw new Error('content');
   }
@@ -103,7 +128,9 @@ function lastUserText(value: unknown): string {
     if (Array.isArray(message.content)) {
       return message.content
         .map((part) =>
-          part && (part as Json).type === 'text' ? String((part as Json).text ?? '') : ''
+          part && (part as Json).type === 'text'
+            ? String((part as Json).text ?? '')
+            : ''
         )
         .filter((text) => text !== '')
         .join(' ');
@@ -114,16 +141,22 @@ function lastUserText(value: unknown): string {
 }
 
 function sanitizeAnswer(data: Json, fallbackText = ''): Json {
-  const text = typeof data.text === 'string' && data.text.length > 0 ? data.text : fallbackText;
+  const text = typeof data.text === 'string' && data.text.length > 0
+    ? data.text
+    : fallbackText;
   const out: Json = {
     text,
     provider: String(data.provider ?? 'hub'),
     model: String(data.model ?? ''),
-    usage: typeof data.usage === 'object' && data.usage !== null ? data.usage : {},
+    usage: typeof data.usage === 'object' && data.usage !== null
+      ? data.usage
+      : {},
   };
   if (typeof data.cached === 'boolean') out.cached = data.cached;
   if (typeof data.hedged === 'boolean') out.hedged = data.hedged;
-  if (typeof data.saved_tokens === 'number') out.saved_tokens = data.saved_tokens;
+  if (typeof data.saved_tokens === 'number') {
+    out.saved_tokens = data.saved_tokens;
+  }
   if (typeof data.latency_ms === 'number') out.latency_ms = data.latency_ms;
   if (typeof data.attempts === 'number') out.attempts = data.attempts;
   // Grounding flags survive a re-sanitize (streamed answers are sanitized twice).
@@ -132,7 +165,10 @@ function sanitizeAnswer(data: Json, fallbackText = ''): Json {
   return out;
 }
 
-function instantCachedSse(cached: Json): Response {
+function instantCachedSse(
+  cached: Json,
+  extra: Record<string, string> = {},
+): Response {
   const safe = sanitizeAnswer(cached);
   const text = String(safe.text ?? '');
   const stream = new ReadableStream<Uint8Array>({
@@ -152,13 +188,22 @@ function instantCachedSse(cached: Json): Response {
       controller.close();
     },
   });
-  return new Response(stream, { status: 200, headers: sseHeaders });
+  return new Response(stream, {
+    status: 200,
+    headers: { ...sseHeaders, ...extra },
+  });
 }
 
 export function makeTeacherHandler(deps: TeacherGateDeps) {
   return async (req: Request): Promise<Response> => {
-    if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
-    if (req.method !== 'POST') return reply({ error: 'method_not_allowed' }, 405);
+    if (req.method === 'OPTIONS') {
+      return new Response('ok', {
+        headers: { ...cors, 'x-teacher-ai-build': TEACHER_AI_BUILD },
+      });
+    }
+    if (req.method !== 'POST') {
+      return reply({ error: 'method_not_allowed' }, 405);
+    }
     const jwt = req.headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1];
     if (!jwt) return reply({ error: 'invalid_token' }, 401);
     let user: string | null;
@@ -168,7 +213,9 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
       return reply({ error: 'auth_unavailable' }, 503);
     }
     if (!user) return reply({ error: 'invalid_token' }, 401);
-    if (!deps.configured()) return reply({ error: 'server_not_configured' }, 503);
+    if (!deps.configured()) {
+      return reply({ error: 'server_not_configured' }, 503);
+    }
 
     let input: Json, payload: Json;
     let wantStream = false;
@@ -186,8 +233,9 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
       const eco = input.eco === true;
       const compactHistory = input.compact_history === true;
       const hedged = input.hedged === true;
-      const tier =
-        input.tier === 'fast' || input.tier === 'smart' ? String(input.tier) : undefined;
+      const tier = input.tier === 'fast' || input.tier === 'smart'
+        ? String(input.tier)
+        : undefined;
       // Model/tools/token budgets are server policy, never arbitrary client options.
       // Give ample room (4096 normal / 1200 eco) because Gemini 2.5/3 counts
       // internal thinking tokens + multi-token Indic scripts inside max_tokens.
@@ -214,14 +262,15 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
       new TextEncoder().encode(JSON.stringify(hashPayload)),
     );
     const hash = Array.from(new Uint8Array(digest))
-      .map(b => b.toString(16).padStart(2, '0'))
+      .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
 
     // Scope non-inspect turns to their unique `request_id` so multi-turn Chat
     // Studio sessions and retries after a stopped scan never collide on
     // `unique(user_id, study_id, action)`, while exact replays still hit `request_id`.
-    const effectiveStudyId =
-      input.action === 'inspect' ? input.study_id : input.request_id;
+    const effectiveStudyId = input.action === 'inspect'
+      ? input.study_id
+      : input.request_id;
 
     let reservation: Json;
     try {
@@ -241,8 +290,8 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
         reservation.error === 'premium_required'
           ? 402
           : reservation.error === 'ai_paused'
-            ? 503
-            : 409,
+          ? 503
+          : 409,
       );
     }
     if (reservation.cached) {
@@ -250,7 +299,9 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
         ? instantCachedSse(reservation.cached as Json)
         : reply(reservation.cached as Json);
     }
-    if (reservation.reserved !== true) return reply({ error: 'gate_unavailable' }, 503);
+    if (reservation.reserved !== true) {
+      return reply({ error: 'gate_unavailable' }, 503);
+    }
 
     const requestId = String(input.request_id);
 
@@ -262,6 +313,9 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
     // ORIGINAL payload, so replays still hit the request cache.
     let grounded = false;
     let sources = 0;
+    // Reported as `x-teacher-ai-grounding`, so one curl tells which step ran
+    // (date → +calendar → +news:N) and, as a short code, why the rest did not.
+    let groundStage = 'date';
     const tagGrounded = (answer: Json): Json =>
       grounded ? { ...answer, grounded: true, sources } : answer;
     try {
@@ -274,13 +328,17 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
       };
       try {
         settings = (await deps.settings?.()) ?? settings;
-      } catch {
+      } catch (error) {
         // Defaults keep the date; only the optional extras are lost.
+        console.error('teacher_ai_settings_failed', String(error));
       }
       const lastUser = lastUserText(input.messages);
       const bengali = /[\u0980-\u09FF]/.test(lastUser);
       const calendar = renderCalendar(settings, bengali);
-      if (calendar) addition += `\n\n${calendar}`;
+      if (calendar) {
+        addition += `\n\n${calendar}`;
+        groundStage = 'date+calendar';
+      }
       if (
         input.action === 'doubt' &&
         settings.realtimeSearchEnabled &&
@@ -293,25 +351,39 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
             addition += `\n\n${renderContext(news, today)}`;
             grounded = true;
             sources = news.items.length;
+            groundStage += `+news:${sources}`;
+          } else {
+            groundStage += '+news:none';
+            console.error('teacher_ai_news_empty', query);
           }
-        } catch {
+        } catch (error) {
           // never fail the request over grounding
+          groundStage += '+news:error';
+          console.error('teacher_ai_ground_failed', String(error));
         }
       }
       payload = {
         ...payload,
         messages: mergeIntoSystem(payload.messages as unknown[], addition),
       };
-    } catch {
+    } catch (error) {
       // An ungrounded answer is still an answer.
+      groundStage = `error:${
+        String(error).replace(/[^A-Za-z0-9: ._()-]/g, '').slice(0, 90)
+      }`;
+      console.error('teacher_ai_grounding_failed', String(error));
     }
+    const groundHeaders = { 'x-teacher-ai-grounding': groundStage };
 
     try {
       const upstream = await deps.hub(payload);
       if (!upstream.ok) throw new Error('upstream');
-      const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
+      const contentType = (upstream.headers.get('content-type') ?? '')
+        .toLowerCase();
 
-      if (wantStream && contentType.includes('text/event-stream') && upstream.body) {
+      if (
+        wantStream && contentType.includes('text/event-stream') && upstream.body
+      ) {
         const reader = upstream.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
@@ -326,7 +398,8 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
         const settleOnce = async (ok: boolean, ans: Json | null) => {
           if (settled) return;
           settled = true;
-          await deps.finish(requestId, user!, ok ? 'succeeded' : 'failed', ans).catch(() => {});
+          await deps.finish(requestId, user!, ok ? 'succeeded' : 'failed', ans)
+            .catch(() => {});
         };
 
         const readChunkWithTimeout = async (timeoutMs = 35000) => {
@@ -335,7 +408,10 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
             return await Promise.race([
               reader.read(),
               new Promise<never>((_, reject) => {
-                timer = setTimeout(() => reject(new Error('stream_idle_timeout')), timeoutMs);
+                timer = setTimeout(
+                  () => reject(new Error('stream_idle_timeout')),
+                  timeoutMs,
+                );
               }),
             ]);
           } finally {
@@ -366,7 +442,9 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
           }
 
           if (eventName === 'meta') {
-            if (typeof parsed.provider === 'string') currentProvider = parsed.provider;
+            if (typeof parsed.provider === 'string') {
+              currentProvider = parsed.provider;
+            }
             if (typeof parsed.model === 'string') currentModel = parsed.model;
             currentCached = parsed.cached === true;
             currentHedged = parsed.hedged === true;
@@ -386,7 +464,9 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
             );
           } else if (eventName === 'delta') {
             const chunk = typeof parsed.text === 'string' ? parsed.text : '';
-            if (chunk.length > 0 && accumulated.length + chunk.length <= 100000) {
+            if (
+              chunk.length > 0 && accumulated.length + chunk.length <= 100000
+            ) {
               accumulated += chunk;
               controller.enqueue(encodeSse('delta', { text: chunk }));
             }
@@ -462,18 +542,21 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
                 trimmed.length > 0,
                 trimmed.length > 0
                   ? tagGrounded(
-                      sanitizeAnswer(
-                        { provider: currentProvider, model: currentModel },
-                        trimmed,
-                      ),
-                    )
+                    sanitizeAnswer(
+                      { provider: currentProvider, model: currentModel },
+                      trimmed,
+                    ),
+                  )
                   : null,
               );
               if (trimmed.length === 0) {
                 try {
                   controller.enqueue(
                     encodeSse('error', {
-                      error: { code: 'ai_unavailable', message: 'ai_unavailable' },
+                      error: {
+                        code: 'ai_unavailable',
+                        message: 'ai_unavailable',
+                      },
                     }),
                   );
                 } catch {
@@ -500,25 +583,33 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
               trimmed.length > 0,
               trimmed.length > 0
                 ? tagGrounded(
-                    sanitizeAnswer(
-                      { provider: currentProvider, model: currentModel },
-                      trimmed,
-                    ),
-                  )
+                  sanitizeAnswer(
+                    { provider: currentProvider, model: currentModel },
+                    trimmed,
+                  ),
+                )
                 : null,
             );
           },
         });
-        return new Response(stream, { status: 200, headers: sseHeaders });
+        return new Response(stream, {
+          status: 200,
+          headers: { ...sseHeaders, ...groundHeaders },
+        });
       }
 
       const data = (await upstream.json()) as Json;
-      if (typeof data.text !== 'string' || !data.text.trim() || data.text.length > 100000) {
+      if (
+        typeof data.text !== 'string' || !data.text.trim() ||
+        data.text.length > 100000
+      ) {
         throw new Error('answer');
       }
       const answer = tagGrounded(sanitizeAnswer(data));
       await deps.finish(requestId, user, 'succeeded', answer);
-      return wantStream ? instantCachedSse(answer) : reply(answer);
+      return wantStream
+        ? instantCachedSse(answer, groundHeaders)
+        : reply(answer, 200, groundHeaders);
     } catch {
       // A dispatched attempt retains its reservation: unknown upstream billing
       // must not enable unlimited free retries. Replays never dispatch twice.

@@ -37,36 +37,110 @@ function clip(text: string, max = GROUND_TEXT_LIMIT): string {
   return `${text.slice(0, Math.max(0, max - 1))}…`;
 }
 
+const WEEKDAYS = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+// India has no summer time: Kolkata is UTC+5:30 all year, so its clock is
+// plain arithmetic and needs no time-zone database.
+const KOLKATA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const pad2 = (value: number): string => String(value).padStart(2, '0');
+
+/** "2026–27": the Indian academic year opens in June. */
+function academicYearFor(year: number, month: number): string {
+  const startYear = month >= 6 ? year : year - 1;
+  return `${startYear}–${pad2((startYear + 1) % 100)}`;
+}
+
 /** "Tuesday, 1 December 2026, 16:05 IST (UTC+05:30, Asia/Kolkata). Academic year 2026–27." */
-export function formatToday(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: KOLKATA,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(now);
-  const pick = (type: string): string =>
-    parts.find((part) => part.type === type)?.value ?? '';
-  const indianYear = Number(pick('year'));
-  const month = Number(
-    new Intl.DateTimeFormat('en-GB', { timeZone: KOLKATA, month: 'numeric' })
-      .format(now),
+function todayLine(
+  weekday: string,
+  day: number,
+  month: string,
+  year: number,
+  hour: string,
+  minute: string,
+  monthIndex: number,
+): string {
+  return `${weekday}, ${day} ${month} ${year}, ${hour}:${minute} IST ` +
+    `(UTC+05:30, Asia/Kolkata). Academic year ${
+      academicYearFor(year, monthIndex)
+    }.`;
+}
+
+/**
+ * The same line from UTC arithmetic alone — no Intl, no time-zone data. It is
+ * the fallback for a runtime whose ICU lacks Asia/Kolkata, and the oracle the
+ * Intl path is tested against.
+ */
+export function formatTodayManual(now = new Date()): string {
+  const kolkata = new Date(now.getTime() + KOLKATA_OFFSET_MS);
+  return todayLine(
+    WEEKDAYS[kolkata.getUTCDay()],
+    kolkata.getUTCDate(),
+    MONTHS[kolkata.getUTCMonth()],
+    kolkata.getUTCFullYear(),
+    pad2(kolkata.getUTCHours()),
+    pad2(kolkata.getUTCMinutes()),
+    kolkata.getUTCMonth() + 1,
   );
-  // The Indian academic year starts in June: June–December opens a new one,
-  // January–May still belongs to the year that started last June.
-  const startYear = month >= 6 ? indianYear : indianYear - 1;
-  const endYear = String((startYear + 1) % 100).padStart(2, '0');
-  const academicYear = `${startYear}–${endYear}`;
-  const hour = pick('hour').padStart(2, '0');
-  const minute = pick('minute').padStart(2, '0');
-  return `${pick('weekday')}, ${pick('day')} ${pick('month')} ${
-    pick('year')
-  }, ` +
-    `${hour}:${minute} IST (UTC+05:30, Asia/Kolkata). Academic year ${academicYear}.`;
+}
+
+/** Today in the student's time zone (Kolkata). Never throws. */
+export function formatToday(now = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: KOLKATA,
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(now);
+    const pick = (type: string): string =>
+      parts.find((part) => part.type === type)?.value ?? '';
+    const monthIndex = Number(
+      new Intl.DateTimeFormat('en-GB', { timeZone: KOLKATA, month: 'numeric' })
+        .format(now),
+    );
+    const year = Number(pick('year'));
+    const day = Number(pick('day'));
+    const hour = pick('hour');
+    if (!(year > 2000 && monthIndex >= 1 && day >= 1)) throw new Error('intl');
+    // Some ICU builds print "24" for midnight under hour12: false.
+    return todayLine(
+      pick('weekday'),
+      day,
+      pick('month'),
+      year,
+      hour === '24' ? '00' : pad2(Number(hour)),
+      pad2(Number(pick('minute'))),
+      monthIndex,
+    );
+  } catch {
+    return formatTodayManual(now);
+  }
 }
 
 // --- time sensitivity -------------------------------------------------------

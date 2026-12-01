@@ -537,6 +537,26 @@ in 0.07 s on both functions (handler up, JWT check intact).
 `grounded: true` / `sources: n` keys on a grounded answer; the Hub payload
 shape is unchanged, so the Hub needs no deploy.
 
+**Hotfix, same day — v8 never served.** The first test from the app still
+answered "২২ মে, ২০২৪": `teacher_ai_requests` had the row (`grounded` null),
+`ai_search_cache` stayed empty, and a decoy system message ("today is 7 March
+2031") reached the model while the function's own date line did not — so the
+grounding block was not running at all, although the v8 body was stored. A
+temporary probe function proved the runtime fine (`Intl` + Asia/Kolkata works,
+Google News RSS answers 200 with 60 items in ~0.5 s) and that updates go live
+in seconds; the stored v8 body simply never took effect. `teacher-ai` **v9**
+(same grounding logic) went live immediately and answered "১লা ডিসেম্বর, ২০২৬,
+মঙ্গলবার" with `date+news:6`. What v9 adds so this can never hide again:
+`x-teacher-ai-build: <sha7>-<utc>` on every response (OPTIONS included) —
+**check it after every deploy**; `x-teacher-ai-grounding: date | date+calendar
+| …+news:N | …+news:none | …+news:error | error:<why>` — one curl tells which
+step ran; `formatToday` has an Intl-free twin (`formatTodayManual`, tested
+equal to the Intl path for every hour of 2026–27) as a fallback; every
+swallowed grounding error is `console.error`-ed; `bundle_teacher_ai.py`
+hoists `npm:` imports to the top and stamps the build id. Tests: 24/24 Deno.
+Guest verification: date question ✓, routine question → "১৫ ফেব্রুয়ারি, ২০২৭"
+with an ABP Ananda source ✓.
+
 **To see it work (owner).** In the app ask Deepa "আজ কত তারিখ?" (correct
 date, every action) and "মাধ্যমিক ২০২৭ পরীক্ষার রুটিন কবে প্রকাশ হয়েছে?"
 (doubt → news lookup → answer ends with a "সূত্র / Sources" list; if Google

@@ -6,6 +6,7 @@ import {
   cacheKey,
   fetchGoogleNews,
   formatToday,
+  formatTodayManual,
   type GroundResult,
   type GroundSettings,
   isTimeSensitive,
@@ -67,6 +68,30 @@ Deno.test('formatToday pins the Kolkata clock and the academic year', () => {
       'Academic year 2029–30',
     ),
   );
+});
+
+Deno.test('formatTodayManual is the Intl-free twin of formatToday', () => {
+  // The same instant, from UTC arithmetic alone.
+  assertEquals(
+    formatTodayManual(new Date('2026-12-01T10:30:00Z')),
+    'Tuesday, 1 December 2026, 16:00 IST (UTC+05:30, Asia/Kolkata). Academic year 2026–27.',
+  );
+  // Midnight in Kolkata is 18:30 UTC the previous day — the date must flip.
+  assertTrue(
+    formatTodayManual(new Date('2026-11-30T18:30:00Z')).startsWith(
+      'Tuesday, 1 December 2026, 00:00 IST',
+    ),
+  );
+  // Two years in 7-hour steps: every wall-clock hour, both academic-year
+  // halves, leap day — the Intl path and the arithmetic path must agree.
+  for (
+    let ms = Date.parse('2026-01-01T00:00:00Z');
+    ms < Date.parse('2028-01-01T00:00:00Z');
+    ms += 7 * 60 * 60 * 1000
+  ) {
+    const now = new Date(ms);
+    assertEquals(formatTodayManual(now), formatToday(now), now.toISOString());
+  }
 });
 
 // --- isTimeSensitive --------------------------------------------------------
@@ -511,6 +536,15 @@ Deno.test('handler grounds a time-sensitive doubt and tags the answer', async ()
 
   const response = await handler(teacherRequest());
   assertEquals(response.status, 200);
+  assertEquals(
+    response.headers.get('x-teacher-ai-build'),
+    '__TEACHER_AI_BUILD__',
+  );
+  assertEquals(
+    response.headers.get('x-teacher-ai-grounding'),
+    'date+calendar+news:2',
+    'the header names every step that ran',
+  );
   const answer = await response.json();
   assertEquals(answer.grounded, true, 'the answer says it was grounded');
   assertEquals(answer.sources, 2);
@@ -552,9 +586,11 @@ Deno.test('handler leaves study questions and non-doubts alone', async () => {
     },
   }));
 
-  const study = await (await handler(teacherRequest({
+  const studyResponse = await handler(teacherRequest({
     messages: [{ role: 'user', content: 'photosynthesis ব্যাখ্যা করো' }],
-  }))).json();
+  }));
+  assertEquals(studyResponse.headers.get('x-teacher-ai-grounding'), 'date');
+  const study = await studyResponse.json();
   assertEquals(study.grounded, undefined);
   assertEquals(queries.length, 0, 'no search for a plain study question');
 
@@ -570,9 +606,33 @@ Deno.test('handler survives broken settings and a throwing search', async () => 
   }));
   const response = await handler(teacherRequest());
   assertEquals(response.status, 200, 'grounding never fails a request');
+  assertEquals(
+    response.headers.get('x-teacher-ai-grounding'),
+    'date+news:error',
+    'the date survives, the failed search is reported',
+  );
   const answer = await response.json();
   assertEquals(answer.text, 'উত্তর');
   assertEquals(answer.grounded, undefined);
+});
+
+Deno.test('OPTIONS and error replies carry the build stamp', async () => {
+  const handler = makeTeacherHandler(handlerDeps());
+  const preflight = await handler(
+    new Request('https://test/teacher-ai', { method: 'OPTIONS' }),
+  );
+  assertEquals(
+    preflight.headers.get('x-teacher-ai-build'),
+    '__TEACHER_AI_BUILD__',
+  );
+  const unauthorized = await handler(
+    new Request('https://test/teacher-ai', { method: 'POST' }),
+  );
+  assertEquals(unauthorized.status, 401);
+  assertEquals(
+    unauthorized.headers.get('x-teacher-ai-build'),
+    '__TEACHER_AI_BUILD__',
+  );
 });
 
 Deno.test('grounding does not change the replay hash', async () => {
