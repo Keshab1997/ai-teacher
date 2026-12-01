@@ -809,12 +809,21 @@ class _ConfigTabState extends State<_ConfigTab> {
   late bool _premiumEnabled;
   late bool _paywallEnabled;
   late bool _guestLogin;
+  AdminConsoleService? _console;
+  Future<List<AdminAiRequest>>? _recentFuture;
   bool _initialised = false;
   bool _saving = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Memoize: the non-demo factory mints a fresh HTTP client per call.
+    // The "Recent Deepa answers" section loads here, same lazy pattern as
+    // the Promos tab — nothing is fetched at construction.
+    _console ??= TeacherScope.of(context).admin.console();
+    if (_console != null) {
+      _recentFuture ??= _loadRecent();
+    }
     if (_initialised) return;
     final settings = TeacherScope.of(context).admin.settings;
     _video = TextEditingController(text: settings.welcomeVideoUrl);
@@ -910,6 +919,13 @@ class _ConfigTabState extends State<_ConfigTab> {
         ),
       ),
     );
+  }
+
+  /// Newest 20 Deepa answers for the section at the bottom of the tab.
+  Future<List<AdminAiRequest>> _loadRecent() => _console!.recentAiRequests();
+
+  void _refreshRecent() {
+    setState(() => _recentFuture = _console?.recentAiRequests());
   }
 
   @override
@@ -1106,7 +1122,12 @@ class _ConfigTabState extends State<_ConfigTab> {
           onPressed: _saving ? null : () => unawaited(_save()),
           child: Text(_saving ? 'Saving…' : 'Save configuration'),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 6),
+        const Text(
+          'Deepa picks up a save within about a minute.',
+          style: TextStyle(fontSize: 11, color: AppColors.inkSoft),
+        ),
+        const SizedBox(height: 8),
         _EmptyNote(
           services.admin.supabaseConfigured
               ? 'Pushes to the admin-config Edge Function, which re-checks '
@@ -1115,6 +1136,23 @@ class _ConfigTabState extends State<_ConfigTab> {
                   'device. Add SUPABASE_URL / SUPABASE_ANON_KEY dart-defines and '
                   'deploy the admin-config function to sync to every student.',
         ),
+        if (_console != null) ...<Widget>[
+          const SizedBox(height: 28),
+          Row(
+            children: <Widget>[
+              const Expanded(
+                child: _SectionTitle('Recent Deepa answers'),
+              ),
+              IconButton(
+                tooltip: 'Refresh',
+                visualDensity: VisualDensity.compact,
+                onPressed: _refreshRecent,
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+              ),
+            ],
+          ),
+          _RecentAnswers(future: _recentFuture!),
+        ],
       ],
     );
   }
@@ -2118,6 +2156,218 @@ class _EmptyNote extends StatelessWidget {
         style: const TextStyle(
           fontSize: 11.5,
           height: 1.5,
+          color: AppColors.inkSoft,
+        ),
+      ),
+    );
+  }
+}
+
+// ────────────────────────────── Recent Deepa answers ───────────────────────
+
+const List<String> _monthShort = <String>[
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// `09:42` when [at] is today, else `28 Nov 09:42` (no intl dependency).
+String _formatRowWhen(DateTime at) {
+  final String hm = '${at.hour.toString().padLeft(2, '0')}:'
+      '${at.minute.toString().padLeft(2, '0')}';
+  final DateTime now = DateTime.now();
+  if (at.year == now.year && at.month == now.month && at.day == now.day) {
+    return hm;
+  }
+  return '${at.day} ${_monthShort[at.month - 1]} $hm';
+}
+
+/// The Config tab's grounding view: the newest answers from
+/// `admin_recent_ai_requests`. Renders inside the tab's own scrollable ListView
+/// — a plain Column, never a nested ListView with shrinkWrap.
+class _RecentAnswers extends StatelessWidget {
+  const _RecentAnswers({required this.future});
+
+  final Future<List<AdminAiRequest>> future;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<AdminAiRequest>>(
+      future: future,
+      builder:
+          (BuildContext context, AsyncSnapshot<List<AdminAiRequest>> snap) {
+        if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
+          return const Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: Center(
+                child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ),
+          );
+        }
+        if (snap.hasError) {
+          // Covers `unavailable` (migration 0025 missing) and anything else:
+          // one muted line, the tab stays usable, nothing throws.
+          return const _MutedLine(
+            'Recent answers need migration 0025 (admin_recent_ai_requests).',
+          );
+        }
+        final List<AdminAiRequest> rows = snap.data ?? const <AdminAiRequest>[];
+        if (rows.isEmpty) {
+          return const _MutedLine('No answers yet.');
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            for (final AdminAiRequest row in rows.take(20))
+              _AiRequestRow(row: row),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One Deepa answer: local time, student (name + id), action, failed state,
+/// grounding + latency.
+class _AiRequestRow extends StatelessWidget {
+  const _AiRequestRow({required this.row});
+
+  final AdminAiRequest row;
+
+  @override
+  Widget build(BuildContext context) {
+    final DateTime at = row.createdAt.toLocal();
+    final bool failed = row.status == 'failed';
+    final bool grounded = row.grounded == true;
+    final String groundText = grounded
+        ? (row.sources != null
+            ? '✓ grounded · ${row.sources} sources'
+            : '✓ grounded')
+        : 'plain';
+    final String? latency = row.latencyMs == null
+        ? null
+        : '· ${(row.latencyMs! / 1000).toStringAsFixed(1)} s';
+    // Material (not a coloured Container) so the ink splash has a surface to
+    // paint on — Flutter 3.50 asserts on the Container variant.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  Text(
+                    _formatRowWhen(at),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontFamily: 'monospace',
+                      color: AppColors.inkSoft,
+                    ),
+                  ),
+                  Text(
+                    row.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (row.userId.isNotEmpty)
+                    AdminStudentIdChip(fullId: row.userId),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  Text(
+                    row.action,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.inkSoft,
+                    ),
+                  ),
+                  if (failed)
+                    const Text(
+                      'failed',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.coral,
+                      ),
+                    ),
+                  Text(
+                    groundText,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: grounded ? AppColors.mint : AppColors.inkSoft,
+                    ),
+                  ),
+                  if (latency != null)
+                    Text(
+                      latency,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One muted line — used by the section for its note states.
+class _MutedLine extends StatelessWidget {
+  const _MutedLine(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 11.5,
+          height: 1.45,
           color: AppColors.inkSoft,
         ),
       ),

@@ -201,7 +201,10 @@ free scans/doubts per day, maintenance mode, AI enabled + off-message (en/bn),
 premium tab enabled, paywall buttons, home title/tagline (en/bn), login
 title/subtitle (en/bn), guest login, real-time news lookup switch + exam
 calendar (bn/en) that the teacher-ai function injects into Deepa's prompt
-(0022). **Save configuration** writes locally,
+(0022). Below the form, a **Recent Deepa answers** list shows the newest 20
+Deepa answers from `admin_recent_ai_requests()` (migration 0025) — student
+(name + id), action, grounding + latency — so the owner can see what the
+tutor answered without any logs. **Save configuration** writes locally,
 then `POST /functions/v1/admin-config` with the admin JWT
 (`ALLOWED_KEYS` in the function must list every column — a column missing there
 is silently dropped), then `remoteConfig.adopt(...)` so the device updates
