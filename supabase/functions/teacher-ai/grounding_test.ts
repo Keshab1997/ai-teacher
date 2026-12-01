@@ -577,6 +577,20 @@ Deno.test('handler grounds a time-sensitive doubt and tags the answer', async ()
   );
 });
 
+Deno.test('handler marks a search-cache hit in the grounding header', async () => {
+  const handler = makeTeacherHandler(handlerDeps({
+    ground: async () => ({ ...GROUND, cached: true }),
+    hub: async () => Response.json({ text: 'উত্তর', usage: {} }),
+  }));
+  const response = await handler(teacherRequest());
+  assertEquals(
+    response.headers.get('x-teacher-ai-grounding'),
+    'date+news:2:cached',
+    'a second student asking the same thing is answered from the cache',
+  );
+  assertEquals((await response.json()).grounded, true);
+});
+
 Deno.test('handler leaves study questions and non-doubts alone', async () => {
   const queries: string[] = [];
   const handler = makeTeacherHandler(handlerDeps({

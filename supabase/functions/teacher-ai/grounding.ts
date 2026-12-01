@@ -20,6 +20,8 @@ export interface GroundResult {
   items: NewsItem[];
   engine: 'google_news_rss';
   fetchedAt: string;
+  /** Set by index.ts when the items came from `ai_search_cache`, not a live fetch. */
+  cached?: boolean;
 }
 
 export interface GroundSettings {

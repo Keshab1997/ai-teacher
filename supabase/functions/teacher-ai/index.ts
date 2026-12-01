@@ -104,7 +104,7 @@ async function ground(query: string): Promise<GroundResult | null> {
         hit &&
         Date.parse(String(hit.fetched_at)) > Date.now() - SEARCH_CACHE_TTL_MS
       ) {
-        return hit.result as GroundResult;
+        return { ...(hit.result as GroundResult), cached: true };
       }
       const result = await fetchGoogleNews(cleaned, { timeoutMs: 4000 });
       if (!result) {

@@ -352,6 +352,7 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
             grounded = true;
             sources = news.items.length;
             groundStage += `+news:${sources}`;
+            if (news.cached) groundStage += ':cached';
           } else {
             groundStage += '+news:none';
             console.error('teacher_ai_news_empty', query);

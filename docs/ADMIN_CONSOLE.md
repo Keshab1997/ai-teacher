@@ -556,9 +556,23 @@ swallowed grounding error is `console.error`-ed; `bundle_teacher_ai.py`
 hoists `npm:` imports to the top and stamps the build id. v11: the
 `ai_search_cache` upsert is handed to `EdgeRuntime.waitUntil` — a floating
 promise is dropped when the isolate freezes at the end of the response, so
-v9/v10 never wrote a cache row. Tests: 24/24 Deno.
+v9/v10 never wrote a cache row — but that was not the cause either (see below).
 Guest verification: date question ✓, routine question → "১৫ ফেব্রুয়ারি, ২০২৭"
 with an ABP Ananda source ✓.
+
+**Root cause (temporary probe, 12:25 UTC; probe deleted afterwards).** `service_role`
+has **no default table privileges in this project**. Every table an Edge Function
+touches with the service key needs an explicit grant — only `admin_audit_log`,
+`play_purchase_claims` and `teacher_ai_requests` had one. 0022 revoked the client
+grants on `ai_search_cache` and never granted the service role, so the upsert
+failed with `permission denied`, the error was swallowed and the table stayed
+empty. The same default had been assumed for `app_config`: `loadGroundSettings`
+fell back to "search on, no calendar" on every request, and `admin-config`'s
+console save could only answer `write_failed`. Migration
+`0023_service_role_grants` grants `select, insert, update` on both tables to
+`service_role` only (anon/authenticated get nothing). The grounding header now
+ends in `:cached` when the news came from `ai_search_cache`, so one curl proves
+the cache works. Tests: 25/25 Deno.
 
 **To see it work (owner).** In the app ask Deepa "আজ কত তারিখ?" (correct
 date, every action) and "মাধ্যমিক ২০২৭ পরীক্ষার রুটিন কবে প্রকাশ হয়েছে?"
