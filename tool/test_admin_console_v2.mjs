@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Isolated PostgreSQL-engine tests for supabase/migrations/0020_admin_console_v2.sql,
-// never a connection to a Supabase project. The fixture (supabase/tests/
+// Isolated PostgreSQL-engine tests for supabase/migrations/0020_admin_console_v2.sql
+// and 0021_admin_server_info.sql, never a connection to a Supabase project. The fixture (supabase/tests/
 // admin_console_v2_fixture.sql) builds a throwaway project: three client roles,
 // `auth.users` with emails, the app tables and `is_admin()`.
 //
@@ -50,6 +50,7 @@ const RPC_CALLS = {
   admin_promo_revoke: "select public.admin_promo_revoke('deadbeef')",
   admin_audit_list: 'select * from public.admin_audit_list(30)',
   admin_ping: 'select public.admin_ping()',
+  admin_server_info: 'select public.admin_server_info()',
   admin_set_subscription:
     `select public.admin_set_subscription('${BIKASH}', true, null)`,
 };
@@ -84,8 +85,12 @@ try {
     await readFile(new URL('supabase/tests/admin_console_v2_fixture.sql', root), 'utf8'));
   const migration =
     await readFile(new URL('supabase/migrations/0020_admin_console_v2.sql', root), 'utf8');
+  const serverInfoMigration =
+    await readFile(new URL('supabase/migrations/0021_admin_server_info.sql', root), 'utf8');
   await db.exec(migration);
   await db.exec(migration); // Reapplication must not duplicate or broaden anything.
+  await db.exec(serverInfoMigration);
+  await db.exec(serverInfoMigration); // 0021 is idempotent too.
 
   await test('migration is idempotent and every admin_* function is a pinned definer', async () => {
     const fns = await rows(`
@@ -93,7 +98,7 @@ try {
              p.prosecdef, coalesce(p.proconfig, '{}'::text[]) as proconfig
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'public' and p.proname ~ '^admin_'`);
-    assert.equal(fns.length, 9, 'nine admin RPCs shipped');
+    assert.equal(fns.length, 10, 'ten admin RPCs shipped (0020 + 0021)');
     for (const fn of fns) {
       assert.equal(fn.prosecdef, true, `${fn.proname} must be security definer`);
       assert.ok(fn.proconfig.includes('search_path=public'),
@@ -350,6 +355,38 @@ try {
     await denied('select * from public.admin_audit_log');
   });
 
+  // ---- server info (0021) -------------------------------------------------
+  await test('server info: anon denied, non-admin 42501', async () => {
+    await asAnon();
+    await denied(RPC_CALLS.admin_server_info);
+    await asStudent();
+    await denied(RPC_CALLS.admin_server_info);
+  });
+
+  await test('server info reports the migration ledger, postgres and bundle', async () => {
+    await asAdmin();
+    const info = await scalar('select public.admin_server_info()');
+    assert.equal(typeof info, 'object');
+    // jsonb reorders keys, so compare the set, not the order.
+    assert.deepEqual(Object.keys(info).sort(), [
+      'console_bundle', 'latest_migration_name', 'latest_migration_version',
+      'migrations_applied', 'postgres_major', 'server_time',
+    ]);
+    assert.equal(info.latest_migration_name, 'admin_console_v2');
+    assert.equal(info.latest_migration_version, '20261201093048');
+    assert.equal(num(info.migrations_applied), 3);
+    // The live project is Postgres 17; this engine reports its own version, so
+    // the formula (server_version_num / 10000) is what is asserted.
+    const engineMajor = Math.floor(
+      num(await scalar("select current_setting('server_version_num')")) / 10000);
+    assert.equal(num(info.postgres_major), engineMajor);
+    assert.ok(engineMajor >= 15);
+    assert.equal(info.console_bundle, 'v2');
+    const serverTime = new Date(info.server_time);
+    assert.ok(!Number.isNaN(serverTime.getTime()));
+    assert.ok(Math.abs(Date.now() - serverTime.getTime()) < 5 * 60 * 1000);
+  });
+
   // ---- ping ---------------------------------------------------------------
   await test('ping returns the server clock', async () => {
     await asAdmin();
@@ -372,6 +409,19 @@ try {
     assert.equal((await rows('select * from public.admin_promo_list(50)')).length, 1);
     await asAnon();
     await denied(RPC_CALLS.admin_ping);
+  });
+
+  await test('server info degrades to nulls/0 without a migration ledger', async () => {
+    // pglite and self-hosted installs have no supabase_migrations schema: the
+    // row must still render instead of raising 42P01.
+    await resetRole();
+    await db.exec('drop schema supabase_migrations cascade');
+    await asAdmin();
+    const info = await scalar('select public.admin_server_info()');
+    assert.equal(info.latest_migration_version, null);
+    assert.equal(info.latest_migration_name, null);
+    assert.equal(num(info.migrations_applied), 0);
+    assert.equal(info.console_bundle, 'v2');
   });
 
   console.log(`${count} isolated admin-console-v2 tests passed; no live rows used.`);

@@ -141,6 +141,19 @@ insert into public.ai_usage (user_id, kind, day, tokens_prompt, tokens_output, c
   ('10000000-0000-4000-8000-000000000001', 'doubt', current_date,  40, 20, now() - interval '1 hour'),
   ('10000000-0000-4000-8000-000000000002', 'scan',  current_date,  10,  5, now() - interval '30 minutes');
 
+-- Supabase's own migration ledger, which admin_server_info() reports on. The
+-- real table also has `statements text[]`; the RPC only reads version/name.
+create schema if not exists supabase_migrations;
+create table if not exists supabase_migrations.schema_migrations (
+  version text primary key,
+  name text not null default ''
+);
+insert into supabase_migrations.schema_migrations (version, name) values
+  ('20261128080644', 'ai_teacher_core_schema'),
+  ('20261129170336', 'account_deletion_boundary'),
+  ('20261201093048', 'admin_console_v2')
+on conflict (version) do nothing;
+
 insert into public.study_pages (user_id, title, subject) values
   ('10000000-0000-4000-8000-000000000001', 'Photosynthesis', 'Science'),
   ('10000000-0000-4000-8000-000000000001', 'Cell division',  'Science');

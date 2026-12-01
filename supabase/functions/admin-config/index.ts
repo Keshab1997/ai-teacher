@@ -63,6 +63,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
   if (Object.keys(patch).length === 0) return json({ error: "empty_patch" }, 400);
 
+  // Snapshot the row first so the audit trail can say what actually changed.
+  const { data: before } = await supabase
+    .from("app_config")
+    .select("*")
+    .eq("id", 1)
+    .maybeSingle();
+
   patch.updated_at = new Date().toISOString();
   patch.updated_by = userData.user.email ?? userData.user.id;
 
@@ -74,7 +81,33 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ error: "write_failed" }, 500);
   }
 
-  return json({ ok: true }, 200);
+  // Which allowed fields this save actually moved. null and undefined are the
+  // same thing here, and each side is stringified and clipped so one long
+  // notice cannot swallow the row.
+  const clip = (value: unknown): string =>
+    JSON.stringify(value ?? null).slice(0, 120);
+  const changed = ALLOWED_KEYS.filter((key) =>
+    key in patch &&
+    JSON.stringify(patch[key] ?? null) !== JSON.stringify(before?.[key] ?? null)
+  );
+  const diff: Record<string, [string, string]> = {};
+  for (const key of changed) {
+    diff[key] = [clip(before?.[key]), clip(patch[key])];
+  }
+
+  // Service-role client, so RLS on admin_audit_log cannot block the row. The
+  // config write already succeeded: a logging failure is reported, never fatal.
+  const { error: auditError } = await supabase
+    .from("admin_audit_log")
+    .insert({
+      actor: userData.user.id,
+      actor_email: userData.user.email ?? "",
+      action: "config.update",
+      detail: JSON.stringify({ changed: Object.keys(diff), diff }).slice(0, 2000),
+    });
+  if (auditError) console.error("admin_config_audit_failed", auditError);
+
+  return json({ ok: true, changed: Object.keys(diff) }, 200);
 });
 
 function json(payload: unknown, status: number): Response {

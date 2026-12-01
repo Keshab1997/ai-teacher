@@ -187,7 +187,9 @@ title/subtitle (en/bn), guest login. **Save configuration** writes locally,
 then `POST /functions/v1/admin-config` with the admin JWT
 (`ALLOWED_KEYS` in the function must list every column — a column missing there
 is silently dropped), then `remoteConfig.adopt(...)` so the device updates
-immediately. *Gaps:* no "last saved by/at" display, no audit trail, no diff.
+immediately. *Gaps:* no "last saved by/at" display. Saves write a `config.update` audit
+row carrying the changed keys (visible in the Audit tab) once the updated
+function is deployed.
 
 ### Promos (tab 6) — local generator (+ `promo_codes` table on the server)
 
@@ -236,7 +238,7 @@ on `AdminConsoleException.unavailable`.
 | `admin_promo_revoke(p_sha256)` | | — (deletes; one `promo.revoke` audit row) | ✅ 0020 |
 | `admin_audit_list(p_limit)` | default 30 | id, actor (email, else uuid), action, target_user_id, target_name, detail, created_at — newest first | ✅ 0020 |
 | `admin_ping()` | — | jsonb: `server_time` | ✅ 0020 |
-| `admin_server_info()` | — | jsonb: `server_time`, `latest_migration_version`, `latest_migration_name`, `migrations_applied`, `postgres_major`, `console_bundle` — the newest row of `supabase_migrations.schema_migrations` (null / 0 when the project tracks none). The Server tab's "database up to date?" check: the RPC answering proves 0021 is applied; `latest_migration_name` ≠ `admin_server_info` means the database is ahead of the build | ⏳ 0021 (`0021_admin_server_info.sql` in the repo — apply to the live project) |
+| `admin_server_info()` | — | jsonb: `server_time`, `latest_migration_version`, `latest_migration_name`, `migrations_applied`, `postgres_major`, `console_bundle` — the newest row of `supabase_migrations.schema_migrations` (null / 0 when the project tracks none). The Server tab's "database up to date?" check: the RPC answering proves 0021 is applied; `latest_migration_name` ≠ `admin_server_info` means the database is ahead of the build | ✅ file ready (0021) — live apply pending |
 | `admin_set_subscription(p_user, p_active, p_expires_at)` | | — (also appends a `premium.grant` / `premium.revoke` audit row whose `detail` carries `active=` and `expires_at=`) | ✅ 0002, audited in 0020 |
 | `is_admin()` | — | boolean (the gate's check) | ✅ 0002 |
 
