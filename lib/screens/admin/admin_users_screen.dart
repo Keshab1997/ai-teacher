@@ -77,6 +77,18 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   /// sort or page changed is dropped instead of appended to the new list.
   int _generation = 0;
 
+  /// Bulk selection (batch 2): rows become checkboxes, the filter row is
+  /// replaced by a header and a bottom bar offers "Grant 30 days" / "Revoke
+  /// premium" for every ticked student. `_selectedRows` keeps the row each
+  /// ticked id was found on, so a search that narrows the loaded list never
+  /// silently drops a ticked student from the confirm dialog or the run.
+  bool _selecting = false;
+  final Set<String> _selectedIds = <String>{};
+  final Map<String, AdminUserRow> _selectedRows = <String, AdminUserRow>{};
+  bool _busy = false;
+  int _bulkDone = 0;
+  int _bulkTotal = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -247,6 +259,134 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     );
   }
 
+  // ── Bulk selection ─────────────────────────────────────────────────────
+
+  /// Long-press on a row enters selection mode with that row ticked; the
+  /// Select icon enters it with nothing ticked yet.
+  void _startSelecting([AdminUserRow? user]) {
+    setState(() {
+      _selecting = true;
+      if (user != null) _tick(user);
+    });
+  }
+
+  void _tick(AdminUserRow user) {
+    _selectedIds.add(user.id);
+    _selectedRows[user.id] = user;
+  }
+
+  void _clearSelection() {
+    _selectedIds.clear();
+    _selectedRows.clear();
+  }
+
+  /// "Done" leaves selection mode and forgets the ticks.
+  void _stopSelecting() {
+    setState(() {
+      _selecting = false;
+      _clearSelection();
+    });
+  }
+
+  /// Row tap while selecting. Ignored mid-run so the list the run is working
+  /// through stays the list the admin confirmed.
+  void _toggleSelected(AdminUserRow user) {
+    if (_busy) return;
+    setState(() {
+      if (!_selectedIds.remove(user.id)) _tick(user);
+    });
+  }
+
+  /// Every loaded row, whatever the current filter hides — that is what
+  /// "All loaded" promises.
+  void _selectAllLoaded() {
+    setState(() {
+      for (final AdminUserRow user in <AdminUserRow>[..._firstPage, ..._more]) {
+        _tick(user);
+      }
+    });
+  }
+
+  void _selectNone() => setState(_clearSelection);
+
+  bool get _allLoadedSelected {
+    final List<AdminUserRow> rows = <AdminUserRow>[..._firstPage, ..._more];
+    return rows.isNotEmpty &&
+        rows.every((AdminUserRow user) => _selectedIds.contains(user.id));
+  }
+
+  /// The ticked students in list order, as they were when ticked.
+  List<AdminUserRow> get _selectedUsers => _selectedRows.values.toList();
+
+  Future<void> _confirmBulk({required bool active}) async {
+    final List<AdminUserRow> users = _selectedUsers;
+    if (users.isEmpty || _busy) return;
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => _BulkConfirmDialog(
+        active: active,
+        users: users,
+        onCopied: () => _copied('Student id copied'),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _runBulk(active: active);
+  }
+
+  /// One `setSubscription` per student, in order — never `Future.wait`, so a
+  /// real server sees a polite, sequential stream. A row that fails is
+  /// collected and the run carries on; the bar's progress label follows.
+  Future<void> _runBulk({required bool active}) async {
+    final AdminConsoleService? console = _console;
+    if (console == null || _busy) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final List<AdminUserRow> users = _selectedUsers;
+    final DateTime now = DateTime.now();
+    final List<String> failed = <String>[];
+    int done = 0;
+    setState(() {
+      _busy = true;
+      _bulkDone = 0;
+      _bulkTotal = users.length;
+    });
+    for (final AdminUserRow user in users) {
+      final DateTime expiresAt =
+          _grantBase(now, user.expiresAt).add(const Duration(days: 30));
+      try {
+        await console.setSubscription(
+          userId: user.id,
+          active: active,
+          expiresAt: active ? expiresAt : null,
+        );
+        done++;
+      } catch (_) {
+        failed.add(user.label);
+      }
+      if (!mounted) return;
+      setState(() => _bulkDone = done + failed.length);
+    }
+    if (!mounted) return;
+    // A finished run leaves selection mode, as "Done" would.
+    setState(() {
+      _busy = false;
+      _selecting = false;
+      _clearSelection();
+    });
+    _reload();
+    final String verb = active ? 'Premium granted to' : 'Premium revoked from';
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          failed.isEmpty
+              ? '$verb $done ${done == 1 ? 'student' : 'students'}'
+              : '$verb $done of ${users.length} students · '
+                  '${failed.length} failed: ${failed.take(3).join(', ')}'
+                  '${failed.length > 3 ? '…' : ''}',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_console == null) {
@@ -281,17 +421,39 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              _SortMenu(value: _sort, onChanged: _selectSort),
+              // The sort menu reloads page one; it and the Select entry
+              // point step aside while the header owns the row below.
+              if (!_selecting) ...<Widget>[
+                _SortMenu(value: _sort, onChanged: _selectSort),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Select',
+                  // The rounded-family empty checkbox — there is no
+                  // `check_box_outlined_rounded` in `Icons`.
+                  icon: const Icon(Icons.check_box_outline_blank_rounded),
+                  onPressed: () => _startSelecting(),
+                ),
+              ],
             ],
           ),
         ),
         // Pinned above the list, so the filters stay reachable while a long
-        // list scrolls under them.
-        _FilterChips(
-          filter: _filter,
-          counts: _countBy(<AdminUserRow>[..._firstPage, ..._more]),
-          onSelected: _selectFilter,
-        ),
+        // list scrolls under them. Selection mode swaps them for its header.
+        if (_selecting)
+          _SelectionHeader(
+            count: _selectedIds.length,
+            loaded: _loaded,
+            allLoaded: _allLoadedSelected,
+            onToggleAll: () =>
+                _allLoadedSelected ? _selectNone() : _selectAllLoaded(),
+            onDone: _stopSelecting,
+          )
+        else
+          _FilterChips(
+            filter: _filter,
+            counts: _countBy(<AdminUserRow>[..._firstPage, ..._more]),
+            onSelected: _selectFilter,
+          ),
         Expanded(
           child: AdminServerView<List<AdminUserRow>>(
             future: _future ??= _fetchFirstPage(),
@@ -300,6 +462,14 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                 _list(firstPage),
           ),
         ),
+        if (_selecting && _selectedIds.isNotEmpty)
+          _BulkActionBar(
+            busy: _busy,
+            done: _bulkDone,
+            total: _bulkTotal,
+            onGrant: () => unawaited(_confirmBulk(active: true)),
+            onRevoke: () => unawaited(_confirmBulk(active: false)),
+          ),
       ],
     );
   }
@@ -335,7 +505,12 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             final AdminUserRow user = shown[index];
             return _UserRow(
               user: user,
-              onTap: () => unawaited(_openSheet(user)),
+              selecting: _selecting,
+              selected: _selectedIds.contains(user.id),
+              onTap: _selecting
+                  ? () => _toggleSelected(user)
+                  : () => unawaited(_openSheet(user)),
+              onLongPress: _selecting ? null : () => _startSelecting(user),
               onCopied: () => _copied('Student id copied'),
             );
           }
@@ -527,11 +702,20 @@ class _UserRow extends StatelessWidget {
     required this.user,
     required this.onTap,
     required this.onCopied,
+    this.selecting = false,
+    this.selected = false,
+    this.onLongPress,
   });
 
   final AdminUserRow user;
   final VoidCallback onTap;
   final VoidCallback onCopied;
+
+  /// Selection mode: the avatar gives way to a checkbox, a tap toggles
+  /// instead of opening the sheet, and the long-press is ignored.
+  final bool selecting;
+  final bool selected;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -545,23 +729,30 @@ class _UserRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: Theme.of(context).colorScheme.surface,
+        color: selected
+            ? AppColors.indigo.withValues(alpha: 0.06)
+            : Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           onTap: onTap,
-          leading: CircleAvatar(
-            backgroundColor: user.isPremium
-                ? AppColors.mint.withValues(alpha: 0.18)
-                : AppColors.indigo.withValues(alpha: 0.1),
-            child: Text(
-              initial,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: user.isPremium ? AppColors.mint : AppColors.indigo,
-              ),
-            ),
-          ),
+          onLongPress: onLongPress,
+          leading: selecting
+              // The whole row toggles; the checkbox is its visual state, so
+              // its own tap target does exactly what a row tap does.
+              ? Checkbox(value: selected, onChanged: (_) => onTap())
+              : CircleAvatar(
+                  backgroundColor: user.isPremium
+                      ? AppColors.mint.withValues(alpha: 0.18)
+                      : AppColors.indigo.withValues(alpha: 0.1),
+                  child: Text(
+                    initial,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: user.isPremium ? AppColors.mint : AppColors.indigo,
+                    ),
+                  ),
+                ),
           title: Wrap(
             spacing: 6,
             runSpacing: 4,
@@ -603,7 +794,9 @@ class _UserRow extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 11),
           ),
-          trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+          trailing: selecting
+              ? null
+              : const Icon(Icons.chevron_right_rounded, size: 20),
         ),
       ),
     );
@@ -642,11 +835,9 @@ class _StudentSheetState extends State<_StudentSheet> {
   AdminUserRow get _user => widget.user;
 
   /// A grant adds to the time left while the plan is still running, otherwise
-  /// to today — it never shortens a live subscription.
-  DateTime _base(DateTime now) {
-    final DateTime? current = _user.expiresAt;
-    return current != null && current.isAfter(now) ? current : now;
-  }
+  /// to today — it never shortens a live subscription. One helper, shared
+  /// with the bulk bar, so the two cannot drift.
+  DateTime _base(DateTime now) => _grantBase(now, _user.expiresAt);
 
   DateTime _expiry(DateTime now) =>
       _customDate ?? _base(now).add(Duration(days: _days));
@@ -904,6 +1095,216 @@ class _StudentSheetState extends State<_StudentSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A grant adds to the time left while the plan is still running, otherwise
+/// to today — it never shortens a live subscription. Shared by the sheet
+/// (one student) and the bulk bar (many), so the two never drift.
+DateTime _grantBase(DateTime now, DateTime? expiresAt) =>
+    expiresAt != null && expiresAt.isAfter(now) ? expiresAt : now;
+
+/// Replaces the filter chips while selecting: how many are ticked, a toggle
+/// for every loaded row, and the way out.
+class _SelectionHeader extends StatelessWidget {
+  const _SelectionHeader({
+    required this.count,
+    required this.loaded,
+    required this.allLoaded,
+    required this.onToggleAll,
+    required this.onDone,
+  });
+
+  final int count;
+
+  /// Rows on hand — the toggle has nothing to tick until a page has landed.
+  final int loaded;
+  final bool allLoaded;
+  final VoidCallback onToggleAll;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle? style = Theme.of(context).textTheme.titleSmall;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              count == 0 ? 'Select students' : '$count selected',
+              style: style?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+          TextButton(
+            onPressed: loaded == 0 ? null : onToggleAll,
+            child: Text(allLoaded ? 'None' : 'All loaded'),
+          ),
+          TextButton(onPressed: onDone, child: const Text('Done')),
+        ],
+      ),
+    );
+  }
+}
+
+/// Pinned under the list while at least one student is ticked: the two bulk
+/// actions, with a progress line while a run is in flight.
+class _BulkActionBar extends StatelessWidget {
+  const _BulkActionBar({
+    required this.busy,
+    required this.done,
+    required this.total,
+    required this.onGrant,
+    required this.onRevoke,
+  });
+
+  final bool busy;
+
+  /// Where a run has got to — `'3 / 10'`, so the label can say so.
+  final int done;
+  final int total;
+  final VoidCallback onGrant;
+  final VoidCallback onRevoke;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      elevation: 8,
+      shadowColor: theme.colorScheme.shadow,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (busy) ...<Widget>[
+              LinearProgressIndicator(
+                value: total == 0 ? null : (done / total).clamp(0.0, 1.0),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                child: Text(
+                  '$done / $total…',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.inkSoft,
+                  ),
+                ),
+              ),
+            ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Row(
+                children: <Widget>[
+                  // Both Expanded: at 360 px / 1.3× text the two labels
+                  // share the strip evenly instead of one squeezing the
+                  // other into an overflow.
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: busy ? null : onGrant,
+                      child: const Text('Grant 30 days'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.coral,
+                        side: BorderSide(
+                          color: AppColors.coral.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      onPressed: busy ? null : onRevoke,
+                      child: const Text('Revoke premium'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Grant 30 days of premium to N students?" — with every student named, so
+/// the admin can eyeball the list before anything is written.
+class _BulkConfirmDialog extends StatelessWidget {
+  const _BulkConfirmDialog({
+    required this.active,
+    required this.users,
+    required this.onCopied,
+  });
+
+  final bool active;
+  final List<AdminUserRow> users;
+  final VoidCallback onCopied;
+
+  @override
+  Widget build(BuildContext context) {
+    final String noun = users.length == 1 ? 'student' : 'students';
+    final TextTheme text = Theme.of(context).textTheme;
+    final String caption = active
+        ? 'Each plan runs 30 days from today — or from the plan end already '
+            'on file where that is later, so a running subscription is never '
+            'shortened.'
+        : 'Premium locks for these students at once. Accounts, pages and '
+            'saved lessons stay.';
+    return AlertDialog(
+      title: Text(
+        active
+            ? 'Grant 30 days of premium to ${users.length} $noun?'
+            : 'Revoke premium from ${users.length} $noun?',
+      ),
+      content: SizedBox(
+        height: 220,
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: users.length + 1,
+          itemBuilder: (BuildContext context, int index) {
+            if (index == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  caption,
+                  style: text.bodySmall?.copyWith(color: AppColors.inkSoft),
+                ),
+              );
+            }
+            final AdminUserRow user = users[index - 1];
+            return ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                user.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              trailing: AdminStudentIdChip(fullId: user.id, onCopied: onCopied),
+            );
+          },
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: active
+              ? null
+              : FilledButton.styleFrom(
+                  backgroundColor: AppColors.coral,
+                  foregroundColor: Colors.white,
+                ),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(active ? 'Grant' : 'Revoke'),
+        ),
+      ],
     );
   }
 }

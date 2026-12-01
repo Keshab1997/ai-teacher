@@ -542,4 +542,207 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('Students tab — bulk selection', () {
+    /// Enter selection mode by long-pressing [label]'s row.
+    Future<void> longPressRow(WidgetTester tester, String label) async {
+      await tester.longPress(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapText(WidgetTester tester, String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    Finder inDialog(Finder what) =>
+        find.descendant(of: find.byType(AlertDialog), matching: what);
+
+    testWidgets(
+      'long-press selects, tap toggles, All loaded / None, Done exits',
+      (WidgetTester tester) async {
+        final TeacherServices s = await services();
+        await pumpConsole(tester, s, tabKey: 'students-bulk');
+        final int loaded = (await demoUsers()).length;
+        expect(find.byType(Checkbox), findsNothing);
+        expect(find.text('Done'), findsNothing);
+
+        await longPressRow(tester, 'Tanvir Ahmed');
+        expect(find.text('1 selected'), findsOneWidget);
+        expect(find.text('All loaded'), findsOneWidget);
+        expect(find.text('Done'), findsOneWidget);
+        expect(find.text('Grant 30 days'), findsOneWidget);
+        expect(find.text('Revoke premium'), findsOneWidget);
+        expect(find.byType(Checkbox), findsNWidgets(loaded));
+        // No sheet opened, and the filter chips gave way to the header.
+        expect(find.text('Copy id'), findsNothing);
+        expect(find.textContaining('Premium ·'), findsNothing);
+
+        await tapText(tester, 'Riya Das');
+        expect(find.text('2 selected'), findsOneWidget);
+        // A second tap unticks.
+        await tapText(tester, 'Riya Das');
+        expect(find.text('1 selected'), findsOneWidget);
+        await tapText(tester, 'Riya Das');
+        expect(find.text('2 selected'), findsOneWidget);
+
+        await tapText(tester, 'All loaded');
+        expect(find.text('$loaded selected'), findsOneWidget);
+        expect(find.text('None'), findsOneWidget);
+        expect(find.text('All loaded'), findsNothing);
+
+        await tapText(tester, 'None');
+        expect(find.text('Select students'), findsOneWidget);
+        expect(find.text('Grant 30 days'), findsNothing,
+            reason: 'bar needs ≥1');
+
+        await tapText(tester, 'Done');
+        expect(find.text('Done'), findsNothing);
+        expect(find.text('All loaded'), findsNothing);
+        expect(find.byType(Checkbox), findsNothing);
+        expect(find.textContaining('Premium ·'), findsOneWidget);
+
+        // A row tap is back to opening the sheet.
+        await tapText(tester, 'Riya Das');
+        expect(find.text('Copy id'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Select icon → tick two → Grant 30 days confirms, PRO + snackbar follow',
+      (WidgetTester tester) async {
+        final TeacherServices s = await services();
+        await pumpConsole(tester, s, tabKey: 'students-bulk-grant');
+        final List<AdminUserRow> users = await demoUsers();
+        final int premiumBefore =
+            users.where((AdminUserRow u) => u.isPremium).length;
+        final List<String> names = users
+            .where((AdminUserRow u) => !u.isPremium)
+            .take(2)
+            .map((AdminUserRow u) => u.label)
+            .toList();
+        expect(names, hasLength(2));
+
+        await tester.tap(find.byTooltip('Select'));
+        await tester.pumpAndSettle();
+        expect(find.text('Select students'), findsOneWidget);
+        expect(find.text('Grant 30 days'), findsNothing);
+
+        await tapText(tester, names[0]);
+        await tapText(tester, names[1]);
+        expect(find.text('2 selected'), findsOneWidget);
+
+        await tapText(tester, 'Grant 30 days');
+        expect(
+          find.text('Grant 30 days of premium to 2 students?'),
+          findsOneWidget,
+        );
+        expect(find.text('Cancel'), findsOneWidget);
+        expect(find.text('Grant'), findsOneWidget);
+        // Every ticked student is named, with the id chip beside the name.
+        for (final String name in names) {
+          expect(inDialog(find.text(name)), findsOneWidget);
+        }
+        expect(
+          inDialog(find.byType(AdminStudentIdChip)),
+          findsNWidgets(2),
+        );
+
+        await tapText(tester, 'Grant');
+        expect(find.text('Premium granted to 2 students'), findsOneWidget);
+        expect(
+          find.text('Done'),
+          findsNothing,
+          reason: 'a finished run leaves selection mode',
+        );
+        expect(find.text('Premium · ${premiumBefore + 2}'), findsOneWidget);
+        for (final String name in names) {
+          expect(
+            find.descendant(of: rowOf(name), matching: find.text('PRO')),
+            findsOneWidget,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Revoke premium from a long-pressed PRO student removes PRO; Cancel is a no-op',
+      (WidgetTester tester) async {
+        final TeacherServices s = await services();
+        await pumpConsole(tester, s, tabKey: 'students-bulk-revoke');
+        final List<AdminUserRow> users = await demoUsers();
+        final int premiumBefore =
+            users.where((AdminUserRow u) => u.isPremium).length;
+        final AdminUserRow pro =
+            users.firstWhere((AdminUserRow u) => u.isPremium);
+        final String name = pro.label;
+
+        await longPressRow(tester, name);
+        expect(find.text('1 selected'), findsOneWidget);
+
+        await tapText(tester, 'Revoke premium');
+        expect(find.text('Revoke premium from 1 student?'), findsOneWidget);
+        expect(inDialog(find.text(name)), findsOneWidget);
+        expect(find.text('Revoke'), findsOneWidget);
+
+        // Cancel changes nothing: the dialog closes, the selection stays.
+        await tapText(tester, 'Cancel');
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('1 selected'), findsOneWidget);
+        expect(
+          find.descendant(of: rowOf(name), matching: find.text('PRO')),
+          findsOneWidget,
+        );
+
+        await tapText(tester, 'Revoke premium');
+        await tapText(tester, 'Revoke');
+        expect(find.text('Premium revoked from 1 student'), findsOneWidget);
+        expect(
+          find.descendant(of: rowOf(name), matching: find.text('PRO')),
+          findsNothing,
+        );
+        expect(find.text('Premium · ${premiumBefore - 1}'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      '360 px wide at 1.3× text: header, bottom bar and dialog lay out',
+      (WidgetTester tester) async {
+        final TeacherServices s = await services();
+        await pumpConsole(
+          tester,
+          s,
+          tabKey: 'students-bulk-narrow',
+          width: 360,
+          textScale: 1.3,
+        );
+        final int loaded = (await demoUsers()).length;
+
+        await longPressRow(tester, 'Priya Chatterjee');
+        expect(find.text('1 selected'), findsOneWidget);
+        expect(find.text('All loaded'), findsOneWidget);
+        expect(find.text('Done'), findsOneWidget);
+        expect(find.text('Grant 30 days'), findsOneWidget);
+        expect(find.text('Revoke premium'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tapText(tester, 'All loaded');
+        expect(find.text('$loaded selected'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tapText(tester, 'Grant 30 days');
+        expect(
+          find.text('Grant 30 days of premium to $loaded students?'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await tapText(tester, 'Cancel');
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }
