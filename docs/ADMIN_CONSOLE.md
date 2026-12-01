@@ -209,30 +209,42 @@ Four status rows — AI Key Hub, Supabase, Server-gated AI, Play Billing product
 |---|---|---|
 | `profiles` | one row per auth user: `display_name`, `class_level`, `board`, `subjects`, `language`, `role` | the student (own learning fields); role only via allowlist trigger |
 | `subscriptions` | `user_id`, `plan_id`, `platform` (`play`/`promo`/`manual`), `is_active`, `expires_at`, `purchase_token`, `play_verified_at` | `verify-purchase` function, `admin_set_subscription` |
-| `promo_codes` | `sha256` pk, `code`, `note`, `created_by`, `redeemed_by/at` | admin (RLS) — **not yet from the app** |
+| `promo_codes` | `sha256` pk, `code`, `note`, `created_by`, `redeemed_by/at` | `admin_promo_create` / `admin_promo_revoke` (console), `redeem_promo()` (student) |
 | `app_config` | the single runtime-config row | `admin-config` Edge Function |
 | `ai_usage` | per-call ledger: `user_id`, `kind` (`scan`/`doubt`), `day`, `tokens_prompt`, `tokens_output` | `teacher-ai` function |
 | `study_pages` | saved pages per user | the app |
 | `admin_emails` | allowlist that grants `role = admin` on sign-up | dashboard only |
+| `admin_audit_log` | `id`, `actor` + `actor_email`, `action` (`premium.grant`, `premium.revoke`, `promo.create`, `promo.revoke`), `target_user_id`, `target_name`, `detail`, `created_at` | only the definer RPCs below (RLS on, no policies, no client grants — read it through `admin_audit_list`) |
 
-RPCs (`supabase/migrations/0003_admin_console.sql`, all `security definer`,
-all start with `if not is_admin() then raise 'not_admin'`):
+RPCs (`0003_admin_console.sql` + `0020_admin_console_v2.sql`, all
+`security definer`, `search_path` pinned to `public`, all start with
+`if not is_admin() then raise 'not_admin'`, all `revoke … from public, anon` and
+`grant execute … to authenticated` only). **Shipped** = on the server in the
+migration named in the last column; before 0020 the console hid these sections
+on `AdminConsoleException.unavailable`.
 
-| RPC | In | Out |
-|---|---|---|
-| `admin_dashboard()` | — | jsonb: users_total, users_new_7d, premium_total, promo_total, pages_total, scans_today, doubts_today, tokens_today, tokens_7d, active_users_7d |
-| `admin_users_page(p_query, p_limit, p_offset)` | search, page | id, display_name, class_level, language, created_at, is_premium, plan_id, plan_platform, expires_at, pages_count, scans_30d, doubts_30d, tokens_30d, last_active |
-| `admin_list_subscriptions(p_only_active, p_limit)` | filter | user_id, display_name, plan_id, platform, is_active, still_valid, expires_at, updated_at, has_purchase_token |
-| `admin_usage_daily(p_days)` | 1–180 | day, scans, doubts, tokens_prompt, tokens_output, users |
-| `admin_usage_top_users(p_days, p_limit)` | | user_id, display_name, is_premium, scans, doubts, tokens |
-| `admin_set_subscription(p_user, p_active, p_expires_at)` | | — |
-| `is_admin()` | — | boolean (the gate's check) |
+| RPC | In | Out | Shipped |
+|---|---|---|---|
+| `admin_dashboard()` | — | jsonb: users_total, users_new_7d, premium_total, promo_total, pages_total, scans_today, doubts_today, tokens_today, tokens_7d, active_users_7d | ✅ 0003 |
+| `admin_users_page(p_query, p_limit, p_offset, p_sort)` | search (name / email / class / id prefix), page, sort `newest` \| `ai30d` \| `name` | id, display_name, **email** (from `auth.users`), **role**, class_level, **board**, language, created_at, is_premium, plan_id, plan_platform, expires_at, pages_count, scans_30d, doubts_30d, tokens_30d, last_active | ✅ 0020 (v2; `p_sort` defaults, so the 3-argument call still resolves) |
+| `admin_list_subscriptions(p_only_active, p_limit)` | filter | user_id, display_name, plan_id, platform, is_active, still_valid, expires_at, updated_at, has_purchase_token | ✅ 0003 |
+| `admin_usage_daily(p_days)` | 1–180 | day, scans, doubts, tokens_prompt, tokens_output, users | ✅ 0003 |
+| `admin_usage_top_users(p_days, p_limit)` | | user_id, display_name, **email**, **class_level**, is_premium, scans, doubts, tokens | ✅ 0020 (v2) |
+| `admin_recent_activity(p_limit)` | default 20 | user_id, display_name, email, kind (`scan` \| `doubt` \| `signup`), subject (`''` — `ai_usage` records none yet), pages_count, tokens, is_premium, created_at — newest first | ✅ 0020 |
+| `admin_promo_list(p_limit)` | default 50 | sha256, code (clear text — admin only), note, created_by, created_at, redeemed_by, redeemed_by_name, redeemed_at | ✅ 0020 |
+| `admin_promo_create(p_codes, p_note)` | `text[]` of clear codes | — (hashed with pgcrypto `digest(…,'sha256')`; duplicates ignored, one `promo.create` audit row) | ✅ 0020 |
+| `admin_promo_revoke(p_sha256)` | | — (deletes; one `promo.revoke` audit row) | ✅ 0020 |
+| `admin_audit_list(p_limit)` | default 30 | id, actor (email, else uuid), action, target_user_id, target_name, detail, created_at — newest first | ✅ 0020 |
+| `admin_ping()` | — | jsonb: `server_time` | ✅ 0020 |
+| `admin_set_subscription(p_user, p_active, p_expires_at)` | | — (also appends a `premium.grant` / `premium.revoke` audit row whose `detail` carries `active=` and `expires_at=`) | ✅ 0002, audited in 0020 |
+| `is_admin()` | — | boolean (the gate's check) | ✅ 0002 |
 
-**Not on the server yet** (the client already calls them and degrades when the
-RPC is missing — `AdminConsoleException.unavailable`): `admin_users_page.p_sort`
-and `email`/`role`/`board` columns, `admin_recent_activity`, `admin_promo_list`,
-`admin_promo_create`, `admin_promo_revoke`, `admin_audit_list`, `admin_ping`.
-See bundle D.
+Nothing in §6 is missing on the server any more: with 0020 applied,
+`AdminConsoleException.unavailable` only fires when a project has not run the
+migration. The RPCs are covered off-line by
+`supabase/tests/admin_console_v2_fixture.sql` +
+`PGLITE_MODULE=… node tool/test_admin_console_v2.mjs` (anon denied, non-admin
+`42501`, admin rows, sort, id-prefix search, promo round trip, audit, ping).
 
 ## 6. Client service interface (what screens may call)
 
