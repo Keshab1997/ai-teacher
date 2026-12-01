@@ -216,8 +216,8 @@ class _OverviewTabState extends State<_OverviewTab> {
             if (console != null) ...<Widget>[
               FutureBuilder<_OverviewData>(
                 future: _future,
-                builder: (BuildContext context,
-                    AsyncSnapshot<_OverviewData> snap) {
+                builder:
+                    (BuildContext context, AsyncSnapshot<_OverviewData> snap) {
                   if (snap.connectionState == ConnectionState.waiting) {
                     return const Padding(
                       padding: EdgeInsets.symmetric(vertical: 36),
@@ -449,8 +449,7 @@ class _ServerOverview extends StatelessWidget {
         ),
         FutureBuilder<_ActivityResult>(
           future: activityFuture,
-          builder: (BuildContext context,
-              AsyncSnapshot<_ActivityResult> snap) {
+          builder: (BuildContext context, AsyncSnapshot<_ActivityResult> snap) {
             final _ActivityResult? result = snap.data;
             // The server does not have admin_recent_activity yet: hide the
             // section rather than show an error.
@@ -564,8 +563,8 @@ class _ActivityRow extends StatelessWidget {
                   detail,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 11, color: AppColors.inkSoft),
+                  style:
+                      const TextStyle(fontSize: 11, color: AppColors.inkSoft),
                 ),
               ],
             ),
@@ -1269,8 +1268,7 @@ class _PromosTabState extends State<_PromosTab> {
           AdminSectionCard(
             title: 'Copy these codes now',
             trailing: TextButton(
-              onPressed: () =>
-                  setState(() => _newCodes = const <PromoCode>[]),
+              onPressed: () => setState(() => _newCodes = const <PromoCode>[]),
               child: const Text('Done'),
             ),
             child: Column(

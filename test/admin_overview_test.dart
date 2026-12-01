@@ -192,7 +192,8 @@ void main() {
   });
 
   group('Promos tab (preview scope)', () {
-    testWidgets('lists stored codes with redeemed-by name + id', (tester) async {
+    testWidgets('lists stored codes with redeemed-by name + id',
+        (tester) async {
       tall(tester);
       final TeacherServices s = await services();
       await tester.pumpWidget(app(s, 'promos-list', 6));
@@ -356,8 +357,7 @@ class _UnavailableActivityConsole extends AdminDemoConsole {
 class _UnavailableActivityAdminService extends AdminService {
   _UnavailableActivityAdminService({super.prefs});
 
-  late final _UnavailableActivityConsole _fake =
-      _UnavailableActivityConsole();
+  late final _UnavailableActivityConsole _fake = _UnavailableActivityConsole();
 
   @override
   AdminConsoleService? console() => _fake;
