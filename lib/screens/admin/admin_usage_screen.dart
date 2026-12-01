@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../services/admin_console_service.dart';
 import '../../services/teacher_services.dart';
@@ -10,6 +11,12 @@ import 'admin_console_widgets.dart';
 /// One page of AI usage data: the dashboard counters, a per-day chart and the
 /// heaviest users (cost control). Backed by `admin_dashboard`,
 /// `admin_usage_daily` and `admin_usage_top_users`.
+///
+/// The expensive rows are the interesting ones, so every heaviest user carries
+/// `ID 3F9C1E2A`, an email line and a tap-through sheet with the full id, the
+/// class, the plan and the scan/doubt/token split. Both tables export as CSV
+/// (clipboard + a selectable preview), which is what a quota conversation or a
+/// Play refund actually needs.
 class _UsageBundle {
   const _UsageBundle({
     required this.stats,
@@ -63,7 +70,183 @@ class _AdminUsageScreenState extends State<AdminUsageScreen> {
   }
 
   void _reload() {
-    setState(() => _future = _load());
+    // Work first, then a *synchronous* state update: a setState callback that
+    // returns a Future throws in debug builds.
+    final Future<_UsageBundle> next = _load();
+    setState(() {
+      _future = next;
+    });
+  }
+
+  /// Clipboard + a selectable preview. Shared by both tables — no share sheet,
+  /// no file pickers, identical behaviour on the web preview.
+  Future<void> _exportCsv({
+    required String title,
+    required String csv,
+    required int rowCount,
+  }) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    if (rowCount == 0) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Nothing to export yet.')),
+      );
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: csv));
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text('$title · $rowCount rows'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              csv,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 11,
+                height: 1.45,
+              ),
+            ),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Copied — close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _exportDaily(List<AdminUsageDay> days) {
+    unawaited(_exportCsv(
+      title: 'Daily usage CSV',
+      rowCount: days.length,
+      csv: _dailyCsv(days),
+    ));
+  }
+
+  void _exportUsers(List<AdminUsageUser> users) {
+    unawaited(_exportCsv(
+      title: 'Top users CSV',
+      rowCount: users.length,
+      csv: _usersCsv(users),
+    ));
+  }
+
+  /// The heaviest-user drill-down: everything the row knows, plus the full id
+  /// in one tap. Reuses the row data — no cross-screen navigation, so it works
+  /// the same on the preview console.
+  Future<void> _showStudent(AdminUsageUser user) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  user.label,
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                SelectableText(
+                  'ID ${user.userId}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.inkSoft,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    AdminChip(
+                      label: user.isPremium ? 'Premium' : 'Free',
+                      color:
+                          user.isPremium ? AppColors.mint : AppColors.inkSoft,
+                      filled: user.isPremium,
+                    ),
+                    AdminChip(
+                      label: '${formatCompact(user.tokens)} tokens · $_days d',
+                      color: AppColors.coral,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _SheetRow(
+                  label: 'Student id',
+                  value: user.userId,
+                  monospace: true,
+                ),
+                _SheetRow(
+                  label: 'Email',
+                  value: user.email.isEmpty ? 'No email on file' : user.email,
+                ),
+                _SheetRow(
+                  label: 'Class',
+                  value: user.classLevel.isEmpty ? '—' : user.classLevel,
+                ),
+                _SheetRow(
+                  label: 'Plan',
+                  value: user.isPremium ? 'AI Teacher premium' : 'Free',
+                ),
+                _SheetRow(label: 'Scans', value: '${user.scans} · $_days days'),
+                _SheetRow(
+                    label: 'Doubts', value: '${user.doubts} · $_days days'),
+                _SheetRow(
+                  label: 'Tokens',
+                  value:
+                      '${formatCompact(user.tokens)} (${user.tokens} exact)',
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    FilledButton.icon(
+                      onPressed: () async {
+                        await Clipboard.setData(
+                            ClipboardData(text: user.userId));
+                        messenger.showSnackBar(
+                          const SnackBar(content: Text('Student id copied')),
+                        );
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: const Text('Copy student id'),
+                    ),
+                    if (user.email.isNotEmpty)
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await Clipboard.setData(
+                              ClipboardData(text: user.email));
+                          messenger.showSnackBar(
+                            const SnackBar(content: Text('Email copied')),
+                          );
+                        },
+                        icon: const Icon(Icons.mail_outline_rounded, size: 16),
+                        label: const Text('Copy email'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -210,11 +393,27 @@ class _AdminUsageScreenState extends State<AdminUsageScreen> {
                                   fontSize: 11, color: AppColors.inkSoft),
                             ),
                           ],
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey<String>('usage-daily-csv'),
+                              onPressed: days.isEmpty
+                                  ? null
+                                  : () => _exportDaily(days),
+                              icon: const Icon(Icons.download_rounded, size: 16),
+                              label: const Text('Export CSV'),
+                            ),
+                          ),
                         ],
                       ),
                     ),
                     AdminSectionCard(
                       title: 'Heaviest users',
+                      trailing: AdminChip(
+                        label: '$_days d',
+                        color: AppColors.inkSoft,
+                      ),
                       child: data.top.isEmpty
                           ? const Text(
                               'Nobody has spent tokens in this window.',
@@ -223,47 +422,25 @@ class _AdminUsageScreenState extends State<AdminUsageScreen> {
                           : Column(
                               children: <Widget>[
                                 for (int i = 0; i < data.top.length; i++)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: Row(
-                                      children: <Widget>[
-                                        SizedBox(
-                                          width: 18,
-                                          child: Text(
-                                            '${i + 1}',
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w800,
-                                              color: AppColors.inkSoft,
-                                            ),
-                                          ),
-                                        ),
-                                        Expanded(
-                                          child: Text(
-                                            data.top[i].label,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w600),
-                                          ),
-                                        ),
-                                        if (data.top[i].isPremium)
-                                          const AdminChip(
-                                            label: 'PRO',
-                                            color: AppColors.mint,
-                                          ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          '${formatCompact(data.top[i].tokens)} tok',
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.indigo,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                  _TopUserRow(
+                                    rank: i + 1,
+                                    user: data.top[i],
+                                    index: i,
+                                    onTap: () =>
+                                        unawaited(_showStudent(data.top[i])),
                                   ),
+                                const SizedBox(height: 6),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: OutlinedButton.icon(
+                                    key: const ValueKey<String>(
+                                        'usage-users-csv'),
+                                    onPressed: () => _exportUsers(data.top),
+                                    icon: const Icon(Icons.download_rounded,
+                                        size: 16),
+                                    label: const Text('Export CSV'),
+                                  ),
+                                ),
                               ],
                             ),
                     ),
@@ -287,6 +464,193 @@ class _AdminUsageScreenState extends State<AdminUsageScreen> {
       ],
     );
   }
+}
+
+/// The heaviest-user line: rank, name, `ID`, email, tokens — tap for the full
+/// drill-down sheet.
+class _TopUserRow extends StatelessWidget {
+  const _TopUserRow({
+    required this.rank,
+    required this.user,
+    required this.index,
+    required this.onTap,
+  });
+
+  final int rank;
+  final AdminUsageUser user;
+  final int index;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      // A ListTile must sit on a Material: a coloured Container around it
+      // trips the Material ink assertion in Flutter 3.50.
+      child: Material(
+        color: AppColors.indigo.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          key: ValueKey<String>('usage-top-$index'),
+          contentPadding: const EdgeInsets.fromLTRB(10, 2, 12, 2),
+          onTap: onTap,
+          leading: SizedBox(
+            width: 20,
+            child: Text(
+              '$rank',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: AppColors.inkSoft,
+              ),
+            ),
+          ),
+          title: Text(
+            user.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+          ),
+          // Wrap, not Row: the id chip plus an email plus the token count is
+          // wider than the title slot on a 360 px phone at 1.3× text, and it
+          // must fold onto a second line rather than clip.
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 3,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                AdminStudentIdChip(fullId: user.userId),
+                Text(
+                  user.email.isEmpty ? 'No email on file' : user.email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style:
+                      const TextStyle(fontSize: 11, color: AppColors.inkSoft),
+                ),
+                Text(
+                  '${formatCompact(user.tokens)} tokens',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.indigo,
+                  ),
+                ),
+                if (user.isPremium)
+                  const AdminChip(label: 'PRO', color: AppColors.mint),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// `Label   value` line used inside the drill-down sheet.
+class _SheetRow extends StatelessWidget {
+  const _SheetRow({
+    required this.label,
+    required this.value,
+    this.monospace = false,
+  });
+
+  final String label;
+  final String value;
+  final bool monospace;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SizedBox(
+            width: 88,
+            child: Text(
+              label,
+              style: const TextStyle(
+                  fontSize: 11, fontWeight: FontWeight.w700, height: 1.4),
+            ),
+          ),
+          Expanded(
+            child: SelectableText(
+              value,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.4,
+                color: AppColors.inkSoft,
+                fontFamily: monospace ? 'monospace' : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _csvCell(String value) {
+  final String flat = value.replaceAll('\r', ' ').replaceAll('\n', ' ');
+  if (flat.contains(',') || flat.contains('"')) {
+    return '"${flat.replaceAll('"', '""')}"';
+  }
+  return flat;
+}
+
+String _isoDay(DateTime date) {
+  final String month = date.month.toString().padLeft(2, '0');
+  final String day = date.day.toString().padLeft(2, '0');
+  return '${date.year}-$month-$day';
+}
+
+/// Daily table export: `day,scans,doubts,tokens_prompt,tokens_output,tokens,users`.
+String _dailyCsv(List<AdminUsageDay> days) {
+  final StringBuffer out = StringBuffer(
+    'day,scans,doubts,tokens_prompt,tokens_output,tokens,users',
+  );
+  for (final AdminUsageDay day in days) {
+    out
+      ..write('\n')
+      ..write(<String>[
+        _isoDay(day.day),
+        '${day.scans}',
+        '${day.doubts}',
+        '${day.tokensPrompt}',
+        '${day.tokensOutput}',
+        '${day.tokens}',
+        '${day.users}',
+      ].join(','));
+  }
+  return out.toString();
+}
+
+/// Top-user export:
+/// `user_id,name,email,class_level,plan,scans,doubts,tokens`.
+String _usersCsv(List<AdminUsageUser> users) {
+  final StringBuffer out = StringBuffer(
+    'user_id,name,email,class_level,plan,scans,doubts,tokens',
+  );
+  for (final AdminUsageUser user in users) {
+    out
+      ..write('\n')
+      ..write(<String>[
+        _csvCell(user.userId),
+        _csvCell(user.label),
+        _csvCell(user.email),
+        _csvCell(user.classLevel),
+        user.isPremium ? 'premium' : 'free',
+        '${user.scans}',
+        '${user.doubts}',
+        '${user.tokens}',
+      ].join(','));
+  }
+  return out.toString();
 }
 
 class _UsageStat extends StatelessWidget {
