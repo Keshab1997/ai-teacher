@@ -224,12 +224,12 @@ void main() {
       await tester.pumpWidget(app(s, 'server-schema-0021', 8));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('0021_admin_server_info.sql'), findsOneWidget);
+      expect(find.textContaining('0025_admin_recent_ai_requests.sql'), findsOneWidget);
       expect(find.textContaining('Database up to date'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('both RPCs unavailable → needs 0020 then 0021', (tester) async {
+    testWidgets('both RPCs unavailable → needs 0020 then 0025', (tester) async {
       tall(tester);
       final TeacherServices s =
           await servicesWithConsole(EverythingMissingConsole());
@@ -238,7 +238,7 @@ void main() {
 
       // One card names both files, 0020 first.
       expect(find.textContaining('0020_admin_console_v2.sql'), findsOneWidget);
-      expect(find.textContaining('0021_admin_server_info.sql'), findsOneWidget);
+      expect(find.textContaining('0025_admin_recent_ai_requests.sql'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

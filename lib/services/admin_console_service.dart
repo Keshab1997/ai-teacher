@@ -286,6 +286,61 @@ class AdminUsageUser {
 
 /// One entry of the activity feed (`public.admin_recent_activity()`): a scan,
 /// a doubt or a sign-up, newest first.
+/// One Deepa answer as the owner sees it on the Config tab: who asked, when,
+/// whether the answer was grounded (real date / calendar / news) and how fast.
+/// There are no server logs to read, so this list is the only grounding view.
+class AdminAiRequest {
+  const AdminAiRequest({
+    required this.userId,
+    required this.displayName,
+    required this.createdAt,
+    required this.action,
+    required this.status,
+    required this.provider,
+    this.grounded,
+    this.sources,
+    this.latencyMs,
+  });
+
+  final String userId;
+  final String displayName;
+  final DateTime createdAt;
+
+  /// `inspect`, `scan` or `doubt`.
+  final String action;
+
+  /// `succeeded` or `failed` (reserved rows are never listed).
+  final String status;
+  final String provider;
+
+  /// `null` when the answer carried no real-time context.
+  final bool? grounded;
+  final int? sources;
+  final int? latencyMs;
+
+  String get studentId => studentShortId(userId);
+  bool get hasName => displayName.trim().isNotEmpty;
+  String get label => hasName ? displayName : 'Student $studentId';
+  bool get isDoubt => action == 'doubt';
+
+  factory AdminAiRequest.fromJson(Map<String, dynamic> json) {
+    final Object? grounded = json['grounded'];
+    return AdminAiRequest(
+      userId: '${json['user_id'] ?? ''}',
+      displayName: '${json['display_name'] ?? ''}',
+      createdAt: readDate(json['created_at']) ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      action: '${json['action'] ?? ''}',
+      status: '${json['status'] ?? ''}',
+      provider: '${json['provider'] ?? ''}',
+      grounded: grounded == null ? null : grounded == true,
+      sources: json['sources'] == null ? null : readInt(json['sources']),
+      latencyMs:
+          json['latency_ms'] == null ? null : readInt(json['latency_ms']),
+    );
+  }
+}
+
 class AdminActivityRow {
   const AdminActivityRow({
     required this.userId,
@@ -559,12 +614,13 @@ class AdminConsoleService {
   final http.Client? _client;
 
   /// The newest database migration this build expects —
-  /// `supabase/migrations/0021_admin_server_info.sql`, recorded live as
-  /// `admin_server_info`. The Server tab compares it with
+  /// `supabase/migrations/0025_admin_recent_ai_requests.sql`, recorded live as
+  /// `admin_recent_ai_requests`. The Server tab compares it with
   /// [AdminServerInfo.latestMigrationName]; while [serverInfo] answers
   /// `unavailable`, the database is behind and that file is the one to apply.
-  static const String requiredMigrationName = 'admin_server_info';
-  static const String requiredMigrationFile = '0021_admin_server_info.sql';
+  static const String requiredMigrationName = 'admin_recent_ai_requests';
+  static const String requiredMigrationFile =
+      '0025_admin_recent_ai_requests.sql';
 
   /// The migration that shipped the console v2 RPCs (activity, promos, audit,
   /// ping). When even [ping] is `unavailable`, this is the file to apply first.
@@ -814,6 +870,19 @@ class AdminConsoleService {
             rows.isEmpty ? const <String, dynamic>{} : rows.first;
         return AdminServerInfo.fromJson(row);
       },
+    );
+  }
+
+  /// The newest Deepa answers (`public.admin_recent_ai_requests`, migration
+  /// 0025) — who asked, whether the answer was grounded and with how many
+  /// sources. `AdminConsoleException.unavailable` on a project that has not
+  /// run 0025; callers show one line and keep the rest of the tab.
+  Future<List<AdminAiRequest>> recentAiRequests({int limit = 20}) {
+    return _rpc<List<AdminAiRequest>>(
+      'admin_recent_ai_requests',
+      <String, dynamic>{'p_limit': limit},
+      (Object? data) =>
+          _list(data).map(AdminAiRequest.fromJson).toList(growable: false),
     );
   }
 

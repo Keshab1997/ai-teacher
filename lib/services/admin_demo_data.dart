@@ -396,6 +396,57 @@ class AdminDemoData {
     }).toList(growable: false);
   }
 
+  /// Deepa answers for the Config tab: newest first, a mix of grounded (real
+  /// date / calendar / news) and plain answers so both row kinds can be designed.
+  List<Map<String, dynamic>> recentAiRequests({int limit = 20}) {
+    final int max = math.max(1, limit);
+    final DateTime now = DateTime.now().toUtc();
+    final List<Map<String, dynamic>> rows = <Map<String, dynamic>>[];
+    const List<Map<String, Object?>> pattern = <Map<String, Object?>>[
+      <String, Object?>{
+        'action': 'doubt',
+        'status': 'succeeded',
+        'grounded': true,
+        'sources': 6,
+        'latency_ms': 6120,
+      },
+      <String, Object?>{'action': 'doubt', 'status': 'succeeded'},
+      <String, Object?>{
+        'action': 'scan',
+        'status': 'succeeded',
+        'latency_ms': 8400,
+      },
+      <String, Object?>{'action': 'doubt', 'status': 'failed'},
+      <String, Object?>{
+        'action': 'doubt',
+        'status': 'succeeded',
+        'grounded': true,
+        'sources': 4,
+        'latency_ms': 2980,
+      },
+      <String, Object?>{'action': 'inspect', 'status': 'succeeded'},
+    ];
+    int step = 0;
+    for (final Map<String, Object> person in people) {
+      if (rows.length >= max) break;
+      final Map<String, Object?> shape = pattern[step % pattern.length];
+      rows.add(<String, dynamic>{
+        'user_id': person['id']! as String,
+        'display_name': person['name']! as String,
+        'created_at':
+            _iso(now.subtract(Duration(minutes: 3 * step * step + 2))),
+        'action': shape['action'],
+        'status': shape['status'],
+        if (shape['grounded'] != null) 'grounded': shape['grounded'],
+        if (shape['sources'] != null) 'sources': shape['sources'],
+        'provider': 'google',
+        if (shape['latency_ms'] != null) 'latency_ms': shape['latency_ms'],
+      });
+      step++;
+    }
+    return rows;
+  }
+
   List<Map<String, dynamic>> recentActivity({int limit = 20}) {
     final int max = math.max(1, limit);
     final List<Map<String, dynamic>> rows = <Map<String, dynamic>>[];
@@ -625,14 +676,16 @@ class AdminDemoData {
           'ok': true,
           'server_time': _iso(DateTime.now().toUtc()),
         };
+      case 'admin_recent_ai_requests':
+        return recentAiRequests(limit: _int(args['p_limit'], 20));
       case 'admin_server_info':
         // The preview pretends every console migration is applied — the same
-        // answer a healthy live project gives after 0021.
+        // answer a healthy live project gives after 0025.
         return <String, dynamic>{
           'server_time': _iso(DateTime.now().toUtc()),
           'latest_migration_version': '20261201120000',
-          'latest_migration_name': 'admin_server_info',
-          'migrations_applied': 18,
+          'latest_migration_name': 'admin_recent_ai_requests',
+          'migrations_applied': 25,
           'postgres_major': 17,
           'console_bundle': 'v2',
         };
