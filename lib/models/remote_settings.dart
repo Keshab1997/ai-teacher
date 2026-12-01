@@ -33,6 +33,9 @@ class RemoteAppSettings {
     this.authSubtitleEn = '',
     this.authSubtitleBn = '',
     this.guestLoginEnabled = true,
+    this.realtimeSearchEnabled = true,
+    this.boardCalendarBn = '',
+    this.boardCalendarEn = '',
     this.updatedAtIso = '',
     this.updatedBy = '',
   });
@@ -80,6 +83,15 @@ class RemoteAppSettings {
 
   /// "Continue as guest" is the fastest way in; an admin may still close it.
   final bool guestLoginEnabled;
+
+  /// Live news lookup for time-sensitive questions (Google News, 12 h cache).
+  final bool realtimeSearchEnabled;
+
+  /// Exam calendar / routine in Bangla, injected into Deepa's prompt — empty = unused.
+  final String boardCalendarBn;
+
+  /// Exam calendar / routine in English, injected into Deepa's prompt — empty = unused.
+  final String boardCalendarEn;
 
   final String updatedAtIso;
   final String updatedBy;
@@ -135,6 +147,9 @@ class RemoteAppSettings {
       authSubtitleEn: readText('auth_subtitle_en'),
       authSubtitleBn: readText('auth_subtitle_bn'),
       guestLoginEnabled: readBool('guest_login_enabled', true),
+      realtimeSearchEnabled: readBool('realtime_search_enabled', true),
+      boardCalendarBn: readText('board_calendar_bn'),
+      boardCalendarEn: readText('board_calendar_en'),
       updatedAtIso: readText('updated_at'),
       updatedBy: readText('updated_by'),
     );
@@ -161,6 +176,9 @@ class RemoteAppSettings {
         'auth_subtitle_en': authSubtitleEn,
         'auth_subtitle_bn': authSubtitleBn,
         'guest_login_enabled': guestLoginEnabled,
+        'realtime_search_enabled': realtimeSearchEnabled,
+        'board_calendar_bn': boardCalendarBn,
+        'board_calendar_en': boardCalendarEn,
         'updated_at': updatedAtIso,
         'updated_by': updatedBy,
       };
@@ -186,6 +204,9 @@ class RemoteAppSettings {
     String? authSubtitleEn,
     String? authSubtitleBn,
     bool? guestLoginEnabled,
+    bool? realtimeSearchEnabled,
+    String? boardCalendarBn,
+    String? boardCalendarEn,
     String? updatedAtIso,
     String? updatedBy,
   }) {
@@ -210,6 +231,10 @@ class RemoteAppSettings {
       authSubtitleEn: authSubtitleEn ?? this.authSubtitleEn,
       authSubtitleBn: authSubtitleBn ?? this.authSubtitleBn,
       guestLoginEnabled: guestLoginEnabled ?? this.guestLoginEnabled,
+      realtimeSearchEnabled:
+          realtimeSearchEnabled ?? this.realtimeSearchEnabled,
+      boardCalendarBn: boardCalendarBn ?? this.boardCalendarBn,
+      boardCalendarEn: boardCalendarEn ?? this.boardCalendarEn,
       updatedAtIso: updatedAtIso ?? this.updatedAtIso,
       updatedBy: updatedBy ?? this.updatedBy,
     );

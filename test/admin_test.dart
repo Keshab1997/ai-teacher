@@ -100,6 +100,59 @@ void main() {
     expect(settings.hasNotice, isTrue);
   });
 
+  test('remote settings round-trip keeps the real-time answers keys', () {
+    const RemoteAppSettings settings = RemoteAppSettings(
+      realtimeSearchEnabled: true,
+      boardCalendarBn: 'মাধ্যমিক ২০২৭ — বাংলা ১২ ফেব্রুয়ারি',
+      boardCalendarEn: 'Madhyamik 2027 — Bengali 12 Feb',
+    );
+    final decoded = RemoteAppSettings.fromJson(settings.toJson());
+    expect(decoded.realtimeSearchEnabled, isTrue);
+    expect(decoded.boardCalendarBn, settings.boardCalendarBn);
+    expect(decoded.boardCalendarEn, settings.boardCalendarEn);
+
+    const RemoteAppSettings off = RemoteAppSettings(
+      realtimeSearchEnabled: false,
+      boardCalendarBn: '',
+      boardCalendarEn: '',
+    );
+    final decodedOff = RemoteAppSettings.fromJson(off.toJson());
+    expect(decodedOff.realtimeSearchEnabled, isFalse);
+    expect(decodedOff.boardCalendarBn, '');
+    expect(decodedOff.boardCalendarEn, '');
+  });
+
+  test('real-time answers keys default when the JSON lacks them', () {
+    final decoded = RemoteAppSettings.fromJson(<String, dynamic>{
+      'notice_en': 'Hello',
+    });
+    // real-time news lookup is on by default; the calendars are empty.
+    expect(decoded.realtimeSearchEnabled, isTrue);
+    expect(decoded.boardCalendarBn, '');
+    expect(decoded.boardCalendarEn, '');
+  });
+
+  test('real-time answers keys survive save → cache → reload', () async {
+    final service = await AdminService.init();
+    await service.saveSettings(
+      const RemoteAppSettings(
+        realtimeSearchEnabled: false,
+        boardCalendarBn: 'মাধ্যমিক ২০২৭',
+        boardCalendarEn: 'Madhyamik 2027',
+      ),
+    );
+
+    final reloaded = await AdminService.init();
+    expect(reloaded.settings.realtimeSearchEnabled, isFalse);
+    expect(reloaded.settings.boardCalendarBn, 'মাধ্যমিক ২০২৭');
+    expect(reloaded.settings.boardCalendarEn, 'Madhyamik 2027');
+    // And the JSON on disk carries the new keys verbatim.
+    final cached = reloaded.settings.toJson();
+    expect(cached['realtime_search_enabled'], isFalse);
+    expect(cached['board_calendar_bn'], 'মাধ্যমিক ২০২৭');
+    expect(cached['board_calendar_en'], 'Madhyamik 2027');
+  });
+
   test('config saves locally and is reloaded on next start', () async {
     final service = await AdminService.init();
     await service.saveSettings(

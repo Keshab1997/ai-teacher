@@ -1,3 +1,4 @@
+import 'package:ai_teacher/models/remote_settings.dart';
 import 'package:ai_teacher/screens/admin/admin_console_widgets.dart';
 import 'package:ai_teacher/screens/admin/admin_home_screen.dart';
 import 'package:ai_teacher/services/admin_console_service.dart';
@@ -76,6 +77,40 @@ void main() {
       pdf: PdfImportService(),
       voice: await SmartVoiceController.init(prefs: prefs),
       admin: _UnavailableActivityAdminService(prefs: prefs),
+      remoteConfig: await RemoteConfigService.init(prefs: prefs),
+      pulseController: pulse,
+      reviewController: review,
+    );
+  }
+
+  /// Same shape as [services] but with a recording admin service, so the App
+  /// config tab's saves can be observed.
+  Future<TeacherServices> servicesWithRecordingAdmin() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    final AppPulseController pulse = AppPulseController(
+        source: MemoryPulseSource(const PulseConfig()),
+        storage: InMemoryPulseStorage(),
+        appVersion: '1',
+        buildNumber: 1);
+    final SmartReviewController review = SmartReviewController(
+        feedbackSink: MemoryFeedbackSink(),
+        storage: InMemoryReviewStorage(),
+        storeAdapter: FakeStoreReviewAdapter(),
+        appName: 'Test',
+        appVersion: '1',
+        buildNumber: '1');
+    return TeacherServices(
+      preferences: AppPreferences.inMemory(isBangla: false),
+      entitlement: await EntitlementService.init(
+        prefs: prefs,
+        billingBackend: FakeBillingBackend(shouldPurchaseSucceed: true),
+      ),
+      ai: AiTeacherService(),
+      scans: ScanStore(prefs: prefs),
+      pdf: PdfImportService(),
+      voice: await SmartVoiceController.init(prefs: prefs),
+      admin: _RecordingSaveAdminService(prefs: prefs),
       remoteConfig: await RemoteConfigService.init(prefs: prefs),
       pulseController: pulse,
       reviewController: review,
@@ -288,7 +323,59 @@ void main() {
     });
   });
 
-  testWidgets('no overflow at 360 px with 1.3× text on all four tabs',
+  group('App config tab (preview scope)', () {
+    testWidgets('renders the real-time answers section and saves it',
+        (tester) async {
+      tall(tester);
+      final TeacherServices s = await servicesWithRecordingAdmin();
+      await tester.pumpWidget(app(s, 'config-realtime', 5));
+      await tester.pumpAndSettle();
+
+      // The new section renders on the default settings (switch on,
+      // both calendar fields empty).
+      expect(find.text('REAL-TIME ANSWERS (DEEPA)'), findsOneWidget);
+      expect(find.text('Live news lookup for time-sensitive questions'),
+          findsOneWidget);
+      expect(find.text('Exam calendar / routine (বাংলা)'), findsOneWidget);
+      expect(find.text('Exam calendar / routine (English)'), findsOneWidget);
+      expect(find.textContaining('when is my exam'), findsOneWidget);
+
+      // Toggle the switch off and type a Bangla routine.
+      final Finder tile = find.widgetWithText(
+          SwitchListTile, 'Live news lookup for time-sensitive questions');
+      await tester.ensureVisible(tile);
+      await tester
+          .tap(find.descendant(of: tile, matching: find.byType(Switch)));
+      await tester.pumpAndSettle();
+      final Finder calendarBn =
+          find.widgetWithText(TextField, 'Exam calendar / routine (বাংলা)');
+      await tester.ensureVisible(calendarBn);
+      await tester.enterText(
+          calendarBn, 'মাধ্যমিক ২০২৭ — বাংলা ১২ ফেব্রুয়ারি');
+      await tester.pumpAndSettle();
+
+      // Save and observe what the tab hands to the admin service.
+      final Finder saveButton =
+          find.widgetWithText(FilledButton, 'Save configuration');
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      final _RecordingSaveAdminService adminService =
+          s.admin as _RecordingSaveAdminService;
+      expect(adminService.saveCalls, greaterThanOrEqualTo(1));
+      final RemoteAppSettings? saved = adminService.lastSaved;
+      expect(saved, isNotNull);
+      expect(saved!.realtimeSearchEnabled, isFalse);
+      expect(saved.boardCalendarBn, 'মাধ্যমিক ২০২৭ — বাংলা ১২ ফেব্রুয়ারি');
+      expect(saved.boardCalendarEn, ''); // untouched
+      // The save also stamps the audit trail fields locally.
+      expect(saved.updatedAtIso, isNotEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('no overflow at 360 px with 1.3× text on all five tabs',
       (tester) async {
     tester.view.physicalSize = const Size(360, 2600);
     tester.view.devicePixelRatio = 1.0;
@@ -352,6 +439,22 @@ void main() {
                 key: ValueKey<String>('overflow-8'), initialTabIndex: 8))));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+
+    // 5 = App config — the densest form, including the multiline Bengali
+    // calendar editor.
+    await tester.pumpWidget(TeacherScope(
+        services: s,
+        child: MaterialApp(
+            theme: AppTheme.light(),
+            builder: (BuildContext context, Widget? child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(1.3)),
+                  child: child!,
+                ),
+            home: const AdminHomeScreen(
+                key: ValueKey<String>('overflow-5'), initialTabIndex: 5))));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 }
 
@@ -387,4 +490,35 @@ class _UnavailableActivityAdminService extends AdminService {
 
   @override
   String get adminIdentity => 'demo-preview';
+}
+
+/// Reports the preview as on and records every `saveSettings` call, so the
+/// App config tab's save can be asserted. `isDemo` keeps the save local —
+/// no server round-trip — exactly like the sample-data preview.
+class _RecordingSaveAdminService extends AdminService {
+  _RecordingSaveAdminService({super.prefs});
+
+  int saveCalls = 0;
+  RemoteAppSettings? lastSaved;
+
+  @override
+  AdminConsoleService? console() => null;
+
+  @override
+  bool get isDemo => true;
+
+  @override
+  bool get isUnlocked => true;
+
+  @override
+  String get adminIdentity => 'demo-preview';
+
+  @override
+  Future<bool> saveSettings(RemoteAppSettings next) async {
+    saveCalls++;
+    final bool ok = await super.saveSettings(next);
+    // `settings` is the stamped copy the server (or the on-device cache) took.
+    lastSaved = settings;
+    return ok;
+  }
 }

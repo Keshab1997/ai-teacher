@@ -199,7 +199,9 @@ this app (`docs/AI_KEY_HUB_SETUP.md`). Read-only by design.
 Form for the one `app_config` row: welcome video URL, notice banner (en/bn),
 free scans/doubts per day, maintenance mode, AI enabled + off-message (en/bn),
 premium tab enabled, paywall buttons, home title/tagline (en/bn), login
-title/subtitle (en/bn), guest login. **Save configuration** writes locally,
+title/subtitle (en/bn), guest login, real-time news lookup switch + exam
+calendar (bn/en) that the teacher-ai function injects into Deepa's prompt
+(0022). **Save configuration** writes locally,
 then `POST /functions/v1/admin-config` with the admin JWT
 (`ALLOWED_KEYS` in the function must list every column — a column missing there
 is silently dropped), then `remoteConfig.adopt(...)` so the device updates

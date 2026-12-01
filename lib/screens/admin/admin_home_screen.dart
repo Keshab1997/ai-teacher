@@ -801,8 +801,11 @@ class _ConfigTabState extends State<_ConfigTab> {
   late final TextEditingController _authTitleBn;
   late final TextEditingController _authSubtitleEn;
   late final TextEditingController _authSubtitleBn;
+  late final TextEditingController _calendarBn;
+  late final TextEditingController _calendarEn;
   late bool _maintenance;
   late bool _aiEnabled;
+  late bool _realtimeSearch;
   late bool _premiumEnabled;
   late bool _paywallEnabled;
   late bool _guestLogin;
@@ -829,8 +832,11 @@ class _ConfigTabState extends State<_ConfigTab> {
     _authTitleBn = TextEditingController(text: settings.authTitleBn);
     _authSubtitleEn = TextEditingController(text: settings.authSubtitleEn);
     _authSubtitleBn = TextEditingController(text: settings.authSubtitleBn);
+    _calendarBn = TextEditingController(text: settings.boardCalendarBn);
+    _calendarEn = TextEditingController(text: settings.boardCalendarEn);
     _maintenance = settings.maintenanceMode;
     _aiEnabled = settings.aiEnabled;
+    _realtimeSearch = settings.realtimeSearchEnabled;
     _premiumEnabled = settings.premiumEnabled;
     _paywallEnabled = settings.paywallEnabled;
     _guestLogin = settings.guestLoginEnabled;
@@ -854,6 +860,8 @@ class _ConfigTabState extends State<_ConfigTab> {
     _authTitleBn.dispose();
     _authSubtitleEn.dispose();
     _authSubtitleBn.dispose();
+    _calendarBn.dispose();
+    _calendarEn.dispose();
     super.dispose();
   }
 
@@ -881,6 +889,10 @@ class _ConfigTabState extends State<_ConfigTab> {
       authSubtitleEn: _authSubtitleEn.text.trim(),
       authSubtitleBn: _authSubtitleBn.text.trim(),
       guestLoginEnabled: _guestLogin,
+    ).copyWith(
+      realtimeSearchEnabled: _realtimeSearch,
+      boardCalendarBn: _calendarBn.text.trim(),
+      boardCalendarEn: _calendarEn.text.trim(),
     );
     final ok = await services.admin.saveSettings(settings);
     // Mirror the admin's own change into the live control plane so the app they
@@ -976,6 +988,50 @@ class _ConfigTabState extends State<_ConfigTab> {
           controller: _aiNoticeBn,
           label: 'When AI is off — message (বাংলা)',
           maxLines: 2,
+        ),
+        const SizedBox(height: 20),
+        const _SectionTitle('Real-time answers (Deepa)'),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _realtimeSearch,
+          onChanged: (bool value) => setState(() => _realtimeSearch = value),
+          title: const Text('Live news lookup for time-sensitive questions'),
+          subtitle: const Text(
+            'Server-side and free: for a doubt about dates, routines, '
+            'results or news, the teacher-ai function fetches Google News '
+            'headlines (cached 12 h) and Deepa cites them. Off = Deepa '
+            'answers from its own knowledge and says when it cannot confirm '
+            'a date.',
+            style: TextStyle(fontSize: 11.5),
+          ),
+        ),
+        _Field(
+          controller: _calendarBn,
+          label: 'Exam calendar / routine (বাংলা)',
+          hint: 'যেমন: মাধ্যমিক ২০২৭ — বাংলা ১২ ফেব্রুয়ারি, …',
+          minLines: 3,
+          maxLines: 8,
+        ),
+        const SizedBox(height: 10),
+        _Field(
+          controller: _calendarEn,
+          label: 'Exam calendar / routine (English)',
+          hint: 'e.g. Madhyamik 2027 — Bengali 12 Feb, …',
+          minLines: 3,
+          maxLines: 8,
+        ),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 12),
+          child: Text(
+            'Paste the published routine (dates, subjects, notice links). '
+            'Deepa uses it for "when is my exam" questions; keep it current. '
+            'Empty = not used.',
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.45,
+              color: AppColors.inkSoft,
+            ),
+          ),
         ),
         const SizedBox(height: 20),
         const _SectionTitle('Monetisation'),
@@ -1090,6 +1146,7 @@ class _Field extends StatelessWidget {
     required this.label,
     this.hint,
     this.maxLines = 1,
+    this.minLines,
     this.keyboardType,
   });
 
@@ -1097,6 +1154,11 @@ class _Field extends StatelessWidget {
   final String label;
   final String? hint;
   final int maxLines;
+
+  /// When set, the field becomes a multiline text area and picks up the
+  /// multiline keyboard (unless one is passed in [keyboardType]).
+  final int? minLines;
+
   final TextInputType? keyboardType;
 
   @override
@@ -1106,7 +1168,9 @@ class _Field extends StatelessWidget {
       child: TextField(
         controller: controller,
         maxLines: maxLines,
-        keyboardType: keyboardType,
+        minLines: minLines,
+        keyboardType:
+            keyboardType ?? (minLines != null ? TextInputType.multiline : null),
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
