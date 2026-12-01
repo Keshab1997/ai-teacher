@@ -627,3 +627,68 @@ explicitly; this project has no defaults.**
 
 **Not done here.** A real Play test purchase (needs a Play tester account);
 `explain` function untouched (anon client, not affected).
+
+## 14. Batch 5 — Deepa's sources stay honest + Hub web search (2026-12-01)
+
+**Why.** The live v13 check exposed two things. (1) For a date-only question
+Deepa "cited" `রিয়েল-টাইম সিস্টেম ক্যালেন্ডার` — a source of its own invention — and
+for a routine question it wrote `【https://www.bd-pratidin.com/…/1234567】`; the
+RSS path of §12 could only say "not yet announced" for a routine that had been
+published. (2) The AI Key Hub (`ai-key-hub`, Keshab's own key pool) can run a
+live lookup inside the model call — Gemini's native Google Search grounding —
+which is both more current and free of keys on our side.
+
+**Chain.** Captain `5790550` (`0026 hub_web_search_enabled` default on;
+`admin-config` ALLOWED_KEYS += the key; `teacher-ai` `web_search` branch,
+`source_links`, `sourceRule()` on every prompt) → first live check (v14) failed:
+the Hub's Google keys were rate-limited, so the Hub fell to a non-Google key plus
+its scraped Bing/DuckDuckGo search — 26 s then **502**, or groq with
+`web_search:true`, **0 sources and a made-up link** → Captain `50c0903`: Google
+pinned, the searched call is one JSON request delivered whole, a failed lookup
+falls back to the plain call, invented citations are stripped, `grounded` needs
+≥ 1 link. Live: `admin-config` v12 (verify_jwt true), `teacher-ai` v15 (build
+`50c0903-20261201T1611Z`, verify_jwt false), migration `20261201155936
+hub_web_search`.
+
+**How the Hub routes `web_search`.** Google keys first; native Google Search
+grounding only when the first candidate is Google *and* no non-Google key sits in
+the failover set (otherwise it prepends its own scraped search: slow, no usable
+sources). So `teacher-ai` sends `provider: 'google'` with the lookup: either
+Gemini with grounding, or a fast failure → the plain call answers instead of a
+502 (header `…+web:hub:fallback`). The searched attempt is capped at 45 s; the
+plain call keeps the 90 s cap.
+
+**Header contract (v15).** `x-teacher-ai-grounding` = `date` | `date+calendar` |
+`…+news:N[:cached]` | `…+news:none|error` | **`…+web:hub:N`** (N source links) |
+**`…+web:hub:none`** (searched, no link → not grounded) |
+**`…+web:hub:fallback`** (lookup failed: non-2xx, empty text, > 45 s; answered
+without it). A searched answer is one JSON call to the Hub, so even streaming
+clients get it whole — `meta`, one `delta`, `done` — and the header carries the
+count. Answer JSON: `grounded: true` only with ≥ 1 link, `sources`,
+`source_links[{title,url}]` (http(s) only, ≤ 10; the Hub's are
+`vertexaisearch.cloud.google.com/grounding-api-redirect/…`).
+
+**Live evidence (v15, fresh guests, 16:15Z).** Routine question → 200 in 8.0 s,
+`date+web:hub:9`, google / gemini-2.5-flash, 9 links, the 2–16 March 2027
+proposal with the earlier 15–25 Feb schedule and the census caveat; date
+question → 4.0 s, `…+web:hub:7`; the same question with `stream:true` → SSE,
+`…+web:hub:7`, exactly 3 events, `grounded: true`, no URL inside the text.
+
+**Sources rule, two halves.** Prompt half: `sourceRule()` rides every prompt
+(date stage included) — only given links, never a URL / `【…】` / `[n]` of its
+own, no list when nothing was used. Deterministic half: `stripInventedCitations()`
+runs on every JSON answer and on the `done` text — URLs, `【…】` markers and
+markdown links that were not handed over are removed (given = the RSS items or the
+Hub's own links); when nothing was given, `[n]` markers and a trailing
+`সূত্র / Sources` block go too. URLs already in the conversation and the official
+board sites may stay. Streamed deltas cannot be recalled; the app displays the
+`done` text.
+
+**Owner switch.** `app_config.hub_web_search_enabled` (default on) through
+`admin-config`; the Config tab gets the toggle with worker C (Batch 5 / item 5).
+Off = the RSS path of §12. A failed settings read keeps the RSS path
+(`hubWebSearch=false`), never a 5xx.
+
+**Not done here.** Showing `source_links` in the student app; the Hub-side
+question of why its Google keys were rate-limited at 16:00Z (Keshab's Hub
+dashboard); a real Play test purchase.
