@@ -33,11 +33,12 @@ function runWaitUntil(task: Promise<unknown>): Promise<unknown> {
   return task;
 }
 
-// --- app_config: grounding settings, cached 5 minutes ----------------------
-// Two students asking back-to-back must not cost two reads; the console's save
-// is picked up within the TTL. A failed read falls back to "search on, no
-// calendar" and is never cached.
-const SETTINGS_TTL_MS = 5 * 60 * 1000;
+// --- app_config: grounding settings, cached 60 seconds ---------------------
+// Two students asking back-to-back must not cost two reads, but the Config tab
+// promises the owner that a save reaches Deepa "within about a minute": the read
+// is one row by primary key, so a minute costs nothing. A failed read falls back
+// to "search on, no calendar" and is never cached.
+const SETTINGS_TTL_MS = 60 * 1000;
 const DEFAULT_SETTINGS: GroundSettings = {
   realtimeSearchEnabled: true,
   boardCalendarBn: '',
