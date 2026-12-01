@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_config.dart';
 import '../../models/remote_settings.dart';
+import '../../services/admin_console_service.dart';
 import '../../services/admin_service.dart';
 import '../../services/teacher_services.dart';
 import '../../theme/app_theme.dart';
@@ -104,12 +105,98 @@ class AdminHomeScreen extends StatelessWidget {
 
 // ────────────────────────────── Overview ────────────────────────────────────
 
-class _OverviewTab extends StatelessWidget {
+/// Server numbers for the Overview tab (`admin_dashboard` + `admin_usage_daily`).
+class _OverviewData {
+  const _OverviewData({required this.stats, required this.days});
+
+  final AdminDashboardStats stats;
+  final List<AdminUsageDay> days;
+}
+
+/// Outcome of the `admin_recent_activity` call: rows, a generic failure, or
+/// "the server does not have this RPC yet" — in which case the section is
+/// hidden instead of showing an error.
+class _ActivityResult {
+  const _ActivityResult.rows(this.rows)
+      : unavailable = false,
+        error = null;
+  const _ActivityResult.unavailable()
+      : rows = null,
+        unavailable = true,
+        error = null;
+  const _ActivityResult.failure(this.error)
+      : rows = null,
+        unavailable = false;
+
+  final List<AdminActivityRow>? rows;
+  final bool unavailable;
+  final Object? error;
+}
+
+class _OverviewTab extends StatefulWidget {
   const _OverviewTab();
+
+  @override
+  State<_OverviewTab> createState() => _OverviewTabState();
+}
+
+class _OverviewTabState extends State<_OverviewTab> {
+  AdminConsoleService? _console;
+  Future<_OverviewData>? _future;
+  Future<_ActivityResult>? _activityFuture;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Memoize the console: the non-demo factory mints a fresh HTTP client on
+    // every call, so re-fetching here would lose `lastPingMillis` and pile up
+    // clients.
+    _console ??= TeacherScope.of(context).admin.console();
+    if (_console != null) {
+      _future ??= _loadData();
+      _activityFuture ??= _loadActivity();
+    }
+  }
+
+  Future<_OverviewData> _loadData() async {
+    final AdminConsoleService console = _console!;
+    final List<Object> results = await Future.wait(<Future<Object>>[
+      console.dashboard(),
+      console.usageDaily(days: 7),
+    ]);
+    return _OverviewData(
+      stats: results[0] as AdminDashboardStats,
+      days: results[1] as List<AdminUsageDay>,
+    );
+  }
+
+  Future<_ActivityResult> _loadActivity() async {
+    final AdminConsoleService console = _console!;
+    try {
+      return _ActivityResult.rows(await console.recentActivity());
+    } on AdminConsoleException catch (error) {
+      if (error.unavailable) return const _ActivityResult.unavailable();
+      return _ActivityResult.failure(error);
+    } catch (error) {
+      return _ActivityResult.failure(error);
+    }
+  }
+
+  void _reload() {
+    setState(() {
+      _future = _loadData();
+      _activityFuture = _loadActivity();
+    });
+  }
+
+  void _reloadActivity() {
+    setState(() => _activityFuture = _loadActivity());
+  }
 
   @override
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
+    final AdminConsoleService? console = _console;
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[
         services.admin,
@@ -126,59 +213,445 @@ class _OverviewTab extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: <Widget>[
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: <Widget>[
-                _StatCard(
-                  label: 'Saved pages',
-                  value: '${snapshot.savedPages}',
-                  icon: Icons.menu_book_rounded,
-                ),
-                _StatCard(
-                  label: 'Scans today',
-                  value: '${snapshot.scansUsedToday}',
-                  icon: Icons.photo_camera_rounded,
-                ),
-                _StatCard(
-                  label: 'Doubts today',
-                  value: '${snapshot.doubtsUsedToday}',
-                  icon: Icons.help_outline_rounded,
-                ),
-                _StatCard(
-                  label: 'Plan',
-                  value: snapshot.premiumActive ? 'Premium' : 'Free',
-                  icon: Icons.workspace_premium_rounded,
-                ),
-                _StatCard(
-                  label: 'AI Key Hub',
-                  value: snapshot.aiHubConfigured ? 'Configured' : 'Setup',
-                  icon: Icons.hub_rounded,
-                  warn: !snapshot.aiHubConfigured,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            if (!snapshot.aiHubConfigured)
-              const _Banner(
-                color: AppColors.marigold,
-                icon: Icons.hub_outlined,
-                title: 'AI Key Hub needs setup',
-                body: 'Register AI Teacher in the Hub dashboard, then build '
-                    'with AI_HUB_TOKEN. The app will use its server fallback '
-                    'until the Hub token is configured.',
+            if (console != null) ...<Widget>[
+              FutureBuilder<_OverviewData>(
+                future: _future,
+                builder: (BuildContext context,
+                    AsyncSnapshot<_OverviewData> snap) {
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 36),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  final Object? error = snap.error;
+                  if (error != null) {
+                    return _InlineError(
+                      message: '$error',
+                      onRetry: _reload,
+                    );
+                  }
+                  final _OverviewData? data = snap.data;
+                  if (data == null) return const SizedBox.shrink();
+                  return _ServerOverview(
+                    data: data,
+                    activityFuture: _activityFuture,
+                    onRetryActivity: _reloadActivity,
+                  );
+                },
               ),
-            const SizedBox(height: 8),
-            Text('Central provider routing',
-                style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            const _EmptyNote(
-              'Provider keys, failover, quotas and health are managed in the '
-              'AI Key Hub dashboard. The app never stores provider API keys.',
-            ),
+              const SizedBox(height: 4),
+              const _SectionTitle('On this device'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  _StatCard(
+                    compact: true,
+                    label: 'Saved pages',
+                    value: '${snapshot.savedPages}',
+                    icon: Icons.menu_book_rounded,
+                  ),
+                  _StatCard(
+                    compact: true,
+                    label: 'Scans today',
+                    value: '${snapshot.scansUsedToday}',
+                    icon: Icons.photo_camera_rounded,
+                  ),
+                  _StatCard(
+                    compact: true,
+                    label: 'Doubts today',
+                    value: '${snapshot.doubtsUsedToday}',
+                    icon: Icons.help_outline_rounded,
+                  ),
+                  _StatCard(
+                    compact: true,
+                    label: 'Plan',
+                    value: snapshot.premiumActive ? 'Premium' : 'Free',
+                    icon: Icons.workspace_premium_rounded,
+                  ),
+                  _StatCard(
+                    compact: true,
+                    label: 'AI Key Hub',
+                    value: snapshot.aiHubConfigured ? 'Configured' : 'Setup',
+                    icon: Icons.hub_rounded,
+                    warn: !snapshot.aiHubConfigured,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              if (!snapshot.aiHubConfigured)
+                const _Banner(
+                  color: AppColors.marigold,
+                  icon: Icons.hub_outlined,
+                  title: 'AI Key Hub needs setup',
+                  body: 'Register AI Teacher in the Hub dashboard, then build '
+                      'with AI_HUB_TOKEN. The app will use its server fallback '
+                      'until the Hub token is configured.',
+                ),
+              const SizedBox(height: 8),
+              Text('Central provider routing',
+                  style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 8),
+              const _EmptyNote(
+                'Provider keys, failover, quotas and health are managed in the '
+                'AI Key Hub dashboard. The app never stores provider API keys.',
+              ),
+            ] else ...<Widget>[
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: <Widget>[
+                  _StatCard(
+                    label: 'Saved pages',
+                    value: '${snapshot.savedPages}',
+                    icon: Icons.menu_book_rounded,
+                  ),
+                  _StatCard(
+                    label: 'Scans today',
+                    value: '${snapshot.scansUsedToday}',
+                    icon: Icons.photo_camera_rounded,
+                  ),
+                  _StatCard(
+                    label: 'Doubts today',
+                    value: '${snapshot.doubtsUsedToday}',
+                    icon: Icons.help_outline_rounded,
+                  ),
+                  _StatCard(
+                    label: 'Plan',
+                    value: snapshot.premiumActive ? 'Premium' : 'Free',
+                    icon: Icons.workspace_premium_rounded,
+                  ),
+                  _StatCard(
+                    label: 'AI Key Hub',
+                    value: snapshot.aiHubConfigured ? 'Configured' : 'Setup',
+                    icon: Icons.hub_rounded,
+                    warn: !snapshot.aiHubConfigured,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              if (!snapshot.aiHubConfigured)
+                const _Banner(
+                  color: AppColors.marigold,
+                  icon: Icons.hub_outlined,
+                  title: 'AI Key Hub needs setup',
+                  body: 'Register AI Teacher in the Hub dashboard, then build '
+                      'with AI_HUB_TOKEN. The app will use its server fallback '
+                      'until the Hub token is configured.',
+                ),
+              const SizedBox(height: 8),
+              Text('Central provider routing',
+                  style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 8),
+              const _EmptyNote(
+                'Provider keys, failover, quotas and health are managed in the '
+                'AI Key Hub dashboard. The app never stores provider API keys.',
+              ),
+            ],
           ],
         );
       },
+    );
+  }
+}
+
+/// The server-backed half of the Overview tab: dashboard stat cards, the
+/// 7-day chart and the activity feed.
+class _ServerOverview extends StatelessWidget {
+  const _ServerOverview({
+    required this.data,
+    required this.activityFuture,
+    required this.onRetryActivity,
+  });
+
+  final _OverviewData data;
+  final Future<_ActivityResult>? activityFuture;
+  final VoidCallback onRetryActivity;
+
+  @override
+  Widget build(BuildContext context) {
+    final AdminDashboardStats stats = data.stats;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: <Widget>[
+            _StatCard(
+              label: 'Students',
+              value: formatCompact(stats.usersTotal),
+              icon: Icons.groups_rounded,
+            ),
+            _StatCard(
+              label: 'New 7d',
+              value: '+${stats.usersNew7d}',
+              icon: Icons.person_add_alt_rounded,
+            ),
+            _StatCard(
+              label: 'Premium',
+              value: formatCompact(stats.premiumTotal),
+              icon: Icons.workspace_premium_rounded,
+              hint:
+                  '${(stats.premiumShare * 100).toStringAsFixed(0)}% of users',
+            ),
+            _StatCard(
+              label: 'Pages',
+              value: formatCompact(stats.pagesTotal),
+              icon: Icons.menu_book_rounded,
+            ),
+            _StatCard(
+              label: 'Scans today',
+              value: formatCompact(stats.scansToday),
+              icon: Icons.photo_camera_rounded,
+              hint: '${stats.doubtsToday} doubts',
+            ),
+            _StatCard(
+              label: 'Doubts today',
+              value: formatCompact(stats.doubtsToday),
+              icon: Icons.help_outline_rounded,
+            ),
+            _StatCard(
+              label: 'Tokens today',
+              value: formatCompact(stats.tokensToday),
+              icon: Icons.bolt_rounded,
+            ),
+            _StatCard(
+              label: 'Tokens 7d',
+              value: formatCompact(stats.tokens7d),
+              icon: Icons.insights_rounded,
+            ),
+            _StatCard(
+              label: 'Active 7d',
+              value: formatCompact(stats.activeUsers7d),
+              icon: Icons.local_fire_department_rounded,
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        AdminSectionCard(
+          title: 'Last 7 days',
+          trailing: const Wrap(
+            spacing: 8,
+            children: <Widget>[
+              AdminChip(label: 'Scans', color: AppColors.indigo),
+              AdminChip(label: 'Doubts', color: AppColors.mint),
+            ],
+          ),
+          child: AdminBarChart(
+            bars: <(String, int, int)>[
+              for (final AdminUsageDay day in data.days)
+                (formatDayShort(day.day), day.scans, day.doubts),
+            ],
+          ),
+        ),
+        FutureBuilder<_ActivityResult>(
+          future: activityFuture,
+          builder: (BuildContext context,
+              AsyncSnapshot<_ActivityResult> snap) {
+            final _ActivityResult? result = snap.data;
+            // The server does not have admin_recent_activity yet: hide the
+            // section rather than show an error.
+            if (result != null && result.unavailable) {
+              return const SizedBox.shrink();
+            }
+            final List<AdminActivityRow>? rows = result?.rows;
+            return AdminSectionCard(
+              title: 'Recent activity',
+              child: rows == null
+                  ? snap.error != null || result?.error != null
+                      ? _ActivityError(
+                          message: '${result?.error ?? snap.error}',
+                          onRetry: onRetryActivity,
+                        )
+                      : const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: Center(
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                        )
+                  : rows.isEmpty
+                      ? const Text(
+                          'Nothing yet — this feed fills up as students scan '
+                          'and ask doubts.',
+                          style: TextStyle(fontSize: 11.5),
+                        )
+                      : Column(
+                          children: <Widget>[
+                            for (final AdminActivityRow row in rows)
+                              _ActivityRow(row: row),
+                          ],
+                        ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// One row of the activity feed: an icon per kind, the student's name with
+/// their id chip, subject + tokens, and when it happened.
+class _ActivityRow extends StatelessWidget {
+  const _ActivityRow({required this.row});
+
+  final AdminActivityRow row;
+
+  @override
+  Widget build(BuildContext context) {
+    final IconData icon;
+    final Color color;
+    switch (row.kind) {
+      case 'doubt':
+        icon = Icons.help_outline_rounded;
+        color = AppColors.mint;
+      case 'signup':
+        icon = Icons.person_add_alt_rounded;
+        color = AppColors.marigold;
+      default:
+        icon = Icons.photo_camera_rounded;
+        color = AppColors.indigo;
+    }
+    final String when = _formatWhen(row.createdAt);
+    final String subtitle = row.isSignup
+        ? 'Signed up'
+        : row.subject.trim().isNotEmpty
+            ? '${row.subject} · ${formatCompact(row.tokens)} tokens'
+            : '${formatCompact(row.tokens)} tokens';
+    final String detail = when.isEmpty ? subtitle : '$subtitle · $when';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 17, color: color),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        row.label,
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        style: const TextStyle(
+                            fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    AdminStudentIdChip(fullId: row.userId),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 11, color: AppColors.inkSoft),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatWhen(DateTime? at) {
+  if (at == null) return '';
+  final DateTime local = at.toLocal();
+  final String hhmm =
+      '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  final DateTime now = DateTime.now();
+  final DateTime today = DateTime(now.year, now.month, now.day);
+  final DateTime that = DateTime(local.year, local.month, local.day);
+  final int diff = today.difference(that).inDays;
+  if (diff == 0) return hhmm;
+  if (diff == 1) return 'Yesterday';
+  const List<String> months = <String>[
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  return '${local.day} ${months[local.month - 1]}';
+}
+
+/// Compact error card for sections that live inside a scrolling list (the
+/// shared [AdminServerView] hands out a nested ListView, which cannot scroll
+/// inside another).
+class _InlineError extends StatelessWidget {
+  const _InlineError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.coral.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Text(
+            'Could not load',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Text(message, style: const TextStyle(fontSize: 11.5, height: 1.5)),
+          const SizedBox(height: 10),
+          FilledButton.tonal(
+            onPressed: onRetry,
+            child: const Text('Try again'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityError extends StatelessWidget {
+  const _ActivityError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          'Could not load recent activity: $message',
+          style: const TextStyle(fontSize: 11.5, height: 1.5),
+        ),
+        const SizedBox(height: 6),
+        TextButton(
+          onPressed: onRetry,
+          child: const Text('Try again'),
+        ),
+      ],
     );
   }
 }
@@ -189,6 +662,8 @@ class _StatCard extends StatelessWidget {
     required this.value,
     required this.icon,
     this.warn = false,
+    this.hint,
+    this.compact = false,
   });
 
   final String label;
@@ -196,11 +671,17 @@ class _StatCard extends StatelessWidget {
   final IconData icon;
   final bool warn;
 
+  /// Tiny third line (for example the premium share on the Premium card).
+  final String? hint;
+
+  /// Smaller variant used for the device row under the server dashboard.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 104,
-      padding: const EdgeInsets.all(12),
+      width: compact ? 92 : 104,
+      padding: EdgeInsets.all(compact ? 10 : 12),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
@@ -211,17 +692,35 @@ class _StatCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(icon,
-              size: 18, color: warn ? AppColors.coral : AppColors.indigo),
-          const SizedBox(height: 8),
+          Icon(
+            icon,
+            size: compact ? 15 : 18,
+            color: warn ? AppColors.coral : AppColors.indigo,
+          ),
+          SizedBox(height: compact ? 6 : 8),
           Text(
             value,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: compact ? 14 : 17,
+              fontWeight: FontWeight.w900,
+            ),
           ),
           Text(
             label,
-            style: const TextStyle(fontSize: 10.5, color: AppColors.inkSoft),
+            style: TextStyle(
+              fontSize: compact ? 9.5 : 10.5,
+              color: AppColors.inkSoft,
+            ),
           ),
+          if (hint != null)
+            Text(
+              hint!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 8.5, color: AppColors.inkSoft),
+            ),
         ],
       ),
     );
@@ -627,13 +1126,119 @@ class _PromosTab extends StatefulWidget {
 
 class _PromosTabState extends State<_PromosTab> {
   int _count = 5;
-  List<PromoCode> _codes = const <PromoCode>[];
+  List<PromoCode> _newCodes = const <PromoCode>[];
+  bool _creating = false;
+  AdminConsoleService? _console;
+  Future<List<AdminPromoCodeRow>>? _listFuture;
+  final TextEditingController _note = TextEditingController();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Memoize: the non-demo factory mints a fresh HTTP client per call.
+    _console ??= TeacherScope.of(context).admin.console();
+    if (_console != null) {
+      _listFuture ??= _console!.promoCodes();
+    }
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _reload() {
+    setState(() => _listFuture = _console?.promoCodes());
+  }
+
+  Future<void> _generate() async {
+    final AdminConsoleService? console = _console;
+    final List<PromoCode> codes =
+        AdminService.generatePromoCodes(count: _count);
+    if (console == null) {
+      // Device-only build: nothing to store against, keep the old behaviour.
+      setState(() => _newCodes = codes);
+      return;
+    }
+    setState(() => _creating = true);
+    try {
+      await console.createPromoCodes(
+        codes: codes.map((PromoCode code) => code.code).toList(),
+        note: _note.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _newCodes = codes;
+        _creating = false;
+        _note.clear();
+        _listFuture = console.promoCodes();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${codes.length} codes created and stored')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _creating = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not create codes: $error')),
+      );
+    }
+  }
+
+  Future<void> _revoke(AdminPromoCodeRow row) async {
+    final AdminConsoleService? console = _console;
+    if (console == null) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Revoke this code?'),
+        content: Text(
+          '${row.codeHint} will stop working immediately. A student who already '
+          'redeemed it keeps premium until their plan expires.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Revoke'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await console.revokePromoCode(sha256: row.sha256);
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(content: Text('Code revoked')));
+      _reload();
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final AdminConsoleService? console = _console;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: <Widget>[
+        TextField(
+          controller: _note,
+          maxLines: 1,
+          decoration: const InputDecoration(
+            labelText: 'Note for these codes (optional)',
+            hintText: 'Facebook study group — 20 codes',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+        const SizedBox(height: 12),
         // Wrap, not Row: on a 360 px phone at 1.3× text the Generate button
         // drops to a second line instead of overflowing.
         Wrap(
@@ -654,82 +1259,276 @@ class _PromosTabState extends State<_PromosTab> {
                   setState(() => _count = value ?? _count),
             ),
             FilledButton(
-              onPressed: () => setState(() {
-                _codes = AdminService.generatePromoCodes(count: _count);
-              }),
-              child: const Text('Generate'),
+              onPressed: _creating ? null : () => unawaited(_generate()),
+              child: Text(_creating ? 'Creating…' : 'Generate'),
             ),
           ],
         ),
         const SizedBox(height: 16),
-        if (_codes.isEmpty)
-          const _EmptyNote(
-            'Codes are shown once. Only the SHA-256 hash needs to ship — paste '
-            'the hashes into SmartPaywallController(validPromoSha256Hashes: …) '
-            'or the promo_codes table.',
-          )
-        else ...<Widget>[
-          FilledButton.tonalIcon(
-            onPressed: () async {
-              await Clipboard.setData(
-                ClipboardData(
-                  text: _codes.map((PromoCode c) => c.csvLine).join('\n'),
+        if (_newCodes.isNotEmpty) ...<Widget>[
+          AdminSectionCard(
+            title: 'Copy these codes now',
+            trailing: TextButton(
+              onPressed: () =>
+                  setState(() => _newCodes = const <PromoCode>[]),
+              child: const Text('Done'),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text(
+                  'Shown once. After you tap Done, only the hints below stay '
+                  'visible — the clear codes are never stored by the server.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.5,
+                    color: AppColors.inkSoft,
+                  ),
                 ),
-              );
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('code,hash copied to clipboard')),
-              );
-            },
-            icon: const Icon(Icons.copy_rounded),
-            label: const Text('Copy code,hash list'),
-          ),
-          const SizedBox(height: 12),
-          ..._codes.map(
-            (PromoCode code) => Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  SelectableText(
-                    code.code,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontFamily: 'monospace',
+                const SizedBox(height: 10),
+                FilledButton.tonalIcon(
+                  onPressed: () async {
+                    await Clipboard.setData(
+                      ClipboardData(
+                        text: _newCodes
+                            .map((PromoCode c) => c.csvLine)
+                            .join('\n'),
+                      ),
+                    );
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('code,hash copied to clipboard')),
+                    );
+                  },
+                  icon: const Icon(Icons.copy_rounded),
+                  label: const Text('Copy code,hash list'),
+                ),
+                const SizedBox(height: 12),
+                ..._newCodes.map(
+                  (PromoCode code) => Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.mint.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.mint.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        SelectableText(
+                          code.code,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        SelectableText(
+                          code.sha256,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppColors.inkSoft,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                    code.sha256,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: AppColors.inkSoft,
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ],
+        if (console == null)
+          const _EmptyNote(
+            'Server session needed to list and revoke stored codes. Codes '
+            'generated here still work through the hashes shipped in the '
+            'build, but nothing is saved to the promo_codes table yet.',
+          )
+        else
+          FutureBuilder<List<AdminPromoCodeRow>>(
+            future: _listFuture,
+            builder: (BuildContext context,
+                AsyncSnapshot<List<AdminPromoCodeRow>> snap) {
+              if (snap.connectionState == ConnectionState.waiting &&
+                  !snap.hasData) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final Object? error = snap.error;
+              if (error != null) {
+                return _InlineError(
+                  message: '$error',
+                  onRetry: _reload,
+                );
+              }
+              final List<AdminPromoCodeRow> rows =
+                  snap.data ?? const <AdminPromoCodeRow>[];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const _SectionTitle('Stored codes'),
+                  const SizedBox(height: 8),
+                  if (rows.isEmpty)
+                    const _EmptyNote(
+                      'No promo codes stored yet — generate the first batch '
+                      'above. Codes appear here with their redeemed-by once '
+                      'students use them.',
+                    )
+                  else
+                    for (final AdminPromoCodeRow row in rows)
+                      _PromoRow(
+                        row: row,
+                        onRevoke: () => unawaited(_revoke(row)),
+                      ),
+                ],
+              );
+            },
+          ),
       ],
+    );
+  }
+}
+
+/// One stored promo code: the masked hint, its note, when it was created, who
+/// redeemed it (name + id) or `unused`, and a revoke action.
+class _PromoRow extends StatelessWidget {
+  const _PromoRow({required this.row, required this.onRevoke});
+
+  final AdminPromoCodeRow row;
+  final VoidCallback onRevoke;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool redeemed = row.isRedeemed;
+    final String redeemedName = row.redeemedByName.trim().isNotEmpty
+        ? row.redeemedByName.trim()
+        : row.redeemedStudentId.isNotEmpty
+            ? 'Student ${row.redeemedStudentId}'
+            : '';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  row.codeHint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontFamily: 'monospace',
+                    fontSize: 13,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+              AdminChip(
+                label: redeemed ? 'Redeemed' : 'unused',
+                color: redeemed ? AppColors.mint : AppColors.inkSoft,
+              ),
+              IconButton(
+                tooltip: 'Revoke',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                onPressed: onRevoke,
+              ),
+            ],
+          ),
+          if (row.note.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Text(
+                row.note,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5, height: 1.4),
+              ),
+            ),
+          const SizedBox(height: 4),
+          Text(
+            'Created ${formatDay(row.createdAt)}'
+            '${row.createdBy.trim().isEmpty ? '' : ' · by ${row.createdBy}'}',
+            style: const TextStyle(fontSize: 10.5, color: AppColors.inkSoft),
+          ),
+          if (redeemed) ...<Widget>[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                Text(
+                  'Redeemed by $redeemedName',
+                  style: const TextStyle(
+                      fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+                if ((row.redeemedBy ?? '').isNotEmpty)
+                  AdminStudentIdChip(fullId: row.redeemedBy!),
+                if (row.redeemedAt != null)
+                  Text(
+                    'on ${formatDay(row.redeemedAt)}',
+                    style: const TextStyle(
+                        fontSize: 10.5, color: AppColors.inkSoft),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
 
 // ────────────────────────────── Server ──────────────────────────────────────
 
-class _ServerTab extends StatelessWidget {
+class _ServerTab extends StatefulWidget {
   const _ServerTab();
+
+  @override
+  State<_ServerTab> createState() => _ServerTabState();
+}
+
+class _ServerTabState extends State<_ServerTab> {
+  AdminConsoleService? _console;
+  Future<DateTime>? _pingFuture;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Memoize: the non-demo factory mints a fresh HTTP client per call, and
+    // `lastPingMillis` only lives on the instance that ran the ping.
+    _console ??= TeacherScope.of(context).admin.console();
+    if (_console != null) {
+      _pingFuture ??= _ping();
+    }
+  }
+
+  Future<DateTime> _ping() => _console!.ping();
+
+  void _retry() {
+    if (_console == null) return;
+    setState(() => _pingFuture = _ping());
+  }
 
   @override
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
+    final AdminConsoleService? console = _console;
     final List<(String, bool, String)> rows = <(String, bool, String)>[
       (
         'AI Key Hub',
@@ -762,6 +1561,21 @@ class _ServerTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: <Widget>[
+        if (console != null)
+          _PingRow(
+            future: _pingFuture ??= _ping(),
+            console: console,
+            onRetry: _retry,
+          )
+        else
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: _EmptyNote(
+              'Server session needed for the live ping. Sign in with an admin '
+              'account (or open the sample-data preview) to measure the round '
+              'trip to admin_ping().',
+            ),
+          ),
         for (final (String label, bool ok, String detail) in rows)
           Container(
             margin: const EdgeInsets.only(bottom: 10),
@@ -807,6 +1621,104 @@ class _ServerTab extends StatelessWidget {
           'approved build workflow as AI_HUB_TOKEN. See docs/AI_KEY_HUB_SETUP.md.',
         ),
       ],
+    );
+  }
+}
+
+/// Live round-trip row for the Server tab (`admin_ping()`): shows the latency
+/// next to "Supabase reachable", a retry button, and "not reachable" on error.
+class _PingRow extends StatelessWidget {
+  const _PingRow({
+    required this.future,
+    required this.console,
+    required this.onRetry,
+  });
+
+  final Future<DateTime> future;
+  final AdminConsoleService console;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<DateTime>(
+      future: future,
+      builder: (BuildContext context, AsyncSnapshot<DateTime> snap) {
+        final Widget icon;
+        final String title;
+        final String subtitle;
+        if (snap.connectionState == ConnectionState.waiting) {
+          icon = const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          );
+          title = 'Supabase ping…';
+          subtitle = 'Calling admin_ping()…';
+        } else if (snap.hasError) {
+          icon = const Icon(
+            Icons.error_outline_rounded,
+            color: AppColors.coral,
+            size: 20,
+          );
+          title = 'Supabase not reachable';
+          subtitle = '${snap.error}';
+        } else {
+          final int? millis = console.lastPingMillis;
+          final DateTime? at = snap.data;
+          icon = const Icon(
+            Icons.check_circle_rounded,
+            color: AppColors.mint,
+            size: 20,
+          );
+          title = millis != null
+              ? 'Supabase reachable · $millis ms'
+              : 'Supabase reachable';
+          subtitle = at != null
+              ? 'admin_ping() answered at ${formatDay(at)} · '
+                  '${at.hour.toString().padLeft(2, '0')}:'
+                  '${at.minute.toString().padLeft(2, '0')}'
+              : 'admin_ping() answered.';
+        }
+        return Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SizedBox(width: 20, child: Center(child: icon)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(title,
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        height: 1.45,
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Retry',
+                visualDensity: VisualDensity.compact,
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
