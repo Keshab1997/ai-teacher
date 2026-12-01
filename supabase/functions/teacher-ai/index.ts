@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { makeTeacherHandler } from './handler.ts';
+import { cacheKey, fetchGoogleNews, type GroundResult, type GroundSettings } from './grounding.ts';
 
 const db = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -24,6 +25,104 @@ function runWaitUntil(task: Promise<unknown>): Promise<unknown> {
     }
   }
   return task;
+}
+
+// --- app_config: grounding settings, cached 5 minutes ----------------------
+// Two students asking back-to-back must not cost two reads; the console's save
+// is picked up within the TTL. A failed read falls back to "search on, no
+// calendar" and is never cached.
+const SETTINGS_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_SETTINGS: GroundSettings = {
+  realtimeSearchEnabled: true,
+  boardCalendarBn: '',
+  boardCalendarEn: '',
+};
+let settingsCache: { at: number; value: GroundSettings } | null = null;
+
+async function loadGroundSettings(): Promise<GroundSettings> {
+  if (settingsCache && Date.now() - settingsCache.at < SETTINGS_TTL_MS) {
+    return settingsCache.value;
+  }
+  try {
+    const { data, error } = await db
+      .from('app_config')
+      .select('realtime_search_enabled,board_calendar_bn,board_calendar_en')
+      .eq('id', 1)
+      .maybeSingle();
+    if (error) return DEFAULT_SETTINGS;
+    const value: GroundSettings = {
+      realtimeSearchEnabled: data?.realtime_search_enabled !== false,
+      boardCalendarBn: String(data?.board_calendar_bn ?? ''),
+      boardCalendarEn: String(data?.board_calendar_en ?? ''),
+    };
+    settingsCache = { at: Date.now(), value };
+    return value;
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+// --- live news: per-instance limiter, 12-hour cache, 6-second budget --------
+// Deepa only searches for time-sensitive doubts, but one busy exam morning can
+// still stack up: 20 searches a minute per instance is plenty for a class of
+// students, and the cache means the same question is fetched once.
+const SEARCH_LIMIT = 20;
+const SEARCH_WINDOW_MS = 60 * 1000;
+const SEARCH_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const GROUND_BUDGET_MS = 6000;
+let searchStamps: number[] = [];
+
+function allowSearch(): boolean {
+  const now = Date.now();
+  searchStamps = searchStamps.filter((at) => now - at < SEARCH_WINDOW_MS);
+  if (searchStamps.length >= SEARCH_LIMIT) return false;
+  searchStamps.push(now);
+  return true;
+}
+
+async function ground(query: string): Promise<GroundResult | null> {
+  const cleaned = String(query ?? '').trim();
+  if (!cleaned || !allowSearch()) return null;
+  // The budget is a backstop for a slow database or a wedged fetch: the two
+  // feeds already time out at 4 s, this caps the whole lookup at ~6 s.
+  const work = (async (): Promise<GroundResult | null> => {
+    try {
+      const key = await cacheKey(cleaned);
+      const { data: hit } = await db
+        .from('ai_search_cache')
+        .select('result,fetched_at')
+        .eq('query_hash', key)
+        .maybeSingle();
+      if (hit && Date.parse(String(hit.fetched_at)) > Date.now() - SEARCH_CACHE_TTL_MS) {
+        return hit.result as GroundResult;
+      }
+      const result = await fetchGoogleNews(cleaned, { timeoutMs: 4000 });
+      if (!result) return null;
+      // Fire and forget: a cache miss must never delay or fail the answer.
+      void Promise.resolve(
+        db.from('ai_search_cache').upsert(
+          {
+            query_hash: key,
+            engine: 'google_news_rss',
+            result: result as unknown as Record<string, unknown>,
+            fetched_at: new Date().toISOString(),
+          },
+          { onConflict: 'query_hash' },
+        ),
+      ).catch(() => {});
+      return result;
+    } catch {
+      return null;
+    }
+  })();
+  try {
+    return await Promise.race([
+      work,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), GROUND_BUDGET_MS)),
+    ]);
+  } catch {
+    return null;
+  }
 }
 
 Deno.serve(makeTeacherHandler({
@@ -99,4 +198,6 @@ Deno.serve(makeTeacherHandler({
     },
     body: JSON.stringify(payload),
   }),
+  settings: loadGroundSettings,
+  ground,
 }));

@@ -35,6 +35,10 @@ const ALLOWED_KEYS = [
   "auth_subtitle_en",
   "auth_subtitle_bn",
   "guest_login_enabled",
+  // 0022 — Deepa real-time: live-news lookup switch + the owner's exam calendar
+  "realtime_search_enabled",
+  "board_calendar_bn",
+  "board_calendar_en",
 ] as const;
 
 Deno.serve(async (req: Request): Promise<Response> => {

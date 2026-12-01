@@ -1,3 +1,14 @@
+import {
+  buildSearchQuery,
+  formatToday,
+  isTimeSensitive,
+  mergeIntoSystem,
+  renderCalendar,
+  renderContext,
+  type GroundResult,
+  type GroundSettings,
+} from './grounding.ts';
+
 type Json = Record<string, unknown>;
 export interface TeacherGateDeps {
   authenticate: (jwt: string) => Promise<string | null>;
@@ -5,6 +16,10 @@ export interface TeacherGateDeps {
   finish: (id: string, user: string, status: string, response: Json | null) => Promise<void>;
   hub: (payload: Json) => Promise<Response>;
   configured: () => boolean;
+  /** app_config: the search switch and the owner's board calendar. */
+  settings?: () => Promise<GroundSettings>;
+  /** Live news lookup for one query — index.ts owns the cache and the limiter. */
+  ground?: (query: string) => Promise<GroundResult | null>;
 }
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -78,6 +93,26 @@ function messages(value: unknown): { value: unknown[]; image: boolean } {
   return { value, image: images === 1 };
 }
 
+/** The text of the last user turn: plain content, or its text parts joined. */
+function lastUserText(value: unknown): string {
+  const list = Array.isArray(value) ? value : [];
+  for (let index = list.length - 1; index >= 0; index--) {
+    const message = list[index] as Json | undefined;
+    if (!message || message.role !== 'user') continue;
+    if (typeof message.content === 'string') return message.content;
+    if (Array.isArray(message.content)) {
+      return message.content
+        .map((part) =>
+          part && (part as Json).type === 'text' ? String((part as Json).text ?? '') : ''
+        )
+        .filter((text) => text !== '')
+        .join(' ');
+    }
+    return '';
+  }
+  return '';
+}
+
 function sanitizeAnswer(data: Json, fallbackText = ''): Json {
   const text = typeof data.text === 'string' && data.text.length > 0 ? data.text : fallbackText;
   const out: Json = {
@@ -91,6 +126,9 @@ function sanitizeAnswer(data: Json, fallbackText = ''): Json {
   if (typeof data.saved_tokens === 'number') out.saved_tokens = data.saved_tokens;
   if (typeof data.latency_ms === 'number') out.latency_ms = data.latency_ms;
   if (typeof data.attempts === 'number') out.attempts = data.attempts;
+  // Grounding flags survive a re-sanitize (streamed answers are sanitized twice).
+  if (data.grounded === true) out.grounded = true;
+  if (typeof data.sources === 'number') out.sources = data.sources;
   return out;
 }
 
@@ -215,6 +253,59 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
     if (reservation.reserved !== true) return reply({ error: 'gate_unavailable' }, 503);
 
     const requestId = String(input.request_id);
+
+    // --- grounding ---------------------------------------------------------
+    // Today's date always travels with the prompt. The owner's exam calendar
+    // rides along when it exists, and a time-sensitive *doubt* also gets a few
+    // cited news items. Every step is guarded: grounding degrades an answer, it
+    // never turns into a 4xx/5xx. The replay hash above was computed from the
+    // ORIGINAL payload, so replays still hit the request cache.
+    let grounded = false;
+    let sources = 0;
+    const tagGrounded = (answer: Json): Json =>
+      grounded ? { ...answer, grounded: true, sources } : answer;
+    try {
+      const today = formatToday();
+      let addition = today;
+      let settings: GroundSettings = {
+        realtimeSearchEnabled: true,
+        boardCalendarBn: '',
+        boardCalendarEn: '',
+      };
+      try {
+        settings = (await deps.settings?.()) ?? settings;
+      } catch {
+        // Defaults keep the date; only the optional extras are lost.
+      }
+      const lastUser = lastUserText(input.messages);
+      const bengali = /[\u0980-\u09FF]/.test(lastUser);
+      const calendar = renderCalendar(settings, bengali);
+      if (calendar) addition += `\n\n${calendar}`;
+      if (
+        input.action === 'doubt' &&
+        settings.realtimeSearchEnabled &&
+        isTimeSensitive(lastUser)
+      ) {
+        try {
+          const query = buildSearchQuery(lastUser);
+          const news = query ? await deps.ground?.(query) : null;
+          if (news && news.items.length > 0) {
+            addition += `\n\n${renderContext(news, today)}`;
+            grounded = true;
+            sources = news.items.length;
+          }
+        } catch {
+          // never fail the request over grounding
+        }
+      }
+      payload = {
+        ...payload,
+        messages: mergeIntoSystem(payload.messages as unknown[], addition),
+      };
+    } catch {
+      // An ungrounded answer is still an answer.
+    }
+
     try {
       const upstream = await deps.hub(payload);
       if (!upstream.ok) throw new Error('upstream');
@@ -300,8 +391,9 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
               controller.enqueue(encodeSse('delta', { text: chunk }));
             }
           } else if (eventName === 'done') {
-            doneAnswer = sanitizeAnswer(parsed, accumulated);
-            controller.enqueue(encodeSse('done', doneAnswer));
+            const answer = sanitizeAnswer(parsed, accumulated);
+            doneAnswer = answer;
+            controller.enqueue(encodeSse('done', tagGrounded(answer)));
           } else if (eventName === 'error') {
             controller.enqueue(
               encodeSse('error', {
@@ -351,10 +443,11 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
                   },
                   finalText,
                 );
+                const tagged = tagGrounded(finalSafe);
                 if (!doneAnswer) {
-                  controller.enqueue(encodeSse('done', finalSafe));
+                  controller.enqueue(encodeSse('done', tagged));
                 }
-                await settleOnce(true, finalSafe);
+                await settleOnce(true, tagged);
               } else {
                 await settleOnce(false, null);
               }
@@ -368,9 +461,11 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
               await settleOnce(
                 trimmed.length > 0,
                 trimmed.length > 0
-                  ? sanitizeAnswer(
-                      { provider: currentProvider, model: currentModel },
-                      trimmed,
+                  ? tagGrounded(
+                      sanitizeAnswer(
+                        { provider: currentProvider, model: currentModel },
+                        trimmed,
+                      ),
                     )
                   : null,
               );
@@ -404,9 +499,11 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
             await settleOnce(
               trimmed.length > 0,
               trimmed.length > 0
-                ? sanitizeAnswer(
-                    { provider: currentProvider, model: currentModel },
-                    trimmed,
+                ? tagGrounded(
+                    sanitizeAnswer(
+                      { provider: currentProvider, model: currentModel },
+                      trimmed,
+                    ),
                   )
                 : null,
             );
@@ -419,7 +516,7 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
       if (typeof data.text !== 'string' || !data.text.trim() || data.text.length > 100000) {
         throw new Error('answer');
       }
-      const answer = sanitizeAnswer(data);
+      const answer = tagGrounded(sanitizeAnswer(data));
       await deps.finish(requestId, user, 'succeeded', answer);
       return wantStream ? instantCachedSse(answer) : reply(answer);
     } catch {
