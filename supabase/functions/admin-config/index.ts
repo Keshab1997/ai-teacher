@@ -37,6 +37,7 @@ const ALLOWED_KEYS = [
   "guest_login_enabled",
   // 0022 — Deepa real-time: live-news lookup switch + the owner's exam calendar
   "realtime_search_enabled",
+  "hub_web_search_enabled",
   "board_calendar_bn",
   "board_calendar_en",
 ] as const;

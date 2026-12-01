@@ -7,6 +7,7 @@ import {
   mergeIntoSystem,
   renderCalendar,
   renderContext,
+  sourceRule,
 } from './grounding.ts';
 
 type Json = Record<string, unknown>;
@@ -140,6 +141,29 @@ function lastUserText(value: unknown): string {
   return '';
 }
 
+/**
+ * The Hub's live-search links (Gemini Google Search grounding), for clients
+ * that want to show them. Only well-formed {title, url} http(s) pairs, at most
+ * ten — the same filter feeds the `sources` count, so the two never disagree.
+ */
+function sourceLinks(data: Json): { title: string; url: string }[] {
+  if (!Array.isArray(data.sources)) return [];
+  return data.sources
+    .map((item) =>
+      item && typeof item === 'object'
+        ? {
+          title: String((item as Json).title ?? '').slice(0, 200),
+          url: String((item as Json).url ?? '').slice(0, 500),
+        }
+        : null
+    )
+    .filter(
+      (item): item is { title: string; url: string } =>
+        item !== null && /^https?:\/\//.test(item.url),
+    )
+    .slice(0, 10);
+}
+
 function sanitizeAnswer(data: Json, fallbackText = ''): Json {
   const text = typeof data.text === 'string' && data.text.length > 0
     ? data.text
@@ -159,6 +183,8 @@ function sanitizeAnswer(data: Json, fallbackText = ''): Json {
   }
   if (typeof data.latency_ms === 'number') out.latency_ms = data.latency_ms;
   if (typeof data.attempts === 'number') out.attempts = data.attempts;
+  const links = sourceLinks(data);
+  if (links.length > 0) out.source_links = links;
   // Grounding flags survive a re-sanitize (streamed answers are sanitized twice).
   if (data.grounded === true) out.grounded = true;
   if (typeof data.sources === 'number') out.sources = data.sources;
@@ -313,6 +339,15 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
     // ORIGINAL payload, so replays still hit the request cache.
     let grounded = false;
     let sources = 0;
+    // Option B (0026): the Hub runs the live lookup. Nothing is fetched here;
+    // whether it actually searched is read back from the Hub's answer.
+    let hubSearch = false;
+    const noteHubSearch = (data: Json): void => {
+      if (hubSearch && data.web_search === true) {
+        grounded = true;
+        sources = sourceLinks(data).length;
+      }
+    };
     // Reported as `x-teacher-ai-grounding`, so one curl tells which step ran
     // (date → +calendar → +news:N) and, as a short code, why the rest did not.
     let groundStage = 'date';
@@ -320,11 +355,12 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
       grounded ? { ...answer, grounded: true, sources } : answer;
     try {
       const today = formatToday();
-      let addition = today;
+      let addition = `${today}\n\n${sourceRule()}`;
       let settings: GroundSettings = {
         realtimeSearchEnabled: true,
         boardCalendarBn: '',
         boardCalendarEn: '',
+        hubWebSearch: false,
       };
       try {
         settings = (await deps.settings?.()) ?? settings;
@@ -344,23 +380,32 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
         settings.realtimeSearchEnabled &&
         isTimeSensitive(lastUser)
       ) {
-        try {
-          const query = buildSearchQuery(lastUser);
-          const news = query ? await deps.ground?.(query) : null;
-          if (news && news.items.length > 0) {
-            addition += `\n\n${renderContext(news, today)}`;
-            grounded = true;
-            sources = news.items.length;
-            groundStage += `+news:${sources}`;
-            if (news.cached) groundStage += ':cached';
-          } else {
-            groundStage += '+news:none';
-            console.error('teacher_ai_news_empty', query);
+        if (settings.hubWebSearch) {
+          // The Hub prefers a Google key for this and uses Gemini's native
+          // Google Search grounding; its own free search otherwise. It returns
+          // `web_search` and `sources` with the answer (JSON and SSE `done`).
+          payload = { ...payload, web_search: true };
+          hubSearch = true;
+          groundStage += '+web:hub';
+        } else {
+          try {
+            const query = buildSearchQuery(lastUser);
+            const news = query ? await deps.ground?.(query) : null;
+            if (news && news.items.length > 0) {
+              addition += `\n\n${renderContext(news, today)}`;
+              grounded = true;
+              sources = news.items.length;
+              groundStage += `+news:${sources}`;
+              if (news.cached) groundStage += ':cached';
+            } else {
+              groundStage += '+news:none';
+              console.error('teacher_ai_news_empty', query);
+            }
+          } catch (error) {
+            // never fail the request over grounding
+            groundStage += '+news:error';
+            console.error('teacher_ai_ground_failed', String(error));
           }
-        } catch (error) {
-          // never fail the request over grounding
-          groundStage += '+news:error';
-          console.error('teacher_ai_ground_failed', String(error));
         }
       }
       payload = {
@@ -374,7 +419,9 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
       }`;
       console.error('teacher_ai_grounding_failed', String(error));
     }
-    const groundHeaders = { 'x-teacher-ai-grounding': groundStage };
+    // JSON replies are built after the Hub answered, so their header can say
+    // whether the search happened; SSE headers go out before the first token.
+    let groundHeaders = { 'x-teacher-ai-grounding': groundStage };
 
     try {
       const upstream = await deps.hub(payload);
@@ -472,6 +519,7 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
               controller.enqueue(encodeSse('delta', { text: chunk }));
             }
           } else if (eventName === 'done') {
+            noteHubSearch(parsed);
             const answer = sanitizeAnswer(parsed, accumulated);
             doneAnswer = answer;
             controller.enqueue(encodeSse('done', tagGrounded(answer)));
@@ -600,6 +648,14 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
       }
 
       const data = (await upstream.json()) as Json;
+      noteHubSearch(data);
+      if (hubSearch) {
+        groundHeaders = {
+          'x-teacher-ai-grounding': `${groundStage}:${
+            grounded ? sources : 'none'
+          }`,
+        };
+      }
       if (
         typeof data.text !== 'string' || !data.text.trim() ||
         data.text.length > 100000

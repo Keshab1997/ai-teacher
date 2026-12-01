@@ -28,6 +28,8 @@ export interface GroundSettings {
   realtimeSearchEnabled: boolean;
   boardCalendarBn: string;
   boardCalendarEn: string;
+  /** 0026: let the AI Key Hub run the live lookup (Gemini Google Search) instead of the RSS path. */
+  hubWebSearch?: boolean;
 }
 
 export const GROUND_TEXT_LIMIT = 3500;
@@ -400,14 +402,29 @@ export async function fetchGoogleNews(
 
 // --- prompt blocks ----------------------------------------------------------
 
+/**
+ * The one rule that keeps the 'সূত্র / Sources' list honest: the model may only
+ * repeat items it was handed (numbered news links, the owner's exam calendar,
+ * the official board sites) and must leave the list out when it used none.
+ * Before this, Deepa "cited" things like "রিয়েল-টাইম সিস্টেম ক্যালেন্ডার" — a
+ * source name of its own invention — for answers that only used the date line.
+ */
+export function sourceRule(): string {
+  return "Source rule: a 'সূত্র / Sources' list may contain ONLY items given in this " +
+    "context (the numbered links, the owner's exam calendar, or the official board sites " +
+    'named here), copied exactly, and only those you actually used. Never invent a source ' +
+    'name, title or URL. If the answer used none of them — for example it only needed ' +
+    "today's date — write no sources list at all.";
+}
+
 export function renderContext(result: GroundResult, today: string): string {
   const header =
     `Real-time context (fetched just now, ${today}). Use it ONLY for questions about dates, ` +
-    `exam routines, results, news or current events. Cite sources inline as [1], [2] and end ` +
-    `the answer with a short 'সূত্র / Sources' list of the links you used. If these items do ` +
-    `not answer the question, say plainly that you could not confirm it and point to the ` +
-    `official board site — never invent dates or facts. Official sites: WBBSE ` +
-    `https://wbbse.wb.gov.in · WBCHSE https://wbchse.wb.gov.in`;
+    `exam routines, results, news or current events. Cite the items you use inline as [1], [2] ` +
+    `and apply the 'সূত্র / Sources' rule below. If these items do not answer the question, ` +
+    `say plainly ` +
+    `that you could not confirm it and point to the official board site — never invent dates ` +
+    `or facts. Official sites: WBBSE https://wbbse.wb.gov.in · WBCHSE https://wbchse.wb.gov.in`;
   const lines = (result?.items ?? []).slice(0, 6).map((item, index) => {
     const meta = [item.source.trim(), item.published.trim()].filter((part) =>
       part !== ''

@@ -14,6 +14,7 @@ import {
   parseGoogleNewsRss,
   renderCalendar,
   renderContext,
+  sourceRule,
 } from './grounding.ts';
 
 // A tiny local assert keeps this file runnable offline (no jsr/std download).
@@ -523,6 +524,7 @@ Deno.test('handler grounds a time-sensitive doubt and tags the answer', async ()
       realtimeSearchEnabled: true,
       boardCalendarBn: 'মাধ্যমিক: ২০ ফেব্রুয়ারি ২০২৭',
       boardCalendarEn: 'Madhyamik: 20 February 2027',
+      hubWebSearch: false,
     }),
     ground: async (query) => {
       queries.push(query);
@@ -570,11 +572,161 @@ Deno.test('handler grounds a time-sensitive doubt and tags the answer', async ()
     'the Bengali calendar wins',
   );
   assertTrue(system.includes('[1]'), 'news is cited');
+  assertTrue(
+    system.includes('Never invent a source'),
+    'the source rule travels with grounded answers',
+  );
   assertEquals(
     messages.length,
     2,
     'no extra message is prepended when one system exists',
   );
+});
+
+Deno.test('the source rule is part of every prompt, date stage included', async () => {
+  let sent: Record<string, unknown> | null = null;
+  const handler = makeTeacherHandler(handlerDeps({
+    hub: async (payload) => {
+      sent = payload;
+      return Response.json({ text: 'উত্তর', usage: {} });
+    },
+  }));
+  const response = await handler(teacherRequest({
+    messages: [{ role: 'user', content: 'photosynthesis ব্যাখ্যা করো' }],
+  }));
+  assertEquals(response.headers.get('x-teacher-ai-grounding'), 'date');
+  const messages =
+    (sent as unknown as { messages: Array<Record<string, unknown>> }).messages;
+  const system = String(messages[0].content);
+  assertTrue(system.includes('Source rule:'), 'the rule is there');
+  assertTrue(
+    system.includes('write no sources list at all'),
+    'and when to omit it',
+  );
+  assertTrue(
+    system.includes('Never invent a source'),
+    'and it forbids inventions',
+  );
+  assertTrue(sourceRule().includes('সূত্র'), 'the rule names the Bangla heading');
+});
+
+Deno.test('hub web search: requested instead of RSS, answer tagged from the hub', async () => {
+  let sent: Record<string, unknown> | null = null;
+  let rss = 0;
+  const handler = makeTeacherHandler(handlerDeps({
+    settings: async () => ({
+      realtimeSearchEnabled: true,
+      boardCalendarBn: '',
+      boardCalendarEn: '',
+      hubWebSearch: true,
+    }),
+    ground: async () => {
+      rss++;
+      return GROUND;
+    },
+    hub: async (payload) => {
+      sent = payload;
+      return Response.json({
+        text: 'উত্তর',
+        web_search: true,
+        sources: [
+          { title: 'WBBSE routine', url: 'https://wbbse.wb.gov.in/x' },
+          { title: 'bad', url: 'javascript:alert(1)' },
+          { title: 'Anandabazar', url: 'https://anandabazar.com/y' },
+        ],
+      });
+    },
+  }));
+  const response = await handler(teacherRequest());
+  assertEquals((sent as unknown as { web_search?: boolean }).web_search, true);
+  assertEquals(rss, 0, 'the RSS path is skipped when the Hub searches');
+  assertEquals(
+    response.headers.get('x-teacher-ai-grounding'),
+    'date+web:hub:2',
+    'the JSON header says how many hub sources came back',
+  );
+  const answer = await response.json();
+  assertEquals(answer.grounded, true);
+  assertEquals(answer.sources, 2);
+  assertEquals(
+    answer.source_links.length,
+    2,
+    'only http(s) links pass through',
+  );
+  assertEquals(answer.source_links[0].url, 'https://wbbse.wb.gov.in/x');
+  assertTrue(
+    String(
+      (sent as unknown as { messages: Array<Record<string, unknown>> })
+        .messages[0]
+        .content,
+    )
+      .includes('Source rule:'),
+    'the source rule still travels with a hub-searched prompt',
+  );
+});
+
+Deno.test('hub web search: a hub that did not search leaves the answer plain', async () => {
+  const handler = makeTeacherHandler(handlerDeps({
+    settings: async () => ({
+      realtimeSearchEnabled: true,
+      boardCalendarBn: '',
+      boardCalendarEn: '',
+      hubWebSearch: true,
+    }),
+    hub: async () => Response.json({ text: 'উত্তর', web_search: false }),
+  }));
+  const response = await handler(teacherRequest());
+  assertEquals(
+    response.headers.get('x-teacher-ai-grounding'),
+    'date+web:hub:none',
+  );
+  const answer = await response.json();
+  assertEquals(answer.grounded, undefined);
+  assertEquals(answer.source_links, undefined);
+});
+
+Deno.test('hub web search is off when the switch is off, and on the SSE path too', async () => {
+  const off = makeTeacherHandler(handlerDeps({
+    settings: async () => ({
+      realtimeSearchEnabled: true,
+      boardCalendarBn: '',
+      boardCalendarEn: '',
+      hubWebSearch: false,
+    }),
+    ground: async () => GROUND,
+    hub: async (payload) => {
+      assertEquals(
+        (payload as unknown as { web_search?: boolean }).web_search,
+        undefined,
+      );
+      return Response.json({ text: 'উত্তর' });
+    },
+  }));
+  assertEquals(
+    (await off(teacherRequest())).headers.get('x-teacher-ai-grounding'),
+    'date+news:2',
+  );
+  // SSE: the hub's `done` event carries web_search + sources.
+  const sse = makeTeacherHandler(handlerDeps({
+    settings: async () => ({
+      realtimeSearchEnabled: true,
+      boardCalendarBn: '',
+      boardCalendarEn: '',
+      hubWebSearch: true,
+    }),
+    hub: async () =>
+      new Response(
+        'event: meta\ndata: {"provider":"google","model":"gemini-2.5-flash"}\n\n' +
+          'event: delta\ndata: {"text":"রুটিন"}\n\n' +
+          'event: done\ndata: {"text":"রুটিন","web_search":true,"sources":[{"title":"t","url":"https://a.b/c"}]}\n\n',
+        { headers: { 'content-type': 'text/event-stream' } },
+      ),
+  }));
+  const streamed = await sse(teacherRequest({ stream: true }));
+  const body = await streamed.text();
+  assertTrue(body.includes('"grounded":true'), 'the done event is tagged');
+  assertTrue(body.includes('"sources":1'), 'with the hub source count');
+  assertTrue(body.includes('https://a.b/c'), 'and the links');
 });
 
 Deno.test('handler marks a search-cache hit in the grounding header', async () => {

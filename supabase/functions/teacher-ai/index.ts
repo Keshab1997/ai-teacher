@@ -39,10 +39,12 @@ function runWaitUntil(task: Promise<unknown>): Promise<unknown> {
 // is one row by primary key, so a minute costs nothing. A failed read falls back
 // to "search on, no calendar" and is never cached.
 const SETTINGS_TTL_MS = 60 * 1000;
+// A failed read keeps the self-contained RSS path: it needs nothing but fetch.
 const DEFAULT_SETTINGS: GroundSettings = {
   realtimeSearchEnabled: true,
   boardCalendarBn: '',
   boardCalendarEn: '',
+  hubWebSearch: false,
 };
 let settingsCache: { at: number; value: GroundSettings } | null = null;
 
@@ -53,7 +55,9 @@ async function loadGroundSettings(): Promise<GroundSettings> {
   try {
     const { data, error } = await db
       .from('app_config')
-      .select('realtime_search_enabled,board_calendar_bn,board_calendar_en')
+      .select(
+        'realtime_search_enabled,board_calendar_bn,board_calendar_en,hub_web_search_enabled',
+      )
       .eq('id', 1)
       .maybeSingle();
     if (error) return DEFAULT_SETTINGS;
@@ -61,6 +65,7 @@ async function loadGroundSettings(): Promise<GroundSettings> {
       realtimeSearchEnabled: data?.realtime_search_enabled !== false,
       boardCalendarBn: String(data?.board_calendar_bn ?? ''),
       boardCalendarEn: String(data?.board_calendar_en ?? ''),
+      hubWebSearch: data?.hub_web_search_enabled === true,
     };
     settingsCache = { at: Date.now(), value };
     return value;
