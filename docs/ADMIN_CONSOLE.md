@@ -501,3 +501,47 @@ rows written.
 | B | `admin_subscriptions_screen.dart`, `admin_usage_screen.dart`, their test | expiry presets (client-side, `applyPlanPreset`), filtered CSV; drill-down pulls `users(query: id)`; 90-day range |
 | C | `admin_home_screen.dart`, `admin_audit_screen.dart`, `admin_audit_test.dart`, `admin_overview_test.dart`, `shot_registry.dart` | Audit tab, schema card with ping fallback, two shots |
 | D | `0021_admin_server_info.sql`, fixture, `test_admin_console_v2.mjs`, `admin-config/index.ts`, §4–§5 rows | `admin_server_info()`, ledger-less fallback test, `config.update` audit + `{ok, changed}` response |
+
+## 12. Batch 3 — Deepa real-time grounding (shipped 2026-12-01)
+
+> **Why.** Deepa had no clock and no news: "আজ কত তারিখ?" and "মাধ্যমিক
+> ২০২৭ পরীক্ষার রুটিন কবে প্রকাশ হয়েছে?" were answered from the model's
+> stale memory. Option A was chosen — server date line + the owner's exam
+> calendar + keyword-triggered Google News RSS grounding for time-sensitive
+> *doubts* only, 12 h `ai_search_cache`, no API key, no Hub change (the Hub
+> payload fields are fixed, so Gemini's own grounding stayed out).
+
+**Chain.** `0504f19` → D `a2b9664` → C `6ebf80b` → Captain `12ddb09`
+(`grounding.ts` + `grounding_test.ts` only: `কাল` needs letter lookarounds —
+the bare substring fired on "কালো বস্তু"; bare English `result` / `current` /
+`date` triggers dropped — "electric current", "the result is 42" are chapter
+words, not time questions; `deno fmt --single-quote`). CI #42 green.
+
+| Worker | Owned | Delivered |
+|---|---|---|
+| D | `0022_realtime_grounding.sql`, `teacher-ai/grounding.ts` + `grounding_test.ts`, `handler.ts`, `index.ts`, `admin-config/index.ts`, `tool/test_realtime_grounding.mjs`, `tool/bundle_teacher_ai.py` | 3 `app_config` columns + `ai_search_cache` (RLS, no client grants, 12 h); pure classifier / RSS parser / prompt blocks (22 Deno tests); grounding block in the handler after `reserve`, before the Hub, replay hash from the ORIGINAL payload; 5-min settings cache, 20/min limiter, 6 s budget; bundle builder |
+| C | `remote_settings.dart`, `_ConfigTab` in `admin_home_screen.dart`, `test/admin_test.dart`, `test/admin_overview_test.dart`, §4 sentence | "Real-time answers (Deepa)" section — live-news switch + bn/en exam-calendar fields, 3-key round trip + defaults, no overflow at 360 px / 1.3× |
+
+**Live, 2026-12-01 (owner approved — "sob kichur permission dilam tomake").**
+`0022_realtime_grounding.sql` applied as `20261201113312 realtime_grounding`
+(`realtime_search_enabled` bool default true, `board_calendar_bn` / `_en`
+text default '' on the existing row; `ai_search_cache` RLS on, 0 policies,
+grants = postgres + service_role only, pkey + `fetched_at desc` index).
+`admin-config` redeployed **v11** (`verify_jwt` true, three new `ALLOWED_KEYS`).
+`teacher-ai` redeployed **v8** from `build/teacher-ai-bundle.ts` (40,643 B,
+`deno check` ✓, byte-identical to the repo sources) with `verify_jwt` read
+first and left **false** as it was. Probe: `POST {}` → 401 `invalid_token`
+in 0.07 s on both functions (handler up, JWT check intact).
+
+**Not touched.** `ai_teacher_service.dart` — clients ignore the extra
+`grounded: true` / `sources: n` keys on a grounded answer; the Hub payload
+shape is unchanged, so the Hub needs no deploy.
+
+**To see it work (owner).** In the app ask Deepa "আজ কত তারিখ?" (correct
+date, every action) and "মাধ্যমিক ২০২৭ পরীক্ষার রুটিন কবে প্রকাশ হয়েছে?"
+(doubt → news lookup → answer ends with a "সূত্র / Sources" list; if Google
+News is unreachable from the function's region the answer is ungrounded but
+still correct about the date). Paste the published routine in *App config →
+Real-time answers (Deepa) → Exam calendar* (bn/en) to make exam dates
+authoritative without a search. Admin UI: *App config* tab, between the AI
+switches and the premium switches.
