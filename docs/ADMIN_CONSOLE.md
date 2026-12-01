@@ -270,7 +270,7 @@ on `AdminConsoleException.unavailable`.
 | `admin_promo_revoke(p_sha256)` | | — (deletes; one `promo.revoke` audit row) | ✅ 0020 |
 | `admin_audit_list(p_limit)` | default 30 | id, actor (email, else uuid), action, target_user_id, target_name, detail, created_at — newest first | ✅ 0020 |
 | `admin_ping()` | — | jsonb: `server_time` | ✅ 0020 |
-| `admin_server_info()` | — | jsonb: `server_time`, `latest_migration_version`, `latest_migration_name`, `migrations_applied`, `postgres_major`, `console_bundle` — the newest row of `supabase_migrations.schema_migrations` (null / 0 when the project tracks none). The Server tab's "database up to date?" check: the RPC answering proves 0021 is applied; `latest_migration_name` ≠ `admin_server_info` means the database is ahead of the build | ✅ file ready (0021) — live apply pending |
+| `admin_server_info()` | — | jsonb: `server_time`, `latest_migration_version`, `latest_migration_name`, `migrations_applied`, `postgres_major`, `console_bundle` — the newest row of `supabase_migrations.schema_migrations` (null / 0 when the project tracks none). The Server tab's "database up to date?" check: the RPC answering proves 0021 is applied; `latest_migration_name` ≠ `admin_server_info` means the database is ahead of the build | ✅ 0021 (applied live 2026-12-01) |
 | `admin_set_subscription(p_user, p_active, p_expires_at)` | | — (also appends a `premium.grant` / `premium.revoke` audit row whose `detail` carries `active=` and `expires_at=`) | ✅ 0002, audited in 0020 |
 | `is_admin()` | — | boolean (the gate's check) | ✅ 0002 |
 
@@ -361,14 +361,16 @@ Status after batch 2 (`main` @ `600a5be`: prerequisite `af164ff`, D
    (`20261201093048 admin_console_v2`).
 5. ~~No audit trail.~~ **Done (D, batch 1).** ~~Audit tab.~~ **Done (C, batch
    2).** Config saves: the updated `admin-config` function writes a
-   `config.update` row with the changed keys — **deploy pending** (§11).
+   `config.update` row with the changed keys — function **deployed
+   2026-12-01 (v10)**.
 6. ~~Server tab static; no ping.~~ **Done (C, batch 1).** ~~"Latest migration
    applied" check.~~ **Done (C + D, batch 2)** — the Server tab reports
    *0021 missing* until `0021_admin_server_info.sql` is applied live —
-   **apply pending** (§11).
+   **applied live 2026-12-01**.
 7. Bangla: the console is English-only (acceptable for a single owner; noted).
 8. ~~Server RPCs do not exist yet~~ — `0020` live since 2026-12-01; `0021` is
-   in the repo, live apply pending.
+   applied live on 2026-12-01 (`20261201105622 admin_server_info`, 18
+   migrations).
 9. Promo redemption from the student side still goes through the paywall kit's
    hash list; a student-side "enter code" flow against `promo_codes` is a
    product decision, not a console gap.
@@ -485,10 +487,11 @@ rows written.
 > settling. Verified: analyze clean · preflight 0 · `flutter test` 361/361 ·
 > pglite 20/20 + 10/10 · shots viewed.
 >
-> **Pending on the live project (owner approval each):** apply
-> `supabase/migrations/0021_admin_server_info.sql` (live name
-> `admin_server_info`); deploy the updated `supabase/functions/admin-config`
-> (live body matched the repo before the change, v9).
+> **Live, 2026-12-01 (owner approved):** `0021_admin_server_info.sql`
+> applied as `20261201105622 admin_server_info` (definer, `search_path`
+> pinned, anon ✗ / authenticated ✓, ledger 18 rows, Postgres 17); the updated
+> `admin-config` function deployed (v10, `verify_jwt` on; the live body had
+> matched the repo at v9, so nothing was overwritten).
 
 | Worker | Owned | Delivered |
 |---|---|---|
