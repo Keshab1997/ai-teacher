@@ -2,6 +2,7 @@ import 'package:ai_teacher/screens/profile_screen.dart';
 import 'package:ai_teacher/services/student_profile_service.dart';
 import 'package:ai_teacher/models/scan_record.dart';
 import 'package:ai_teacher/services/scan_store.dart';
+import 'package:ai_teacher/screens/admin/admin_gate_screen.dart';
 import 'package:ai_teacher/screens/admin/admin_home_screen.dart';
 import 'package:ai_teacher/screens/auth_screen.dart';
 import 'package:ai_teacher/screens/history_screen.dart';
@@ -9,6 +10,7 @@ import 'package:ai_teacher/screens/app_shell.dart';
 import 'package:ai_teacher/screens/premium_screen.dart';
 import 'package:ai_teacher/screens/settings_screen.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
+import 'package:ai_teacher/services/admin_service.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
 import 'package:app_pulse_kit/app_pulse_kit.dart';
@@ -49,7 +51,13 @@ final ShotEnv env = ShotEnv(
             shot.name == 'subject_picker' ||
             shot.name.startsWith('saved_'))
         ? _returningServices!
-        : (shot.name.endsWith('_bangla') ? _servicesBn! : _services!),
+        // The gate itself renders on the plain scope (the demo scope would
+        // walk straight through it); every console tab renders on sample data.
+        : (shot.name == 'admin_gate'
+            ? _services!
+            : (shot.name.startsWith('admin')
+                ? _servicesAdmin!
+                : (shot.name.endsWith('_bangla') ? _servicesBn! : _services!))),
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: shot.dark ? AppTheme.dark() : AppTheme.light(),
@@ -141,12 +149,26 @@ final ShotEnv env = ShotEnv(
       pulseController: _shotPulse,
       reviewController: _shotReview,
     );
+    // The admin console renders on sample data: no Supabase project, no admin
+    // account, and every tab (Students, Plans, Usage, Promos) filled as it
+    // would be in production.
+    _servicesAdmin = await buildShotServices(
+      prefs: _shotPrefs,
+      pulseController: _shotPulse,
+      reviewController: _shotReview,
+    );
+    _servicesAdmin!.admin.enableDemoMode();
+    // Show the gate's "sample-data preview" card in the shot, as it appears
+    // on the web build.
+    // ignore: invalid_use_of_visible_for_testing_member
+    AdminService.debugDemoAvailable = true;
   },
 );
 
 TeacherServices? _services;
 TeacherServices? _servicesBn;
 TeacherServices? _returningServices;
+TeacherServices? _servicesAdmin;
 
 final List<Shot> shots = <Shot>[
   Shot(
@@ -183,6 +205,27 @@ final List<Shot> shots = <Shot>[
   Shot(name: 'premium', build: () => const PremiumScreen(embedded: true)),
   Shot(name: 'history', build: () => const HistoryScreen()),
   Shot(name: 'admin', build: () => const AdminHomeScreen()),
+  Shot(
+      name: 'admin_students',
+      logicalSize: const Size(390, 1250),
+      build: () => const AdminHomeScreen(initialTabIndex: 1)),
+  Shot(
+      name: 'admin_plans',
+      logicalSize: const Size(390, 1250),
+      build: () => const AdminHomeScreen(initialTabIndex: 2)),
+  Shot(
+      name: 'admin_usage',
+      logicalSize: const Size(390, 1400),
+      build: () => const AdminHomeScreen(initialTabIndex: 3)),
+  Shot(
+      name: 'admin_config',
+      logicalSize: const Size(390, 1400),
+      build: () => const AdminHomeScreen(initialTabIndex: 5)),
+  Shot(
+      name: 'admin_promos',
+      logicalSize: const Size(390, 1100),
+      build: () => const AdminHomeScreen(initialTabIndex: 6)),
+  Shot(name: 'admin_gate', build: () => const AdminGateScreen()),
   Shot(
     name: 'settings',
     build: () => SettingsScreen(

@@ -84,8 +84,25 @@ class AdminService extends ChangeNotifier {
   bool _loaded = false;
   String? _lastSyncError;
 
+  /// Sample-data preview (see [AdminDemoConsole]). Started by the `ADMIN_DEMO`
+  /// define, the web `?admin=demo` link, or the gate's preview button.
+  bool _demo = AdminService.demoBuild;
+  AdminConsoleService? _demoConsole;
+
   bool get isUnlocked => _unlocked;
   String get adminIdentity => _adminIdentity;
+
+  /// True while the console shows sample data instead of the server's.
+  bool get isDemo => _demo;
+
+  /// Opens the console on sample data. No credentials, no network: every RPC
+  /// is answered by [AdminDemoData] on this device.
+  void enableDemoMode() {
+    _demo = true;
+    _unlocked = true;
+    _adminIdentity = 'demo-preview';
+    notifyListeners();
+  }
 
   /// True when a Supabase session token is attached, i.e. the console can read
   /// users / subscriptions / AI usage from the server.
@@ -115,6 +132,35 @@ class AdminService extends ChangeNotifier {
 
   static bool get devAccessConfigured =>
       devEmails.isNotEmpty && _devPasscodeHash.isNotEmpty;
+
+  // ── Sample-data preview ────────────────────────────────────────────────────
+
+  /// `--dart-define=ADMIN_DEMO=true` starts with the preview console open.
+  /// Harmless by construction: the preview never contacts the server.
+  static const String _demoDefine = String.fromEnvironment('ADMIN_DEMO');
+
+  static bool get demoBuild =>
+      _demoDefine.toLowerCase() == 'true' || _demoDefine == '1';
+
+  /// Lets a test show the gate's preview button off-platform.
+  @visibleForTesting
+  static bool debugDemoAvailable = false;
+
+  /// Web only: `…/preview/main/?admin=demo` opens the preview directly, so the
+  /// console can be reviewed in the GitHub Pages build without credentials.
+  static bool webDemoRequested() {
+    if (!kIsWeb) return false;
+    try {
+      return Uri.base.queryParameters['admin'] == 'demo';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// The gate offers the sample-data preview on web builds (where reviewers
+  /// look) and wherever `ADMIN_DEMO` is compiled in. Mobile release builds
+  /// without the define keep the gate as it was.
+  static bool get demoAvailable => demoBuild || kIsWeb || debugDemoAvailable;
 
   /// Verifies the dev credentials. In production this is replaced by the
   /// Supabase `is_admin()` check below.
@@ -208,7 +254,13 @@ class AdminService extends ChangeNotifier {
 
   /// The RPC client for the users / subscriptions / usage screens, or `null`
   /// when the build has no Supabase project or no admin session attached.
+  ///
+  /// In preview mode this is the sample-data console instead — one instance,
+  /// so a grant made in the preview is still there after the list reloads.
   AdminConsoleService? console() {
+    if (_demo) {
+      return _demoConsole ??= AdminDemoConsole();
+    }
     if (!supabaseConfigured || !hasServerSession) return null;
     return AdminConsoleService(
       supabaseUrl: _supabaseUrl,
@@ -220,6 +272,8 @@ class AdminService extends ChangeNotifier {
 
   void lock() {
     _unlocked = false;
+    _demo = false;
+    _demoConsole = null;
     _adminIdentity = '';
     _accessToken = '';
     notifyListeners();
@@ -257,6 +311,11 @@ class AdminService extends ChangeNotifier {
     notifyListeners();
     await _prefs?.setString(_settingsKey, jsonEncode(_settings.toJson()));
 
+    // The preview never reaches a server; the local copy is the whole save.
+    if (_demo) {
+      _lastSyncError = null;
+      return true;
+    }
     if (!supabaseConfigured) {
       _lastSyncError = null;
       return true;

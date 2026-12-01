@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../services/admin_console_service.dart';
 import '../../theme/app_theme.dart';
@@ -42,6 +43,46 @@ class AdminNeedsSession extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Thin strip above the tabs while the console shows sample data, so nobody
+/// mistakes a preview number for a real one.
+class AdminDemoBanner extends StatelessWidget {
+  const AdminDemoBanner({super.key, this.onExit});
+
+  final VoidCallback? onExit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.plum.withValues(alpha: 0.12),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: Row(
+            children: <Widget>[
+              const Icon(Icons.preview_outlined,
+                  size: 16, color: AppColors.plum),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Sample-data preview — every student and number here is '
+                  'made up. Nothing reaches a server.',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
+                ),
+              ),
+              if (onExit != null)
+                TextButton(
+                  onPressed: onExit,
+                  child: const Text('Exit', style: TextStyle(fontSize: 12)),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -145,6 +186,58 @@ class AdminChip extends StatelessWidget {
   }
 }
 
+/// The student id, the way the console shows it everywhere: a monospace
+/// `ID 3F9C1E2A` chip next to the name. Long-press copies the **full** UUID,
+/// which is what support pastes into SQL or the Supabase dashboard.
+class AdminStudentIdChip extends StatelessWidget {
+  const AdminStudentIdChip({
+    super.key,
+    required this.fullId,
+    this.color = AppColors.inkSoft,
+    this.onCopied,
+  });
+
+  final String fullId;
+  final Color color;
+
+  /// Called after the full id landed on the clipboard (for a snackbar).
+  final VoidCallback? onCopied;
+
+  @override
+  Widget build(BuildContext context) {
+    final String short = studentShortId(fullId);
+    return Semantics(
+      label: 'Student id $short',
+      child: GestureDetector(
+        onLongPress: fullId.isEmpty
+            ? null
+            : () {
+                Clipboard.setData(ClipboardData(text: fullId));
+                onCopied?.call();
+              },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: color.withValues(alpha: 0.18)),
+          ),
+          child: Text(
+            'ID $short',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'monospace',
+              color: color,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// White card with an optional title row.
 class AdminSectionCard extends StatelessWidget {
   const AdminSectionCard({
@@ -229,23 +322,28 @@ class AdminBarChart extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: <Widget>[
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: <Widget>[
-                        Expanded(
-                          child: _Bar(
-                            fraction: bars[i].$2 / scale,
-                            color: AppColors.indigo,
+                    // Expanded, not a bare Row: a Column hands its children an
+                    // unbounded height, and the bars below size themselves as a
+                    // fraction of the height they are given.
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: <Widget>[
+                          Expanded(
+                            child: _Bar(
+                              fraction: bars[i].$2 / scale,
+                              color: AppColors.indigo,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 1.5),
-                        Expanded(
-                          child: _Bar(
-                            fraction: bars[i].$3 / scale,
-                            color: AppColors.mint,
+                          const SizedBox(width: 1.5),
+                          Expanded(
+                            child: _Bar(
+                              fraction: bars[i].$3 / scale,
+                              color: AppColors.mint,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(

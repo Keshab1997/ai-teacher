@@ -118,7 +118,19 @@ Full checklist & smoke tests live in [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SE
 
 ## Admin console
 
-Settings → **Admin**. Eight tabs, all server-gated via `public.is_admin()`:
+Settings → **Admin**. Eight tabs, all server-gated via `public.is_admin()`.
+Full walkthrough (tabs, data layer, preview, backlog, worker plan):
+[`docs/ADMIN_CONSOLE.md`](docs/ADMIN_CONSOLE.md).
+
+**Look at it without an account** — the sample-data preview opens the whole
+console on made-up students, with zero network calls:
+<https://keshab1997.github.io/ai-teacher/preview/main/?admin=demo>
+(or Settings → Admin → *Open sample-data preview*; offline:
+`python3 tool/local_screenshots.py --shot admin,admin_students,admin_plans,admin_usage`).
+
+Every student row shows the **name and the student id together**
+(`ID 3F9C1E2A` = first eight hex digits of the profile UUID; long-press copies
+the full id, and the search box accepts that prefix).
 
 | Tab | What it holds |
 |---|---|
@@ -150,6 +162,9 @@ and [`SECURITY.md`](SECURITY.md).
    `--dart-define=ADMIN_PASSCODE_SHA256=...` (absent in release builds).
 3. **Server session:** an admin JWT pasted into Admin gate → *Unlock with
    server session* (still checked by `is_admin()` on every server call).
+4. **Sample-data preview:** `?admin=demo` on the web build or
+   `--dart-define=ADMIN_DEMO=true` — opens the console on `AdminDemoData`,
+   never contacts the server, shows a plum banner while active.
 
 ## Play Store checklist
 

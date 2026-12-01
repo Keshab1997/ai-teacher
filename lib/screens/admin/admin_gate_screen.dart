@@ -13,7 +13,11 @@ import 'admin_home_screen.dart';
 /// * the Supabase `is_admin()` check once a session exists.
 /// Nothing here is security theatre: the server re-checks every admin request.
 class AdminGateScreen extends StatefulWidget {
-  const AdminGateScreen({super.key});
+  const AdminGateScreen({super.key, this.onLocked});
+
+  /// Handed to the console: when the console is the root route (`?admin=demo`),
+  /// locking has nothing to pop, so the owner is told instead.
+  final VoidCallback? onLocked;
 
   @override
   State<AdminGateScreen> createState() => _AdminGateScreenState();
@@ -45,6 +49,11 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
   /// The whole point: log in once, stay in.
   Future<void> _enterWithExistingSession() async {
     final services = TeacherScope.of(context);
+    if (services.admin.isDemo) {
+      // `?admin=demo` (web) or `ADMIN_DEMO=true`: straight into the preview.
+      await _openConsole();
+      return;
+    }
     final session = services.supabase;
     if (session == null || !session.isSignedIn) {
       if (mounted) {
@@ -73,7 +82,8 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
   Future<void> _openConsole() {
     return Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute<void>(
-          builder: (BuildContext _) => const AdminHomeScreen()),
+          builder: (BuildContext _) =>
+              AdminHomeScreen(onLocked: widget.onLocked)),
     );
   }
 
@@ -432,6 +442,15 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
             ),
           ],
           const SizedBox(height: 18),
+          if (AdminService.demoAvailable) ...<Widget>[
+            _PreviewCard(
+              onOpen: () {
+                TeacherScope.of(context).admin.enableDemoMode();
+                unawaited(_openConsole());
+              },
+            ),
+            const SizedBox(height: 18),
+          ],
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             title: const Text('Advanced (developer options)',
@@ -543,6 +562,58 @@ class _SessionCard extends StatelessWidget {
             body,
             style: const TextStyle(
                 fontSize: 11, height: 1.5, color: AppColors.inkSoft),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard({required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.plum.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.plum.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Row(
+            children: <Widget>[
+              Icon(Icons.preview_outlined, color: AppColors.plum, size: 20),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Preview the console with sample data',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Opens every tab — Students, Plans, Usage, Promos — filled with '
+            'made-up students. Nothing is real and nothing leaves this device: '
+            'no sign-in, no server, no live data.',
+            style: TextStyle(
+                fontSize: 11.5, height: 1.5, color: AppColors.inkSoft),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: onOpen,
+              icon: const Icon(Icons.visibility_outlined, size: 18),
+              label: const Text('Open sample-data preview'),
+            ),
           ),
         ],
       ),

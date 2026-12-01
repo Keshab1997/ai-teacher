@@ -77,19 +77,25 @@ class _AdminUsageScreenState extends State<AdminUsageScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Row(
             children: <Widget>[
-              for (final int option in <int>[7, 14, 30])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text('${option}d'),
-                    selected: _days == option,
-                    onSelected: (_) {
-                      _days = option;
-                      _reload();
-                    },
-                  ),
+              // Expanded + Wrap: on a 360 px phone at 1.3× text the range
+              // chips fold instead of overflowing.
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: <Widget>[
+                    for (final int option in <int>[7, 14, 30])
+                      ChoiceChip(
+                        label: Text('${option}d'),
+                        selected: _days == option,
+                        onSelected: (_) {
+                          _days = option;
+                          _reload();
+                        },
+                      ),
+                  ],
                 ),
-              const Spacer(),
+              ),
               IconButton(
                 tooltip: 'Refresh',
                 onPressed: _reload,

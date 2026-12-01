@@ -288,10 +288,16 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                               color: AppColors.mint,
                             ),
                             const Spacer(),
-                            const Text(
-                              'Tap a student',
-                              style: TextStyle(
-                                  fontSize: 10.5, color: AppColors.inkSoft),
+                            // Flexible, not bare: at 360 px / 1.3× text the
+                            // hint yields before the chips do.
+                            const Flexible(
+                              child: Text(
+                                'Tap a student',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 10.5, color: AppColors.inkSoft),
+                              ),
                             ),
                           ],
                         ),
@@ -323,54 +329,64 @@ class _UserRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final String initial =
         user.label.trim().isEmpty ? '?' : user.label.trim()[0].toUpperCase();
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
+    // Material (not a coloured Container) so the ListTile's ink splash has a
+    // surface to paint on — Flutter 3.50 asserts on the Container variant.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-      ),
-      child: ListTile(
-        onTap: onTap,
-        leading: CircleAvatar(
-          backgroundColor: user.isPremium
-              ? AppColors.mint.withValues(alpha: 0.18)
-              : AppColors.indigo.withValues(alpha: 0.1),
-          child: Text(
-            initial,
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              color: user.isPremium ? AppColors.mint : AppColors.indigo,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          onTap: onTap,
+          leading: CircleAvatar(
+            backgroundColor: user.isPremium
+                ? AppColors.mint.withValues(alpha: 0.18)
+                : AppColors.indigo.withValues(alpha: 0.1),
+            child: Text(
+              initial,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: user.isPremium ? AppColors.mint : AppColors.indigo,
+              ),
             ),
           ),
-        ),
-        title: Row(
-          children: <Widget>[
-            Flexible(
-              child: Text(
-                user.label,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w700, fontSize: 13.5),
+          title: Row(
+            children: <Widget>[
+              Flexible(
+                child: Text(
+                  user.label,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
               ),
-            ),
-            const SizedBox(width: 6),
-            if (user.isPremium)
-              const AdminChip(
-                label: 'PRO',
-                color: AppColors.mint,
-                filled: true,
-              ),
-          ],
+              const SizedBox(width: 6),
+              AdminStudentIdChip(fullId: user.id),
+              const SizedBox(width: 6),
+              if (user.isPremium)
+                const AdminChip(
+                  label: 'PRO',
+                  color: AppColors.mint,
+                  filled: true,
+                ),
+            ],
+          ),
+          subtitle: Text(
+            <String>[
+              if (user.email.trim().isNotEmpty) user.email,
+              if (user.classLevel.trim().isNotEmpty) user.classLevel,
+              '${user.pagesCount} pages',
+              '${user.aiCalls30d} AI calls',
+              '${formatCompact(user.tokens30d)} tokens',
+              'joined ${formatDay(user.createdAt)}',
+            ].join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11),
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded, size: 20),
         ),
-        subtitle: Text(
-          '${user.pagesCount} pages · ${user.aiCalls30d} AI calls · '
-          '${formatCompact(user.tokens30d)} tokens · joined '
-          '${formatDay(user.createdAt)}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 11),
-        ),
-        trailing: const Icon(Icons.chevron_right_rounded, size: 20),
       ),
     );
   }

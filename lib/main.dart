@@ -15,6 +15,7 @@ import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import 'app_config.dart';
+import 'screens/admin/admin_gate_screen.dart';
 import 'screens/app_shell.dart';
 import 'screens/auth_screen.dart';
 import 'services/admin_service.dart';
@@ -238,10 +239,19 @@ class _TeacherAppState extends State<TeacherApp> {
   late bool _showOnboarding;
   late bool _showAccount;
 
+  /// `…/preview/main/?admin=demo` (or `ADMIN_DEMO=true`) opens the admin
+  /// console on sample data instead of the student app — the review link for
+  /// people who have no admin account. Locking the console returns to the app.
+  late bool _openAdmin;
+
   @override
   void initState() {
     super.initState();
     _showOnboarding = widget.initialShowOnboarding;
+    _openAdmin = AdminService.webDemoRequested() || AdminService.demoBuild;
+    if (_openAdmin) {
+      widget.services.admin.enableDemoMode();
+    }
     // First real launch (after onboarding) offers the account screen once; the
     // student can sign in, create an account or carry on as a guest.
     _showAccount = !_showOnboarding &&
@@ -289,26 +299,31 @@ class _TeacherAppState extends State<TeacherApp> {
             home: AppPulseGate(
               controller: services.pulseController,
               strings: strings,
-              child: _showOnboarding
-                  ? SmartOnboardingFlow(
-                      controller: services.onboardingController!,
-                      initialBangla: services.preferences.isBangla,
-                      appVersion:
-                          services.pulseController.currentVersion.toString(),
-                      slides: kTeacherOnboardingSlides,
-                      onCompleted: (bool choseBangla) {
-                        unawaited(services.preferences.setBangla(choseBangla));
-                        setState(() {
-                          _showOnboarding = false;
-                          _showAccount =
-                              !services.preferences.accountPromptSeen &&
-                                  (services.supabase?.isConfigured ?? false);
-                        });
-                      },
+              child: _openAdmin
+                  ? AdminGateScreen(
+                      onLocked: () => setState(() => _openAdmin = false),
                     )
-                  : _showAccount
-                      ? AuthScreen(onFinished: _finishAccountStep)
-                      : const AppShell(),
+                  : _showOnboarding
+                      ? SmartOnboardingFlow(
+                          controller: services.onboardingController!,
+                          initialBangla: services.preferences.isBangla,
+                          appVersion: services.pulseController.currentVersion
+                              .toString(),
+                          slides: kTeacherOnboardingSlides,
+                          onCompleted: (bool choseBangla) {
+                            unawaited(
+                                services.preferences.setBangla(choseBangla));
+                            setState(() {
+                              _showOnboarding = false;
+                              _showAccount = !services
+                                      .preferences.accountPromptSeen &&
+                                  (services.supabase?.isConfigured ?? false);
+                            });
+                          },
+                        )
+                      : _showAccount
+                          ? AuthScreen(onFinished: _finishAccountStep)
+                          : const AppShell(),
             ),
           );
         },

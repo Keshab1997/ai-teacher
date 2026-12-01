@@ -9,6 +9,7 @@ import '../../models/remote_settings.dart';
 import '../../services/admin_service.dart';
 import '../../services/teacher_services.dart';
 import '../../theme/app_theme.dart';
+import 'admin_console_widgets.dart';
 import 'admin_subscriptions_screen.dart';
 import 'admin_usage_screen.dart';
 import 'admin_users_screen.dart';
@@ -25,23 +26,39 @@ import 'admin_users_screen.dart';
 /// * **Promo codes** — generate `AIT-XXXX-XXXX` codes + SHA-256 hashes.
 /// * **Server** — what is configured, and the exact steps still missing.
 class AdminHomeScreen extends StatelessWidget {
-  const AdminHomeScreen({super.key});
+  const AdminHomeScreen({super.key, this.initialTabIndex = 0, this.onLocked});
+
+  /// Which tab is open first (0 Overview … 7 Server) — used by the screenshot
+  /// harness and the `?admin=demo` link to land on a given tab.
+  final int initialTabIndex;
+
+  /// Called instead of `pop()` when this screen is the app's root route (the
+  /// `?admin=demo` entry), so the owner can put the student app back.
+  final VoidCallback? onLocked;
+
+  void _lock(BuildContext context) {
+    TeacherScope.of(context).admin.lock();
+    final NavigatorState navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      onLocked?.call();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
     return DefaultTabController(
       length: 8,
+      initialIndex: initialTabIndex.clamp(0, 7),
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Admin console'),
           actions: <Widget>[
             IconButton(
               tooltip: 'Lock',
-              onPressed: () {
-                services.admin.lock();
-                Navigator.of(context).pop();
-              },
+              onPressed: () => _lock(context),
               icon: const Icon(Icons.lock_outline_rounded),
             ),
           ],
@@ -60,16 +77,24 @@ class AdminHomeScreen extends StatelessWidget {
             ],
           ),
         ),
-        body: const TabBarView(
+        body: Column(
           children: <Widget>[
-            _OverviewTab(),
-            AdminUsersScreen(),
-            AdminSubscriptionsScreen(),
-            AdminUsageScreen(),
-            _KeysTab(),
-            _ConfigTab(),
-            _PromosTab(),
-            _ServerTab(),
+            if (services.admin.isDemo)
+              AdminDemoBanner(onExit: () => _lock(context)),
+            const Expanded(
+              child: TabBarView(
+                children: <Widget>[
+                  _OverviewTab(),
+                  AdminUsersScreen(),
+                  AdminSubscriptionsScreen(),
+                  AdminUsageScreen(),
+                  _KeysTab(),
+                  _ConfigTab(),
+                  _PromosTab(),
+                  _ServerTab(),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -609,10 +634,14 @@ class _PromosTabState extends State<_PromosTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: <Widget>[
-        Row(
+        // Wrap, not Row: on a 360 px phone at 1.3× text the Generate button
+        // drops to a second line instead of overflowing.
+        Wrap(
+          spacing: 12,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             const Text('How many codes?'),
-            const SizedBox(width: 12),
             DropdownButton<int>(
               value: _count,
               items: const <int>[1, 5, 10, 25]
@@ -624,7 +653,6 @@ class _PromosTabState extends State<_PromosTab> {
               onChanged: (int? value) =>
                   setState(() => _count = value ?? _count),
             ),
-            const Spacer(),
             FilledButton(
               onPressed: () => setState(() {
                 _codes = AdminService.generatePromoCodes(count: _count);
@@ -804,23 +832,26 @@ class _AdminTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Opacity(
       opacity: enabled ? 1 : 0.45,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        decoration: BoxDecoration(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        // Material (not a coloured Container) so the ListTile's ink splash
+        // has a surface to paint on — Flutter 3.50 asserts on the other.
+        child: Material(
           color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(16),
-        ),
-        child: ListTile(
-          onTap: enabled ? onTap : null,
-          leading: CircleAvatar(
-            backgroundColor: AppColors.indigo.withValues(alpha: 0.1),
-            child: Icon(icon, color: AppColors.indigo, size: 20),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            onTap: enabled ? onTap : null,
+            leading: CircleAvatar(
+              backgroundColor: AppColors.indigo.withValues(alpha: 0.1),
+              child: Icon(icon, color: AppColors.indigo, size: 20),
+            ),
+            title: Text(title,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+            subtitle: Text(subtitle, style: const TextStyle(fontSize: 11.5)),
+            trailing: const Icon(Icons.chevron_right_rounded),
           ),
-          title: Text(title,
-              style:
-                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-          subtitle: Text(subtitle, style: const TextStyle(fontSize: 11.5)),
-          trailing: const Icon(Icons.chevron_right_rounded),
         ),
       ),
     );

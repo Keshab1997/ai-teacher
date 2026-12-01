@@ -82,24 +82,32 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Row(
             children: <Widget>[
-              ChoiceChip(
-                label: const Text('Active'),
-                selected: _onlyActive,
-                onSelected: (_) {
-                  _onlyActive = true;
-                  _reload();
-                },
+              // Expanded + Wrap: the two chips fold onto a second line on a
+              // 360 px phone at 1.3× text instead of overflowing.
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: <Widget>[
+                    ChoiceChip(
+                      label: const Text('Active'),
+                      selected: _onlyActive,
+                      onSelected: (_) {
+                        _onlyActive = true;
+                        _reload();
+                      },
+                    ),
+                    ChoiceChip(
+                      label: const Text('All history'),
+                      selected: !_onlyActive,
+                      onSelected: (_) {
+                        _onlyActive = false;
+                        _reload();
+                      },
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: const Text('All history'),
-                selected: !_onlyActive,
-                onSelected: (_) {
-                  _onlyActive = false;
-                  _reload();
-                },
-              ),
-              const Spacer(),
               IconButton(
                 tooltip: 'Refresh',
                 onPressed: _reload,
