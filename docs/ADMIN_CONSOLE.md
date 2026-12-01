@@ -585,3 +585,45 @@ still correct about the date). Paste the published routine in *App config →
 Real-time answers (Deepa) → Exam calendar* (bn/en) to make exam dates
 authoritative without a search. Admin UI: *App config* tab, between the AI
 switches and the premium switches.
+
+## 13. Batch 4 — Play verification grant + the owner's view of Deepa (shipped 2026-12-01)
+
+**Why.** The `service_role` default-privilege gap (§12 root cause) was wider
+than `ai_search_cache`: `subscriptions` had no grant either, so
+`verify-purchase/service.ts` died on its first lookup and every Play purchase
+answered `verification_storage_unavailable` before Google Play was asked; a
+student could pay and never get Pro. And the owner had no way to see whether
+grounding worked for students (there are no function logs).
+
+**Chain.** Captain `35535d6` (interface: `AdminAiRequest` model,
+`AdminConsoleService.recentAiRequests()`, Server tab expects `0025`, demo rows)
+→ D `7e5fd4d` (`0024_subscriptions_service_grant`, `0025_admin_recent_ai_requests`,
+`SETTINGS_TTL_MS` 5 min → 60 s, `tool/test_service_role_grants.mjs`) → C
+`dbeb487` (Config tab: *Recent Deepa answers* + save-propagation hint, §4
+sentence, `test/admin_config_tab_test.dart`) → Captain `dd0485a` (format),
+`9cec348` (test assertion fix). CI #48 green: 373/373 Flutter.
+
+**Live.** Migrations `20261201153555 subscriptions_service_grant` and
+`20261201153600 admin_recent_ai_requests`;
+`has_table_privilege('service_role','public.subscriptions','select'|'update')` = true,
+anon = false. RPC called live with an admin claim → 20 rows (grounded ✓, sources
+6, latency 7.5 s, 0 failed); without it → `42501 not_admin`. `teacher-ai` v13
+(build `9cec348-20261201T1546Z`, verify_jwt false): date question →
+`date+news:6:cached`, grounded true.
+
+**What the owner sees.** *App config* tab, below the calendar fields: **Recent
+Deepa answers** — newest 20, local time, student (name + id chip), action,
+`failed` in coral, `✓ grounded · N sources` in mint or `plain`, `· 6.1 s`;
+Refresh icon reloads. Under *Save configuration*: "Deepa picks up a save within
+about a minute." (the function caches `app_config` for 60 s). Before 0025 the
+list says so in one muted line and the rest of the tab keeps working.
+
+**Regression guard.** `tool/test_service_role_grants.mjs` (pglite, 8 checks)
+scans every Edge Function source that uses `SUPABASE_SERVICE_ROLE_KEY`, collects
+each `.from('<table>')` and asserts `has_table_privilege('service_role', …,
+'select')` — the next function that touches a table without a grant fails here,
+not in production. Rule for every future migration: **grant to `service_role`
+explicitly; this project has no defaults.**
+
+**Not done here.** A real Play test purchase (needs a Play tester account);
+`explain` function untouched (anon client, not affected).
