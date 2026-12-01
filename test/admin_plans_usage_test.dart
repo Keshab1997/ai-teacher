@@ -1,4 +1,5 @@
 import 'package:ai_teacher/screens/admin/admin_home_screen.dart';
+import 'package:ai_teacher/screens/admin/admin_subscriptions_screen.dart';
 import 'package:ai_teacher/services/admin_console_service.dart';
 import 'package:ai_teacher/services/admin_demo_data.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
@@ -143,10 +144,11 @@ void main() {
       await tester.pumpWidget(console(s, tab: 2, key: 'plans-expired'));
       await tester.pumpAndSettle();
 
-      // The Active filter hides lapsed plans: that is the point of the chip.
+      // The default 'Valid now' preset hides lapsed plans: that is the point.
       expect(find.text('EXPIRED'), findsNothing);
 
-      await tester.tap(find.text('All history'));
+      await tester
+          .tap(find.byKey(const ValueKey<String>('plans-preset-expired')));
       await tester.pumpAndSettle();
 
       // Sadia's promo ran out (promo_30d, 44 days ago) — she stays listed, with
@@ -180,17 +182,23 @@ void main() {
       expect(find.textContaining('gets premium until'), findsOneWidget);
       await tester.tap(find.text('Extend 30d').last);
       await tester.pumpAndSettle();
+      expect(find.textContaining('now valid until'), findsOneWidget);
 
-      // The row now reads ACTIVE, with an end date in the future.
+      // She is premium now, so she leaves the Expired preset…
+      expect(find.text('Sadia Islam'), findsNothing);
+      // …and shows up as ACTIVE under Valid now, with an end date ahead.
+      await tester
+          .tap(find.byKey(const ValueKey<String>('plans-preset-validNow')));
+      await tester.pumpAndSettle();
       final Finder revived = find.ancestor(
         of: find.text('Sadia Islam'),
         matching: find.byType(ListTile),
       );
+      expect(revived, findsOneWidget);
       expect(
         find.descendant(of: revived, matching: find.text('ACTIVE')),
         findsOneWidget,
       );
-      expect(find.textContaining('now valid until'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -316,6 +324,197 @@ void main() {
       for (final String line in users.split('\n')) {
         expect(line.split(',').length, 8, reason: line);
       }
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Plans — expiry presets', () {
+    /// One subscription row with just the fields the presets look at.
+    AdminSubscriptionRow row(
+      String id, {
+      bool active = true,
+      bool valid = true,
+      DateTime? expires,
+    }) {
+      return AdminSubscriptionRow(
+        userId: id,
+        displayName: id,
+        email: '$id@example.com',
+        planId: 'plan_30d',
+        platform: 'manual',
+        isActive: active,
+        stillValid: valid,
+        expiresAt: expires,
+      );
+    }
+
+    test('each preset picks exactly its window', () {
+      final DateTime now = DateTime.utc(2026, 12, 1, 12);
+      final List<AdminSubscriptionRow> rows = <AdminSubscriptionRow>[
+        row('in-3d', expires: now.add(const Duration(days: 3))),
+        row('exactly-7d', expires: now.add(const Duration(days: 7))),
+        row('in-20d', expires: now.add(const Duration(days: 20))),
+        row('in-200d', expires: now.add(const Duration(days: 200))),
+        row('yesterday',
+            valid: false, expires: now.subtract(const Duration(days: 1))),
+        row('lifetime', expires: null),
+        row('inactive-null', active: false, valid: false, expires: null),
+      ];
+      List<String> ids(PlanPreset preset) => applyPlanPreset(rows, preset, now)
+          .map((AdminSubscriptionRow r) => r.userId)
+          .toList();
+
+      // 3 days out: this week and this month, but not "expired".
+      expect(ids(PlanPreset.expiring7), <String>['in-3d', 'exactly-7d']);
+      expect(ids(PlanPreset.expiring30),
+          <String>['in-3d', 'exactly-7d', 'in-20d']);
+      // 20 days out: the month window only.
+      expect(ids(PlanPreset.expiring7), isNot(contains('in-20d')));
+      expect(ids(PlanPreset.expiring30), contains('in-20d'));
+      // Expired yesterday: the Expired preset, never a live one.
+      expect(ids(PlanPreset.expired), <String>['yesterday']);
+      expect(ids(PlanPreset.validNow), isNot(contains('yesterday')));
+      expect(ids(PlanPreset.expiring30), isNot(contains('yesterday')));
+      // No end date: the lifetime grant, not the switched-off row.
+      expect(ids(PlanPreset.noExpiry), <String>['lifetime']);
+      // Still-valid plans, whatever their end date.
+      expect(ids(PlanPreset.validNow),
+          <String>['in-3d', 'exactly-7d', 'in-20d', 'in-200d', 'lifetime']);
+      expect(ids(PlanPreset.all), hasLength(rows.length));
+      // Every preset except `all` is a strict subset of `all`.
+      for (final PlanPreset preset in PlanPreset.values) {
+        if (preset == PlanPreset.all) continue;
+        expect(applyPlanPreset(rows, preset, now).length,
+            lessThanOrEqualTo(rows.length));
+      }
+    });
+
+    testWidgets('the chips filter the loaded rows and the export follows',
+        (WidgetTester tester) async {
+      tall(tester);
+      final List<String> copied = clipboardRecorder();
+      final TeacherServices s = await services();
+      await tester.pumpWidget(console(s, tab: 2, key: 'plans-presets'));
+      await tester.pumpAndSettle();
+
+      // Default preset: the four live plans; Sadia's lapsed promo is out.
+      expect(find.text('Riya Das'), findsOneWidget);
+      expect(find.text('Sadia Islam'), findsNothing);
+      expect(find.textContaining('Valid now · 4 of 5 plans'), findsOneWidget);
+      expect(find.text('Rows shown'), findsOneWidget);
+
+      // Expired: the lapsed promo alone.
+      await tester
+          .tap(find.byKey(const ValueKey<String>('plans-preset-expired')));
+      await tester.pump();
+      expect(find.text('Sadia Islam'), findsOneWidget);
+      expect(find.text('Riya Das'), findsNothing);
+      expect(find.textContaining('Expired · 1 of 5 plans'), findsOneWidget);
+      expect(find.text('EXPIRED'), findsWidgets);
+
+      // The export writes the filtered rows, not the whole window.
+      await tester.tap(find.byKey(const ValueKey<String>('plans-export-csv')));
+      await tester.pumpAndSettle();
+      expect(copied, hasLength(1));
+      expect(copied.single, contains('c47d0b58-3e2a-4f19-b6c7-9d8e0f1a2b03'));
+      expect(copied.single,
+          isNot(contains('3f9c1e2a-7b4d-4c8e-9a10-2e5b8c1d4a01')));
+      expect(copied.single.split('\n'), hasLength(2), reason: 'header + 1 row');
+      await tester.tap(find.text('Copied — close'));
+      await tester.pumpAndSettle();
+
+      // Nothing in the sample data expires this week — the empty state says so.
+      await tester
+          .tap(find.byKey(const ValueKey<String>('plans-preset-expiring7')));
+      await tester.pump();
+      expect(find.text('Nothing expires in the next 7 days.'), findsOneWidget);
+      expect(
+          find.textContaining('Expiring ≤ 7 d · 0 of 5 plans'), findsOneWidget);
+
+      // No lifetime grants in the sample data either.
+      await tester
+          .tap(find.byKey(const ValueKey<String>('plans-preset-noExpiry')));
+      await tester.pump();
+      expect(
+          find.textContaining('No lifetime or manual grants'), findsOneWidget);
+
+      // All: every plan in the window.
+      await tester.tap(find.byKey(const ValueKey<String>('plans-preset-all')));
+      await tester.pump();
+      expect(find.textContaining('All · 5 of 5 plans'), findsOneWidget);
+      expect(find.text('Riya Das'), findsOneWidget);
+      expect(find.text('Sadia Islam'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Usage — student profile', () {
+    testWidgets('the drill-down loads the profile by id, then keeps the ledger',
+        (WidgetTester tester) async {
+      tall(tester);
+      final TeacherServices s = await services();
+      final AdminUsageUser heaviest = heaviestPreviewUser();
+      // The sample console answers `admin_users_page` for a full uuid.
+      expect(heaviest.email, isNotEmpty, reason: 'fixture keeps an email');
+
+      await tester.pumpWidget(console(s, tab: 3, key: 'usage-profile'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('usage-top-0')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      // The fixed one-line slot while `admin_users_page` runs.
+      expect(find.text('Loading profile…'), findsOneWidget);
+
+      await tester.pumpAndSettle();
+      expect(find.text('Loading profile…'), findsNothing);
+      // Profile block, above the ledger.
+      expect(find.text('Profile'), findsOneWidget);
+      expect(find.text('Joined'), findsOneWidget);
+      expect(find.text('Plan ends'), findsOneWidget);
+      expect(find.text('Last active'), findsOneWidget);
+      expect(find.textContaining(heaviest.email), findsWidgets);
+      expect(
+        find.byKey(const ValueKey<String>('usage-profile-copy-email')),
+        findsOneWidget,
+      );
+      // Today's ledger content is still there.
+      expect(find.text('Copy student id'), findsOneWidget);
+      expect(find.text('Scans'), findsWidgets);
+      expect(find.text('Doubts'), findsWidgets);
+      expect(find.textContaining('Usage · 14 days'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the profile email copies to the clipboard',
+        (WidgetTester tester) async {
+      tall(tester);
+      final List<String> copied = clipboardRecorder();
+      final TeacherServices s = await services();
+      final AdminUsageUser heaviest = heaviestPreviewUser();
+
+      await tester.pumpWidget(console(s, tab: 3, key: 'usage-profile-copy'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('usage-top-0')));
+      await tester.pumpAndSettle();
+      await tester
+          .tap(find.byKey(const ValueKey<String>('usage-profile-copy-email')));
+      await tester.pumpAndSettle();
+
+      expect(copied, contains(heaviest.email));
+    });
+
+    testWidgets('the range chips include 90 days', (WidgetTester tester) async {
+      tall(tester);
+      final TeacherServices s = await services();
+      await tester.pumpWidget(console(s, tab: 3, key: 'usage-90d'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('90d'), findsOneWidget);
+      await tester.tap(find.text('90d'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Last 90 days'), findsOneWidget);
+      expect(find.text('Heaviest users'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

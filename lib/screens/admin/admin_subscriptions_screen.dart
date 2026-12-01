@@ -13,8 +13,12 @@ import 'admin_console_widgets.dart';
 ///
 /// Every row is identifiable at a glance: name + `ID 3F9C1E2A` chip, the email
 /// from `auth.users`, and a platform chip (Play / Promo / Manual). A lapsed row
-/// keeps its place in *All history* and says **EXPIRED** instead of vanishing —
-/// which is exactly the row support gets asked about.
+/// keeps its place and says **EXPIRED** instead of vanishing — which is exactly
+/// the row support gets asked about.
+///
+/// One fetch, then a *client-side* expiry preset (docs §8 item 3): the six
+/// chips below filter the same 200 rows, so switching costs no RPC and the CSV
+/// export always writes what the owner is looking at.
 class AdminSubscriptionsScreen extends StatefulWidget {
   const AdminSubscriptionsScreen({super.key});
 
@@ -24,7 +28,7 @@ class AdminSubscriptionsScreen extends StatefulWidget {
 }
 
 class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
-  bool _onlyActive = true;
+  PlanPreset _preset = PlanPreset.validNow;
   Future<List<AdminSubscriptionRow>>? _future;
 
   /// The rows currently on screen: what *Export CSV* writes out.
@@ -32,10 +36,12 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
 
   AdminConsoleService? get _console => TeacherScope.of(context).admin.console();
 
+  /// Always the whole window — the presets are a client-side lens, so tapping
+  /// one never pays for another round-trip.
   Future<List<AdminSubscriptionRow>> _load() async {
     final AdminConsoleService? console = _console;
     if (console == null) return const <AdminSubscriptionRow>[];
-    return console.subscriptions(onlyActive: _onlyActive);
+    return console.subscriptions(onlyActive: false, limit: 200);
   }
 
   void _reload() {
@@ -45,11 +51,6 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
     setState(() {
       _future = next;
     });
-  }
-
-  void _showAll() {
-    _onlyActive = false;
-    _reload();
   }
 
   void _copied(String shortId) {
@@ -199,26 +200,24 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Row(
             children: <Widget>[
-              // Expanded + Wrap: the two chips fold onto a second line on a
-              // 360 px phone at 1.3× text instead of overflowing.
+              // Expanded + Wrap: six chips fold onto extra lines on a 360 px
+              // phone at 1.3× text instead of overflowing.
               Expanded(
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 4,
                   children: <Widget>[
-                    ChoiceChip(
-                      label: const Text('Active'),
-                      selected: _onlyActive,
-                      onSelected: (_) {
-                        _onlyActive = true;
-                        _reload();
-                      },
-                    ),
-                    ChoiceChip(
-                      label: const Text('All history'),
-                      selected: !_onlyActive,
-                      onSelected: (_) => _showAll(),
-                    ),
+                    for (final PlanPreset preset in PlanPreset.values)
+                      ChoiceChip(
+                        key: ValueKey<String>('plans-preset-${preset.name}'),
+                        label: Text(preset.label),
+                        selected: _preset == preset,
+                        onSelected: (_) {
+                          setState(() {
+                            _preset = preset;
+                          });
+                        },
+                      ),
                   ],
                 ),
               ),
@@ -240,13 +239,16 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
             future: _future ??= _load(),
             onRetry: () async => _reload(),
             builder: (BuildContext context, List<AdminSubscriptionRow> rows) {
-              _rows = rows;
-              final int valid =
-                  rows.where((AdminSubscriptionRow r) => r.stillValid).length;
-              final int expired = rows.length - valid;
+              final List<AdminSubscriptionRow> visible =
+                  applyPlanPreset(rows, _preset, DateTime.now());
+              _rows = visible;
+              final int valid = visible
+                  .where((AdminSubscriptionRow r) => r.stillValid)
+                  .length;
+              final int expired = visible.length - valid;
               final Map<String, int> byPlan = <String, int>{};
               final Map<String, int> byPlatform = <String, int>{};
-              for (final AdminSubscriptionRow row in rows) {
+              for (final AdminSubscriptionRow row in visible) {
                 byPlan[row.planId] = (byPlan[row.planId] ?? 0) + 1;
                 byPlatform[row.platform] = (byPlatform[row.platform] ?? 0) + 1;
               }
@@ -278,27 +280,26 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
                         ),
                         _MiniStat(
                           label: 'Rows shown',
-                          value: '${rows.length}',
+                          value: '${visible.length}',
                           color: AppColors.indigo,
                         ),
                       ],
                     ),
-                    if (_onlyActive && expired == 0 && rows.isNotEmpty)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 6),
-                        child: Text(
-                          'Expired plans stay listed under All history, so a '
-                          '"my premium stopped" ticket is one tap away.',
-                          style: TextStyle(
-                              fontSize: 10.5, color: AppColors.inkSoft),
-                        ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        '${_preset.label} · ${visible.length} of '
+                        '${rows.length} plans in the window.',
+                        style: const TextStyle(
+                            fontSize: 10.5, color: AppColors.inkSoft),
                       ),
+                    ),
                     const SizedBox(height: 10),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: OutlinedButton.icon(
                         key: const ValueKey<String>('plans-export-csv'),
-                        onPressed: () => unawaited(_export(rows)),
+                        onPressed: () => unawaited(_export(visible)),
                         icon: const Icon(Icons.download_rounded, size: 16),
                         label: const Text('Export CSV'),
                       ),
@@ -329,19 +330,16 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
                           ],
                         ),
                       ),
-                    if (rows.isEmpty)
-                      const AdminSectionCard(
-                        title: 'No subscriptions',
+                    if (visible.isEmpty)
+                      AdminSectionCard(
+                        title: 'Nothing under ${_preset.label}',
                         child: Text(
-                          'Nothing here yet. Play purchases land via the '
-                          'verify-purchase Edge Function; promo codes land with '
-                          'platform = promo; manual grants land with '
-                          'platform = manual.',
-                          style: TextStyle(fontSize: 11.5, height: 1.5),
+                          _preset.emptyText,
+                          style: const TextStyle(fontSize: 11.5, height: 1.5),
                         ),
                       )
                     else
-                      for (final AdminSubscriptionRow row in rows)
+                      for (final AdminSubscriptionRow row in visible)
                         _SubscriptionRow(
                           row: row,
                           onCopied: () => _copied(row.studentId),
@@ -358,6 +356,85 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
         ),
       ],
     );
+  }
+}
+
+/// The Plans tab's expiry presets (docs §8 item 3). Public **only** so the
+/// widget test can drive every branch with fixture rows; the screen keeps the
+/// selection in a plain field.
+enum PlanPreset {
+  validNow('Valid now'),
+  expiring7('Expiring ≤ 7 d'),
+  expiring30('Expiring ≤ 30 d'),
+  expired('Expired'),
+  noExpiry('No expiry'),
+  all('All');
+
+  const PlanPreset(this.label);
+
+  final String label;
+
+  /// What the empty state says — it names the preset, so an empty list is an
+  /// answer ("nothing expires this week") and not a broken screen.
+  String get emptyText {
+    switch (this) {
+      case PlanPreset.validNow:
+        return 'No plan is valid right now. Check Expired and All.';
+      case PlanPreset.expiring7:
+        return 'Nothing expires in the next 7 days.';
+      case PlanPreset.expiring30:
+        return 'Nothing expires in the next 30 days.';
+      case PlanPreset.expired:
+        return 'Nothing has expired. Every plan in the window is still valid.';
+      case PlanPreset.noExpiry:
+        return 'No lifetime or manual grants without an end date.';
+      case PlanPreset.all:
+        return 'Nothing here yet. Play purchases land via the verify-purchase '
+            'Edge Function; promo codes land with platform = promo; manual '
+            'grants land with platform = manual.';
+    }
+  }
+}
+
+/// Pure, side-effect-free filter: (rows, preset, now) → the rows the owner
+/// asked to see. Kept out of the widget so the boundary cases (expires in 3
+/// days, in 20 days, yesterday, never) are testable without a server.
+List<AdminSubscriptionRow> applyPlanPreset(
+  List<AdminSubscriptionRow> rows,
+  PlanPreset preset,
+  DateTime now,
+) {
+  bool expiringWithin(AdminSubscriptionRow row, int days) {
+    final DateTime? ends = row.expiresAt;
+    return row.stillValid &&
+        ends != null &&
+        !ends.isAfter(now.add(Duration(days: days)));
+  }
+
+  switch (preset) {
+    case PlanPreset.validNow:
+      return rows
+          .where((AdminSubscriptionRow r) => r.stillValid)
+          .toList(growable: false);
+    case PlanPreset.expiring7:
+      return rows
+          .where((AdminSubscriptionRow r) => expiringWithin(r, 7))
+          .toList(growable: false);
+    case PlanPreset.expiring30:
+      return rows
+          .where((AdminSubscriptionRow r) => expiringWithin(r, 30))
+          .toList(growable: false);
+    case PlanPreset.expired:
+      return rows
+          .where(
+              (AdminSubscriptionRow r) => !r.stillValid && r.expiresAt != null)
+          .toList(growable: false);
+    case PlanPreset.noExpiry:
+      return rows
+          .where((AdminSubscriptionRow r) => r.expiresAt == null && r.isActive)
+          .toList(growable: false);
+    case PlanPreset.all:
+      return List<AdminSubscriptionRow>.of(rows, growable: false);
   }
 }
 

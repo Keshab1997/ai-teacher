@@ -137,114 +137,19 @@ class _AdminUsageScreenState extends State<AdminUsageScreen> {
     ));
   }
 
-  /// The heaviest-user drill-down: everything the row knows, plus the full id
-  /// in one tap. Reuses the row data — no cross-screen navigation, so it works
-  /// the same on the preview console.
+  /// The heaviest-user drill-down. The row is a 30-day aggregate, so the sheet
+  /// also looks the student up by id (`admin_users_page` matches an id prefix,
+  /// and the full uuid hits) and shows the profile block while it loads.
   Future<void> _showStudent(AdminUsageUser user) async {
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (BuildContext sheetContext) {
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  user.label,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                SelectableText(
-                  'ID ${user.userId}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.inkSoft,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    AdminChip(
-                      label: user.isPremium ? 'Premium' : 'Free',
-                      color:
-                          user.isPremium ? AppColors.mint : AppColors.inkSoft,
-                      filled: user.isPremium,
-                    ),
-                    AdminChip(
-                      label: '${formatCompact(user.tokens)} tokens · $_days d',
-                      color: AppColors.coral,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                _SheetRow(
-                  label: 'Student id',
-                  value: user.userId,
-                  monospace: true,
-                ),
-                _SheetRow(
-                  label: 'Email',
-                  value: user.email.isEmpty ? 'No email on file' : user.email,
-                ),
-                _SheetRow(
-                  label: 'Class',
-                  value: user.classLevel.isEmpty ? '—' : user.classLevel,
-                ),
-                _SheetRow(
-                  label: 'Plan',
-                  value: user.isPremium ? 'AI Teacher premium' : 'Free',
-                ),
-                _SheetRow(label: 'Scans', value: '${user.scans} · $_days days'),
-                _SheetRow(
-                    label: 'Doubts', value: '${user.doubts} · $_days days'),
-                _SheetRow(
-                  label: 'Tokens',
-                  value: '${formatCompact(user.tokens)} (${user.tokens} exact)',
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    FilledButton.icon(
-                      onPressed: () async {
-                        await Clipboard.setData(
-                            ClipboardData(text: user.userId));
-                        messenger.showSnackBar(
-                          const SnackBar(content: Text('Student id copied')),
-                        );
-                      },
-                      icon: const Icon(Icons.copy_rounded, size: 16),
-                      label: const Text('Copy student id'),
-                    ),
-                    if (user.email.isNotEmpty)
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          await Clipboard.setData(
-                              ClipboardData(text: user.email));
-                          messenger.showSnackBar(
-                            const SnackBar(content: Text('Email copied')),
-                          );
-                        },
-                        icon: const Icon(Icons.mail_outline_rounded, size: 16),
-                        label: const Text('Copy email'),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (BuildContext sheetContext) => _StudentSheet(
+        user: user,
+        days: _days,
+        console: _console,
+      ),
     );
   }
 
@@ -266,7 +171,7 @@ class _AdminUsageScreenState extends State<AdminUsageScreen> {
                   spacing: 8,
                   runSpacing: 4,
                   children: <Widget>[
-                    for (final int option in <int>[7, 14, 30])
+                    for (final int option in <int>[7, 14, 30, 90])
                       ChoiceChip(
                         label: Text('${option}d'),
                         selected: _days == option,
@@ -466,6 +371,272 @@ class _AdminUsageScreenState extends State<AdminUsageScreen> {
   }
 }
 
+/// The drill-down sheet: the usage row's ledger, plus the student's profile
+/// fetched by id. A failed or empty lookup just drops the profile block — the
+/// sheet never becomes an error dialog.
+class _StudentSheet extends StatefulWidget {
+  const _StudentSheet({
+    required this.user,
+    required this.days,
+    required this.console,
+  });
+
+  final AdminUsageUser user;
+  final int days;
+  final AdminConsoleService? console;
+
+  @override
+  State<_StudentSheet> createState() => _StudentSheetState();
+}
+
+class _StudentSheetState extends State<_StudentSheet> {
+  bool _loading = true;
+  AdminUserRow? _profile;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadProfile());
+  }
+
+  Future<void> _loadProfile() async {
+    final AdminConsoleService? console = widget.console;
+    if (console == null) {
+      // Nothing to look up (no session): show the ledger straight away.
+      _loading = false;
+      return;
+    }
+    AdminUserRow? row;
+    try {
+      final List<AdminUserRow> rows = await console.users(
+        query: widget.user.userId,
+        limit: 1,
+      );
+      row = rows.isEmpty ? null : rows.first;
+    } catch (_) {
+      // Unknown / unavailable RPC, offline, not admin: the ledger still works.
+      row = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _profile = row;
+      _loading = false;
+    });
+  }
+
+  void _copy(String text, String message) {
+    unawaited(Clipboard.setData(ClipboardData(text: text)));
+    final ScaffoldMessengerState? messenger =
+        ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AdminUsageUser user = widget.user;
+    final AdminUserRow? profile = _profile;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              user.label,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            SelectableText(
+              'ID ${user.userId}',
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.inkSoft,
+                fontFamily: 'monospace',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                AdminChip(
+                  label: user.isPremium ? 'Premium' : 'Free',
+                  color: user.isPremium ? AppColors.mint : AppColors.inkSoft,
+                  filled: user.isPremium,
+                ),
+                AdminChip(
+                  label:
+                      '${formatCompact(user.tokens)} tokens · ${widget.days} d',
+                  color: AppColors.coral,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            // A fixed-height slot: the sheet does not jump when the profile
+            // lands, and nothing shifts if it never does.
+            if (_loading)
+              const _ProfilePlaceholder()
+            else if (profile != null)
+              _ProfileBlock(
+                profile: profile,
+                onCopyEmail: () => _copy(profile.email, 'Email copied'),
+              )
+            else ...<Widget>[
+              _SheetRow(
+                label: 'Email',
+                value: user.email.isEmpty ? 'No email on file' : user.email,
+              ),
+              _SheetRow(
+                label: 'Class',
+                value: user.classLevel.isEmpty ? '—' : user.classLevel,
+              ),
+              _SheetRow(
+                label: 'Plan',
+                value: user.isPremium ? 'AI Teacher premium' : 'Free',
+              ),
+            ],
+            const SizedBox(height: 10),
+            Text(
+              'Usage · ${widget.days} days',
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.6,
+                color: AppColors.inkSoft,
+              ),
+            ),
+            const SizedBox(height: 6),
+            _SheetRow(
+                label: 'Scans', value: '${user.scans} · ${widget.days} days'),
+            _SheetRow(
+                label: 'Doubts', value: '${user.doubts} · ${widget.days} days'),
+            _SheetRow(
+              label: 'Tokens',
+              value: '${formatCompact(user.tokens)} (${user.tokens} exact)',
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                FilledButton.icon(
+                  onPressed: () => _copy(user.userId, 'Student id copied'),
+                  icon: const Icon(Icons.copy_rounded, size: 16),
+                  label: const Text('Copy student id'),
+                ),
+                if (profile == null && user.email.isNotEmpty)
+                  OutlinedButton.icon(
+                    onPressed: () => _copy(user.email, 'Email copied'),
+                    icon: const Icon(Icons.mail_outline_rounded, size: 16),
+                    label: const Text('Copy email'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The one-line loading slot. Fixed height so the sheet above it stays put.
+class _ProfilePlaceholder extends StatelessWidget {
+  const _ProfilePlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      height: 34,
+      child: Row(
+        children: <Widget>[
+          SizedBox(
+            width: 12,
+            height: 12,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          SizedBox(width: 8),
+          Text(
+            'Loading profile…',
+            style: TextStyle(fontSize: 11, color: AppColors.inkSoft),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The student's profile from `admin_users_page`: identity, class/board,
+/// joined date, plan window, activity. Rendered above the 30-day ledger.
+class _ProfileBlock extends StatelessWidget {
+  const _ProfileBlock({required this.profile, required this.onCopyEmail});
+
+  final AdminUserRow profile;
+  final VoidCallback onCopyEmail;
+
+  @override
+  Widget build(BuildContext context) {
+    final String classLine = <String>[profile.classLevel, profile.board]
+        .where((String part) => part.trim().isNotEmpty)
+        .join(' · ');
+    final String planLine = <String>[
+      profile.isPremium ? 'Premium' : 'Free',
+      if ((profile.planId ?? '').trim().isNotEmpty) profile.planId!,
+      if ((profile.planPlatform ?? '').trim().isNotEmpty) profile.planPlatform!,
+      if (profile.role.trim().isNotEmpty) profile.role,
+    ].join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            const Expanded(
+              child: Text(
+                'Profile',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                  color: AppColors.inkSoft,
+                ),
+              ),
+            ),
+            if (profile.email.isNotEmpty)
+              TextButton.icon(
+                key: const ValueKey<String>('usage-profile-copy-email'),
+                onPressed: onCopyEmail,
+                icon: const Icon(Icons.mail_outline_rounded, size: 14),
+                label: const Text(
+                  'Copy email',
+                  style: TextStyle(fontSize: 11),
+                ),
+              ),
+          ],
+        ),
+        _SheetRow(
+          label: 'Email',
+          value: profile.email.isEmpty ? 'No email on file' : profile.email,
+        ),
+        _SheetRow(
+          label: 'Class',
+          value: classLine.isEmpty ? '—' : classLine,
+        ),
+        _SheetRow(label: 'Joined', value: formatDay(profile.createdAt)),
+        _SheetRow(label: 'Plan', value: planLine),
+        _SheetRow(
+          label: 'Plan ends',
+          value: profile.expiresAt == null
+              ? 'never'
+              : formatDay(profile.expiresAt),
+        ),
+        _SheetRow(label: 'Last active', value: formatDay(profile.lastActive)),
+        _SheetRow(label: 'Pages', value: '${profile.pagesCount} saved'),
+        _SheetRow(label: 'AI calls', value: '${profile.aiCalls30d} · 30 d'),
+      ],
+    );
+  }
+}
+
 /// The heaviest-user line: rank, name, `ID`, email, tokens — tap for the full
 /// drill-down sheet.
 class _TopUserRow extends StatelessWidget {
@@ -553,15 +724,10 @@ class _TopUserRow extends StatelessWidget {
 
 /// `Label   value` line used inside the drill-down sheet.
 class _SheetRow extends StatelessWidget {
-  const _SheetRow({
-    required this.label,
-    required this.value,
-    this.monospace = false,
-  });
+  const _SheetRow({required this.label, required this.value});
 
   final String label;
   final String value;
-  final bool monospace;
 
   @override
   Widget build(BuildContext context) {
@@ -581,11 +747,10 @@ class _SheetRow extends StatelessWidget {
           Expanded(
             child: SelectableText(
               value,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 11.5,
                 height: 1.4,
                 color: AppColors.inkSoft,
-                fontFamily: monospace ? 'monospace' : null,
               ),
             ),
           ),
