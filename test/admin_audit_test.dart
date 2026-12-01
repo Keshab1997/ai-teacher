@@ -224,7 +224,8 @@ void main() {
       await tester.pumpWidget(app(s, 'server-schema-0021', 8));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('0025_admin_recent_ai_requests.sql'), findsOneWidget);
+      expect(find.textContaining('0025_admin_recent_ai_requests.sql'),
+          findsOneWidget);
       expect(find.textContaining('Database up to date'), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -238,7 +239,8 @@ void main() {
 
       // One card names both files, 0020 first.
       expect(find.textContaining('0020_admin_console_v2.sql'), findsOneWidget);
-      expect(find.textContaining('0025_admin_recent_ai_requests.sql'), findsOneWidget);
+      expect(find.textContaining('0025_admin_recent_ai_requests.sql'),
+          findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
