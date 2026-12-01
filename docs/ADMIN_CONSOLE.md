@@ -296,16 +296,31 @@ codes, activity feed, audit log) in `lib/services/admin_demo_data.dart`.
 
 ## 8. Gaps (the backlog the next batch draws from)
 
-1. Overview shows device numbers, not the server dashboard; no trend, no feed.
-2. Students: no filter chips, no sort, no pagination UI, no custom expiry, no
-   role badge, no bulk selection.
-3. Plans / Usage: no id chips, no export (CSV), no date-range presets beyond
-   Usage, no per-student drill-down from Usage.
-4. Promos: generated codes are not stored or listed; no redeemed-by; no revoke.
-5. No audit trail of admin actions (grants, revocations, config saves).
-6. Server tab is static text; no ping, no "latest migration applied" check.
+Status after batch 1 (`main` @ `787b1c5`: preview + models, A Students, B
+Plans/Usage, C Overview/Promos/Server, D SQL v2):
+
+1. ~~Overview shows device numbers, not the server dashboard; no trend, no feed.~~
+   **Done (C)** — `admin_dashboard` cards, 7-day chart, recent activity.
+2. ~~Students: no filter chips, no sort, no pagination UI, no custom expiry, no
+   role badge.~~ **Done (A)** — still open: bulk selection.
+3. ~~Plans / Usage: no id chips, no export (CSV), no per-student drill-down.~~
+   **Done (B)** — still open: date-range presets on Plans, per-student page from
+   Usage (today the sheet shows the row's data only).
+4. ~~Promos: generated codes are not stored or listed; no redeemed-by; no revoke.~~
+   **Done (C + D)** — needs migration `0020` applied on the live project.
+5. ~~No audit trail of admin actions.~~ **Done (D)** — `admin_audit_log` is
+   written; **open**: an *Audit* tab that lists it (`console.auditLog()` is
+   ready, no UI yet) and config saves are not audited.
+6. ~~Server tab is static text; no ping.~~ **Done (C)** — still open: "latest
+   migration applied" check.
 7. Bangla: the console is English-only (acceptable for a single owner; noted).
-8. Server RPCs for 4–6 do not exist yet (bundle D).
+8. ~~Server RPCs do not exist yet~~ **Shipped in `0020_admin_console_v2.sql`** —
+   apply it to the live project (Supabase dashboard → SQL editor, or the
+   Arena Supabase connection's `create_migration`) before expecting the
+   Overview feed / Promos list / ping to answer with real data.
+9. Promo redemption from the student side still goes through the paywall kit's
+   hash list; a student-side "enter code" flow against `promo_codes` is a
+   product decision, not a console gap.
 
 ## 9. Checking a change here
 
@@ -321,6 +336,12 @@ codes, activity feed, audit log) in `lib/services/admin_demo_data.dart`.
   any Students change (add a shot if you add a tab).
 
 ## 10. Worker plan — batch 1 (4 workers, file-disjoint)
+
+> **Shipped.** A `567e73d` (Students), B `3e391c7` (Plans/Usage),
+> C `be8ddb2` (Overview/Promos/Server), D `c49c711` (SQL v2 + pglite tests),
+> Captain glue `68c9a83` / `787b1c5` (format). CI run #39 on `787b1c5`.
+> Kept below as the record of what each bundle was asked to deliver; §8 lists
+> what is still open for a batch 2.
 
 All four pull `main` after the Captain's prerequisite push (preview mode,
 models with `studentId`/`email`/`role`, `AdminStudentIdChip`,
