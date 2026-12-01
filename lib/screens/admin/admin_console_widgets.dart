@@ -310,55 +310,90 @@ class AdminBarChart extends StatelessWidget {
           math.max(max, math.max(bar.$2, bar.$3)),
     );
     final double scale = maxValue == 0 ? 1 : maxValue.toDouble();
-    return SizedBox(
-      height: height,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: <Widget>[
-          for (int i = 0; i < bars.length; i++)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 1.5),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: <Widget>[
-                    // Expanded, not a bare Row: a Column hands its children an
-                    // unbounded height, and the bars below size themselves as a
-                    // fraction of the height they are given.
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: <Widget>[
-                          Expanded(
-                            child: _Bar(
-                              fraction: bars[i].$2 / scale,
-                              color: AppColors.indigo,
-                            ),
+    final int n = bars.length;
+    // A 90-day chart gives every column ~4 px: the 7-day layout's fixed gap
+    // and padding would overflow by a fraction of a pixel (an assertion), and
+    // a label per column would wrap to one glyph per line. Dense charts drop
+    // the gap and keep at most ~8 labels, each in a slot as wide as the run
+    // of columns it stands for.
+    final bool dense = n > 40;
+    final double pad = dense ? 0.4 : 1.5;
+    final int every = math.max(labelEvery, (n + 7) ~/ 8);
+    bool labelled(int i) => i % every == 0 || i == n - 1;
+    int span(int i) {
+      if (i == n - 1) return 1;
+      final int next = (i ~/ every + 1) * every;
+      return (next < n - 1 ? next : n - 1) - i;
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          height: height,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              for (int i = 0; i < n; i++)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: pad),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: <Widget>[
+                        // Expanded, not a bare Row: a Column hands its children
+                        // an unbounded height, and the bars size themselves as
+                        // a fraction of the height they are given.
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: <Widget>[
+                              Expanded(
+                                child: _Bar(
+                                  fraction: bars[i].$2 / scale,
+                                  color: AppColors.indigo,
+                                ),
+                              ),
+                              if (!dense) const SizedBox(width: 1.5),
+                              Expanded(
+                                child: _Bar(
+                                  fraction: bars[i].$3 / scale,
+                                  color: AppColors.mint,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 1.5),
-                          Expanded(
-                            child: _Bar(
-                              fraction: bars[i].$3 / scale,
-                              color: AppColors.mint,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      i % labelEvery == 0 || i == bars.length - 1
-                          ? bars[i].$1
-                          : '',
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: <Widget>[
+            for (int i = 0; i < n; i++)
+              if (labelled(i))
+                Expanded(
+                  flex: span(i),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      bars[i].$1,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.clip,
                       style: const TextStyle(
                           fontSize: 8.5, color: AppColors.inkSoft),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 }

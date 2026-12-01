@@ -55,7 +55,11 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
   }
 
   void _reload() {
-    setState(() => _future = _console?.auditLog(limit: _limit));
+    // Block body on purpose: an arrow closure would hand the Future back to
+    // setState(), which asserts on a callback that returns a Future.
+    setState(() {
+      _future = _console?.auditLog(limit: _limit);
+    });
   }
 
   void _selectLimit(int limit) {
@@ -187,6 +191,25 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
   }
 }
 
+/// What an entry without a student is about, in plain words — the chip already
+/// shows the raw action (`promo.create`), so the title must not repeat it.
+String _summaryOf(String action) {
+  switch (action.trim()) {
+    case 'premium.grant':
+      return 'Premium granted';
+    case 'premium.revoke':
+      return 'Premium revoked';
+    case 'promo.create':
+      return 'Promo codes created';
+    case 'promo.revoke':
+      return 'Promo code revoked';
+    case 'config.update':
+      return 'App configuration saved';
+    default:
+      return action;
+  }
+}
+
 /// One audit entry: a coloured chip with the action, the student it touched
 /// (name + id), who did it and when, and the detail the RPC recorded.
 class _AuditRow extends StatelessWidget {
@@ -207,7 +230,7 @@ class _AuditRow extends StatelessWidget {
     final Color color = _colors[row.action] ?? AppColors.inkSoft;
     final String name = row.targetName.trim();
     final String? targetId = row.targetUserId;
-    final String title = name.isNotEmpty ? name : row.action;
+    final String title = name.isNotEmpty ? name : _summaryOf(row.action);
     final DateTime? at = row.createdAt?.toLocal();
     final List<String> subtitleParts = <String>[
       if (row.actor.trim().isNotEmpty) row.actor.trim(),

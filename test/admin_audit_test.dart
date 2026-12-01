@@ -147,9 +147,12 @@ void main() {
       expect(find.text('Sadia Islam'), findsOneWidget);
       expect(find.text('ID C47D0B58'), findsOneWidget);
       expect(find.byType(AdminStudentIdChip), findsNWidgets(2));
-      // Non-student actions carry the action as the title, no id chip.
+      // Entries without a student show the raw action on the chip only; the
+      // title is a plain summary and there is no id chip.
       expect(find.text('promo.create'), findsOneWidget);
+      expect(find.text('Promo codes created'), findsOneWidget);
       expect(find.text('config.update'), findsOneWidget);
+      expect(find.text('App configuration saved'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

@@ -1259,34 +1259,36 @@ class _BulkConfirmDialog extends StatelessWidget {
             ? 'Grant 30 days of premium to ${users.length} $noun?'
             : 'Revoke premium from ${users.length} $noun?',
       ),
-      content: SizedBox(
-        height: 220,
-        child: ListView.builder(
-          shrinkWrap: true,
-          itemCount: users.length + 1,
-          itemBuilder: (BuildContext context, int index) {
-            if (index == 0) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  caption,
-                  style: text.bodySmall?.copyWith(color: AppColors.inkSoft),
-                ),
-              );
-            }
-            final AdminUserRow user = users[index - 1];
-            return ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                user.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+      // A SingleChildScrollView, not a ListView: AlertDialog measures its
+      // content with IntrinsicWidth, and a shrink-wrapping viewport refuses to
+      // report intrinsic dimensions (asserts in debug). The dialog bounds the
+      // height, so a long selection still scrolls.
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                caption,
+                style: text.bodySmall?.copyWith(color: AppColors.inkSoft),
               ),
-              trailing: AdminStudentIdChip(fullId: user.id, onCopied: onCopied),
-            );
-          },
+            ),
+            for (final AdminUserRow user in users)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  user.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                trailing:
+                    AdminStudentIdChip(fullId: user.id, onCopied: onCopied),
+              ),
+          ],
         ),
       ),
       actions: <Widget>[

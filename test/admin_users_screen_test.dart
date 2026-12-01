@@ -555,6 +555,17 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    /// After a bulk confirm: the run is one sequential write per student and
+    /// the demo console answers each after 250 ms, with no frame scheduled in
+    /// between — so `pumpAndSettle` alone would stop mid-run. Pump through
+    /// the writes first, then settle on the reload + snackbar.
+    Future<void> settleBulk(WidgetTester tester) async {
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pumpAndSettle();
+    }
+
     Finder inDialog(Finder what) =>
         find.descendant(of: find.byType(AlertDialog), matching: what);
 
@@ -649,7 +660,8 @@ void main() {
           findsNWidgets(2),
         );
 
-        await tapText(tester, 'Grant');
+        await tester.tap(find.text('Grant'));
+        await settleBulk(tester);
         expect(find.text('Premium granted to 2 students'), findsOneWidget);
         expect(
           find.text('Done'),
@@ -697,7 +709,8 @@ void main() {
         );
 
         await tapText(tester, 'Revoke premium');
-        await tapText(tester, 'Revoke');
+        await tester.tap(find.text('Revoke'));
+        await settleBulk(tester);
         expect(find.text('Premium revoked from 1 student'), findsOneWidget);
         expect(
           find.descendant(of: rowOf(name), matching: find.text('PRO')),
