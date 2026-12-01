@@ -49,10 +49,12 @@ export function formatToday(now = new Date()): string {
     minute: '2-digit',
     hour12: false,
   }).formatToParts(now);
-  const pick = (type: string): string => parts.find((part) => part.type === type)?.value ?? '';
+  const pick = (type: string): string =>
+    parts.find((part) => part.type === type)?.value ?? '';
   const indianYear = Number(pick('year'));
   const month = Number(
-    new Intl.DateTimeFormat('en-GB', { timeZone: KOLKATA, month: 'numeric' }).format(now),
+    new Intl.DateTimeFormat('en-GB', { timeZone: KOLKATA, month: 'numeric' })
+      .format(now),
   );
   // The Indian academic year starts in June: June–December opens a new one,
   // January–May still belongs to the year that started last June.
@@ -61,7 +63,9 @@ export function formatToday(now = new Date()): string {
   const academicYear = `${startYear}–${endYear}`;
   const hour = pick('hour').padStart(2, '0');
   const minute = pick('minute').padStart(2, '0');
-  return `${pick('weekday')}, ${pick('day')} ${pick('month')} ${pick('year')}, ` +
+  return `${pick('weekday')}, ${pick('day')} ${pick('month')} ${
+    pick('year')
+  }, ` +
     `${hour}:${minute} IST (UTC+05:30, Asia/Kolkata). Academic year ${academicYear}.`;
 }
 
@@ -69,10 +73,27 @@ export function formatToday(now = new Date()): string {
 
 // Bengali has no word boundaries to lean on, so these are plain substrings.
 const STRONG_BENGALI = [
-  'রুটিন', 'সময়সূচি', 'সময়সূচি', 'পরীক্ষার তারিখ', 'তারিখ', 'ফলাফল', 'রেজাল্ট',
-  'খবর', 'নিউজ', 'সাম্প্রতিক', 'আজ', 'এখন', 'কাল', 'বর্তমান', 'বাজারদর',
-  'আবহাওয়া', 'আবহাওয়া', 'কবে',
+  'রুটিন',
+  'সময়সূচি',
+  'সময়সূচি',
+  'পরীক্ষার তারিখ',
+  'তারিখ',
+  'ফলাফল',
+  'রেজাল্ট',
+  'খবর',
+  'নিউজ',
+  'সাম্প্রতিক',
+  'আজ',
+  'এখন',
+  'বর্তমান',
+  'বাজারদর',
+  'আবহাওয়া',
+  'আবহাওয়া',
+  'কবে',
 ];
+// Bengali has no \b for its letters: "কাল" on its own is "tomorrow", but inside
+// "কালো", "কালে", "সময়কাল" it is just a syllable — so it needs letter lookarounds.
+const STRONG_BENGALI_WORD = /(?:^|[^\u0980-\u09FF])কাল(?![\u0980-\u09FF])/;
 
 // English words are matched whole; "routine" must not fire on "routinely".
 const STRONG_ENGLISH = [
@@ -81,18 +102,15 @@ const STRONG_ENGLISH = [
   /\broutines?\b/,
   /\bschedules?\b/,
   /\btimetables?\b/,
-  /\bresults?\b/,
   /\bnews\b/,
   /\blatest\b/,
   /\btoday\b/,
   /\btonight\b/,
   /\btomorrow\b/,
-  /\bcurrent\b/,
   /\bweather\b/,
   /\bprice\s+of\b/,
   /\bwho\s+is\s+the\b/,
   /\bwhen\s+is\b/,
-  /\bdate\b/,
 ];
 
 const STRONG_YEAR = /(?:\b20(?:2[5-9]|30)\b|২০(?:২[5-9]|৩০))/;
@@ -102,13 +120,17 @@ const STRONG_YEAR = /(?:\b20(?:2[5-9]|30)\b|২০(?:২[5-9]|৩০))/;
  *
  * "পরীক্ষা / exam / test / পড়া / study" are deliberately absent: they describe
  * studying, not "what is happening today", so "পরীক্ষার জন্য কীভাবে পড়বো" and
- * "explain photosynthesis" stay ungrounded and cost nothing.
+ * "explain photosynthesis" stay ungrounded and cost nothing. So are the bare
+ * English words "result", "current" and "date" — chapter words in science and
+ * maths ("electric current", "the result is 42"); a result question still fires
+ * through "news", "latest", "when is" or the year.
  */
 export function isTimeSensitive(text: string): boolean {
   const recent = String(text ?? '').slice(-600);
   if (!recent.trim()) return false;
   if (STRONG_YEAR.test(recent)) return true;
   if (STRONG_BENGALI.some((word) => recent.includes(word))) return true;
+  if (STRONG_BENGALI_WORD.test(recent)) return true;
   return STRONG_ENGLISH.some((pattern) => pattern.test(recent));
 }
 
@@ -153,18 +175,27 @@ function fromCodePoint(value: number): string {
 
 export function decodeEntities(text: string): string {
   return String(text ?? '')
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => fromCodePoint(parseInt(hex, 16)))
+    .replace(
+      /&#x([0-9a-f]+);/gi,
+      (_, hex: string) => fromCodePoint(parseInt(hex, 16)),
+    )
     .replace(/&#(\d+);/g, (_, dec: string) => fromCodePoint(parseInt(dec, 10)))
-    .replace(/&([a-z]+);/gi, (whole, name: string) =>
-      Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, name.toLowerCase())
-        ? NAMED_ENTITIES[name.toLowerCase()]
-        : whole);
+    .replace(
+      /&([a-z]+);/gi,
+      (whole, name: string) =>
+        Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, name.toLowerCase())
+          ? NAMED_ENTITIES[name.toLowerCase()]
+          : whole,
+    );
 }
 
-const stripTags = (text: string): string => String(text ?? '').replace(/<[^>]*>/g, '');
+const stripTags = (text: string): string =>
+  String(text ?? '').replace(/<[^>]*>/g, '');
 
 function tagText(item: string, tag: string): string {
-  const match = item.match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, 'i'));
+  const match = item.match(
+    new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, 'i'),
+  );
   return match ? decodeEntities(stripTags(match[1])).trim() : '';
 }
 
@@ -202,11 +233,15 @@ export function parseGoogleNewsRss(xml: string): NewsItem[] {
   return items;
 }
 
-const RSS_HEADERS = { accept: 'application/rss+xml, application/xml;q=0.9, text/xml;q=0.8' };
+const RSS_HEADERS = {
+  accept: 'application/rss+xml, application/xml;q=0.9, text/xml;q=0.8',
+};
 
 function feedUrl(query: string, bengali: boolean): string {
   const locale = bengali ? 'hl=bn&gl=IN&ceid=IN:bn' : 'hl=en&gl=IN&ceid=IN:en';
-  return `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&${locale}`;
+  return `https://news.google.com/rss/search?q=${
+    encodeURIComponent(query)
+  }&${locale}`;
 }
 
 function publishedMs(item: NewsItem): number {
@@ -298,20 +333,29 @@ export function renderContext(result: GroundResult, today: string): string {
     `official board site — never invent dates or facts. Official sites: WBBSE ` +
     `https://wbbse.wb.gov.in · WBCHSE https://wbchse.wb.gov.in`;
   const lines = (result?.items ?? []).slice(0, 6).map((item, index) => {
-    const meta = [item.source.trim(), item.published.trim()].filter((part) => part !== '');
+    const meta = [item.source.trim(), item.published.trim()].filter((part) =>
+      part !== ''
+    );
     const middle = meta.length > 0 ? `${meta.join(', ')} — ` : '';
     return `[${index + 1}] ${item.title} — ${middle}${item.link}`;
   });
   return clip([header, ...lines].join('\n'));
 }
 
-export function renderCalendar(settings: GroundSettings, bengali: boolean): string {
+export function renderCalendar(
+  settings: GroundSettings,
+  bengali: boolean,
+): string {
   const bengaliText = String(settings?.boardCalendarBn ?? '').trim();
   const englishText = String(settings?.boardCalendarEn ?? '').trim();
-  const chosen = bengali ? bengaliText || englishText : englishText || bengaliText;
+  const chosen = bengali
+    ? bengaliText || englishText
+    : englishText || bengaliText;
   if (!chosen) return '';
   return 'Exam calendar published by the school/board (authoritative — prefer it over ' +
-    `anything else for exam dates; if a date is not listed, say so):\n${clip(chosen)}`;
+    `anything else for exam dates; if a date is not listed, say so):\n${
+      clip(chosen)
+    }`;
 }
 
 // --- message plumbing -------------------------------------------------------
@@ -323,11 +367,16 @@ type MessageLike = Record<string, unknown>;
  * system message (string content, or the first text part of a parts array).
  * The input array and the message inside it are never mutated.
  */
-export function mergeIntoSystem(messages: unknown[], addition: string): unknown[] {
+export function mergeIntoSystem(
+  messages: unknown[],
+  addition: string,
+): unknown[] {
   const input = Array.isArray(messages) ? messages : [];
   const out = input.slice();
   const index = out.findIndex(
-    (message) => !!message && typeof message === 'object' && (message as MessageLike).role === 'system',
+    (message) =>
+      !!message && typeof message === 'object' &&
+      (message as MessageLike).role === 'system',
   );
   if (index < 0) {
     out.unshift({ role: 'system', content: addition });
@@ -343,11 +392,16 @@ export function mergeIntoSystem(messages: unknown[], addition: string): unknown[
   if (Array.isArray(content)) {
     const parts = content.slice();
     const textIndex = parts.findIndex(
-      (part) => !!part && typeof part === 'object' && (part as MessageLike).type === 'text',
+      (part) =>
+        !!part && typeof part === 'object' &&
+        (part as MessageLike).type === 'text',
     );
     if (textIndex >= 0) {
       const part = parts[textIndex] as MessageLike;
-      parts[textIndex] = { ...part, text: `${String(part.text ?? '')}\n\n${addition}` };
+      parts[textIndex] = {
+        ...part,
+        text: `${String(part.text ?? '')}\n\n${addition}`,
+      };
     } else {
       parts.unshift({ type: 'text', text: addition });
     }
@@ -360,8 +414,12 @@ export function mergeIntoSystem(messages: unknown[], addition: string): unknown[
 
 /** sha256 hex of the normalised query — the `ai_search_cache` primary key. */
 export async function cacheKey(query: string): Promise<string> {
-  const normalised = String(query ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalised));
+  const normalised = String(query ?? '').toLowerCase().replace(/\s+/g, ' ')
+    .trim();
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(normalised),
+  );
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('');

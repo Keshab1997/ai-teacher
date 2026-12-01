@@ -6,20 +6,22 @@ import {
   cacheKey,
   fetchGoogleNews,
   formatToday,
+  type GroundResult,
+  type GroundSettings,
   isTimeSensitive,
   mergeIntoSystem,
   parseGoogleNewsRss,
   renderCalendar,
   renderContext,
-  type GroundResult,
-  type GroundSettings,
 } from './grounding.ts';
 
 // A tiny local assert keeps this file runnable offline (no jsr/std download).
 function assertEquals<T>(actual: T, expected: T, message = ''): void {
   const a = JSON.stringify(actual);
   const b = JSON.stringify(expected);
-  if (a !== b) throw new Error(`${message}\n  expected: ${b}\n  actual:   ${a}`);
+  if (a !== b) {
+    throw new Error(`${message}\n  expected: ${b}\n  actual:   ${a}`);
+  }
 }
 function assertTrue(value: unknown, message = 'expected a truthy value'): void {
   if (!value) throw new Error(message);
@@ -43,8 +45,11 @@ Deno.test('formatToday pins the Kolkata clock and the academic year', () => {
     today,
     'Tuesday, 1 December 2026, 16:00 IST (UTC+05:30, Asia/Kolkata). Academic year 2026–27.',
   );
-  assertTrue(formatToday(new Date('2026-12-01T00:00:00Z')).includes(
-    'Tuesday, 1 December 2026, 05:30 IST'));
+  assertTrue(
+    formatToday(new Date('2026-12-01T00:00:00Z')).includes(
+      'Tuesday, 1 December 2026, 05:30 IST',
+    ),
+  );
 
   // January–May still belong to the academic year that opened last June.
   const spring = formatToday(new Date('2026-03-15T04:00:00Z'));
@@ -52,8 +57,16 @@ Deno.test('formatToday pins the Kolkata clock and the academic year', () => {
   assertTrue(spring.includes('Academic year 2025–26'), spring);
 
   // June opens the new year.
-  assertTrue(formatToday(new Date('2027-06-01T06:30:00Z')).includes('Academic year 2027–28'));
-  assertTrue(formatToday(new Date('2030-01-31T20:00:00Z')).includes('Academic year 2029–30'));
+  assertTrue(
+    formatToday(new Date('2027-06-01T06:30:00Z')).includes(
+      'Academic year 2027–28',
+    ),
+  );
+  assertTrue(
+    formatToday(new Date('2030-01-31T20:00:00Z')).includes(
+      'Academic year 2029–30',
+    ),
+  );
 });
 
 // --- isTimeSensitive --------------------------------------------------------
@@ -65,9 +78,12 @@ Deno.test('isTimeSensitive fires on dates, routines, results and news', () => {
     'আজ কত তারিখ?',
     'what is the latest news on the HS result',
     'will tomorrow be a holiday for the school?',
+    'কাল স্কুল বন্ধ থাকবে?',
     'what is the weather in Kolkata today',
   ];
-  for (const text of yes) assertTrue(isTimeSensitive(text), `should ground: ${text}`);
+  for (const text of yes) {
+    assertTrue(isTimeSensitive(text), `should ground: ${text}`);
+  }
 });
 
 Deno.test('isTimeSensitive ignores study questions and plain maths', () => {
@@ -76,27 +92,44 @@ Deno.test('isTimeSensitive ignores study questions and plain maths', () => {
     'explain this page',
     'পরীক্ষার জন্য কীভাবে পড়বো',
     'solve x^2-5x+6=0',
+    'what is electric current?',
+    'the result is 42, but why?',
+    'কালো বস্তু বিকিরণ করে কেন?',
+    'বিদ্যুৎ প্রবাহ কাকে বলে?',
     '',
   ];
-  for (const text of no) assertFalse(isTimeSensitive(text), `should not ground: ${text}`);
+  for (const text of no) {
+    assertFalse(isTimeSensitive(text), `should not ground: ${text}`);
+  }
 });
 
 Deno.test('isTimeSensitive only looks at the last 600 characters', () => {
   const stale = `আজ ${'গাছের পাতা সম্পর্কে বলো '.repeat(60)}photosynthesis ব্যাখ্যা করো`;
   assertTrue(stale.length > 600, 'the trigger word sits outside the window');
-  assertFalse(isTimeSensitive(stale), 'the stale head must not trigger grounding');
-  assertTrue(isTimeSensitive(`${'গাছের পাতা '.repeat(80)}আজ কত তারিখ?`), 'a fresh tail does');
+  assertFalse(
+    isTimeSensitive(stale),
+    'the stale head must not trigger grounding',
+  );
+  assertTrue(
+    isTimeSensitive(`${'গাছের পাতা '.repeat(80)}আজ কত তারিখ?`),
+    'a fresh tail does',
+  );
 });
 
 // --- buildSearchQuery -------------------------------------------------------
 
 Deno.test('buildSearchQuery strips markdown, collapses spaces, cuts at 120', () => {
-  assertEquals(buildSearchQuery('  **মাধ্যমিক ২০২৭ রুটিন**  '), 'মাধ্যমিক ২০২৭ রুটিন');
+  assertEquals(
+    buildSearchQuery('  **মাধ্যমিক ২০২৭ রুটিন**  '),
+    'মাধ্যমিক ২০২৭ রুটিন',
+  );
   assertEquals(
     buildSearchQuery('# When is the   HS result   out?'),
     'When is the HS result out',
   );
-  const long = buildSearchQuery(`what is the latest news about ${'exam '.repeat(40)}`);
+  const long = buildSearchQuery(
+    `what is the latest news about ${'exam '.repeat(40)}`,
+  );
   assertTrue(long.length <= 120, `too long: ${long.length}`);
   assertFalse(long.endsWith(' '), 'no trailing space');
   assertEquals(buildSearchQuery(''), '');
@@ -129,7 +162,11 @@ const FEED = `<?xml version="1.0"?><rss><channel>
 
 Deno.test('parseGoogleNewsRss decodes entities, drops linkless items, dedupes titles', () => {
   const items = parseGoogleNewsRss(FEED);
-  assertEquals(items.length, 2, 'linkless item and duplicate title are dropped');
+  assertEquals(
+    items.length,
+    2,
+    'linkless item and duplicate title are dropped',
+  );
   assertEquals(items[0].title, 'মাধ্যমিক পরীক্ষার রুটিন প্রকাশ & ডাউনলোড');
   assertEquals(items[0].link, 'https://news.google.com/rss/articles/aaa');
   assertEquals(items[0].source, 'WBBSE');
@@ -147,13 +184,15 @@ Deno.test('parseGoogleNewsRss survives malformed XML', () => {
 // --- fetchGoogleNews --------------------------------------------------------
 
 function rssFor(items: Array<[string, string, string]>): string {
-  return `<rss><channel>${items
-    .map(
-      ([title, link, date]) =>
-        `<item><title>${title}</title><link>${link}</link><pubDate>${date}</pubDate>` +
-        `<source url="https://example.com">Source</source></item>`,
-    )
-    .join('')}</channel></rss>`;
+  return `<rss><channel>${
+    items
+      .map(
+        ([title, link, date]) =>
+          `<item><title>${title}</title><link>${link}</link><pubDate>${date}</pubDate>` +
+          `<source url="https://example.com">Source</source></item>`,
+      )
+      .join('')
+  }</channel></rss>`;
 }
 
 const BN_FEED = rssFor([
@@ -182,22 +221,36 @@ Deno.test('fetchGoogleNews merges both editions, dedupes, caps at six', async ()
   assertTrue(result !== null, 'both feeds parsed');
   const ground = result as GroundResult;
   assertEquals(ground.engine, 'google_news_rss');
-  assertTrue(ground.items.length <= 6, `too many items: ${ground.items.length}`);
+  assertTrue(
+    ground.items.length <= 6,
+    `too many items: ${ground.items.length}`,
+  );
   const titles = ground.items.map((item) => item.title);
-  assertEquals(titles.filter((title) => title === 'বাংলা এক').length, 1, 'deduped');
+  assertEquals(
+    titles.filter((title) => title === 'বাংলা এক').length,
+    1,
+    'deduped',
+  );
   assertTrue(titles.includes('English one'), 'the English edition contributes');
   // Newest first when every item is dated.
   const dates = ground.items.map((item) => Date.parse(item.published));
   assertEquals(dates, [...dates].sort((a, b) => b - a));
-  assertTrue(calls.every((href) => href.startsWith('https://news.google.com/rss/search?q=')));
+  assertTrue(
+    calls.every((href) =>
+      href.startsWith('https://news.google.com/rss/search?q=')
+    ),
+  );
   assertEquals(calls.length, 2, 'one request per edition, in parallel');
 });
 
 Deno.test('fetchGoogleNews keeps the surviving feed when one rejects', async () => {
-  const fetchImpl = ((url: string | URL | Request) =>
-    String(url).includes('ceid=IN:bn')
-      ? Promise.reject(new Error('bn down'))
-      : Promise.resolve(new Response(EN_FEED, { status: 200 }))) as typeof fetch;
+  const fetchImpl =
+    ((url: string | URL | Request) =>
+      String(url).includes('ceid=IN:bn')
+        ? Promise.reject(new Error('bn down'))
+        : Promise.resolve(
+          new Response(EN_FEED, { status: 200 }),
+        )) as typeof fetch;
   const result = await fetchGoogleNews('madhyamik routine', { fetchImpl });
   assertTrue(result !== null);
   assertTrue((result as GroundResult).items.length > 0);
@@ -207,11 +260,15 @@ Deno.test('fetchGoogleNews returns null when both feeds fail or are empty', asyn
   const rejects = (() => Promise.reject(new Error('down'))) as typeof fetch;
   assertEquals(await fetchGoogleNews('routine', { fetchImpl: rejects }), null);
 
-  const notOk = (() => Promise.resolve(new Response('nope', { status: 503 }))) as typeof fetch;
+  const notOk =
+    (() =>
+      Promise.resolve(new Response('nope', { status: 503 }))) as typeof fetch;
   assertEquals(await fetchGoogleNews('routine', { fetchImpl: notOk }), null);
 
   const empty = (() =>
-    Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }))) as typeof fetch;
+    Promise.resolve(
+      new Response('<rss><channel></channel></rss>', { status: 200 }),
+    )) as typeof fetch;
   assertEquals(await fetchGoogleNews('routine', { fetchImpl: empty }), null);
   assertEquals(await fetchGoogleNews('', { fetchImpl: rejects }), null);
 });
@@ -227,7 +284,10 @@ Deno.test('fetchGoogleNews swallows aborts', async () => {
       signal.addEventListener('abort', fail, { once: true });
     });
   }) as typeof fetch;
-  assertEquals(await fetchGoogleNews('routine', { fetchImpl: aborting, timeoutMs: 10 }), null);
+  assertEquals(
+    await fetchGoogleNews('routine', { fetchImpl: aborting, timeoutMs: 10 }),
+    null,
+  );
 });
 
 // --- renderContext / renderCalendar ----------------------------------------
@@ -255,7 +315,10 @@ Deno.test('renderContext numbers the items and names the official boards', () =>
   const today = formatToday(new Date('2026-12-01T10:30:00Z'));
   const block = renderContext(GROUND, today);
   assertTrue(block.includes('[1]'), 'numbered sources');
-  assertTrue(block.includes('[2] Madhyamik 2027 routine published'.slice(4)) || block.includes('HS result date announced'));
+  assertTrue(
+    block.includes('[2] Madhyamik 2027 routine published'.slice(4)) ||
+      block.includes('HS result date announced'),
+  );
   assertTrue(block.includes('https://wbbse.wb.gov.in'));
   assertTrue(block.includes('https://wbchse.wb.gov.in'));
   assertTrue(block.includes(today), 'the date travels with the context');
@@ -279,7 +342,11 @@ Deno.test('renderContext stays inside 3500 chars for a fat feed', () => {
 });
 
 Deno.test('renderCalendar prefers the student language and falls back', () => {
-  assertEquals(renderCalendar(SETTINGS, true), '', 'nothing configured, nothing added');
+  assertEquals(
+    renderCalendar(SETTINGS, true),
+    '',
+    'nothing configured, nothing added',
+  );
   assertEquals(renderCalendar(SETTINGS, false), '');
 
   const both: GroundSettings = {
@@ -288,15 +355,32 @@ Deno.test('renderCalendar prefers the student language and falls back', () => {
     boardCalendarEn: 'Madhyamik: 20 February 2027',
   };
   assertTrue(renderCalendar(both, true).includes('মাধ্যমিক: ২০ ফেব্রুয়ারি ২০২৭'));
-  assertTrue(renderCalendar(both, false).includes('Madhyamik: 20 February 2027'));
+  assertTrue(
+    renderCalendar(both, false).includes('Madhyamik: 20 February 2027'),
+  );
   assertTrue(renderCalendar(both, true).includes('authoritative'));
 
-  const onlyEnglish: GroundSettings = { ...SETTINGS, boardCalendarEn: 'Madhyamik: 20 Feb' };
-  assertTrue(renderCalendar(onlyEnglish, true).includes('Madhyamik: 20 Feb'), 'falls back to en');
-  const onlyBengali: GroundSettings = { ...SETTINGS, boardCalendarBn: 'মাধ্যমিক: ২০ ফেব্রু' };
-  assertTrue(renderCalendar(onlyBengali, false).includes('মাধ্যমিক'), 'falls back to bn');
+  const onlyEnglish: GroundSettings = {
+    ...SETTINGS,
+    boardCalendarEn: 'Madhyamik: 20 Feb',
+  };
+  assertTrue(
+    renderCalendar(onlyEnglish, true).includes('Madhyamik: 20 Feb'),
+    'falls back to en',
+  );
+  const onlyBengali: GroundSettings = {
+    ...SETTINGS,
+    boardCalendarBn: 'মাধ্যমিক: ২০ ফেব্রু',
+  };
+  assertTrue(
+    renderCalendar(onlyBengali, false).includes('মাধ্যমিক'),
+    'falls back to bn',
+  );
 
-  const longCalendar: GroundSettings = { ...SETTINGS, boardCalendarEn: 'x'.repeat(5000) };
+  const longCalendar: GroundSettings = {
+    ...SETTINGS,
+    boardCalendarEn: 'x'.repeat(5000),
+  };
   const rendered = renderCalendar(longCalendar, false);
   const body = rendered.slice(rendered.indexOf('\n') + 1);
   assertTrue(body.length <= 3500, `calendar body too long: ${body.length}`);
@@ -310,8 +394,15 @@ Deno.test('mergeIntoSystem appends to a string system message', () => {
     { role: 'user', content: 'hi' },
   ];
   const merged = mergeIntoSystem(input, 'Today is Tuesday.');
-  assertEquals(merged[0], { role: 'system', content: 'You are Deepa.\n\nToday is Tuesday.' });
-  assertEquals(input[0], { role: 'system', content: 'You are Deepa.' }, 'input untouched');
+  assertEquals(merged[0], {
+    role: 'system',
+    content: 'You are Deepa.\n\nToday is Tuesday.',
+  });
+  assertEquals(
+    input[0],
+    { role: 'system', content: 'You are Deepa.' },
+    'input untouched',
+  );
   assertEquals(input.length, 2);
 });
 
@@ -326,16 +417,27 @@ Deno.test('mergeIntoSystem appends to the first text part of a parts array', () 
     },
     { role: 'user', content: 'hi' },
   ];
-  const merged = mergeIntoSystem(input, 'Today.') as Array<Record<string, unknown>>;
+  const merged = mergeIntoSystem(input, 'Today.') as Array<
+    Record<string, unknown>
+  >;
   const parts = merged[0].content as Array<Record<string, string>>;
   assertEquals(parts[0], { type: 'text', text: 'You are Deepa.\n\nToday.' });
-  assertEquals(parts[1], { type: 'text', text: 'Be brief.' }, 'other parts untouched');
-  assertEquals((input[0].content as Array<Record<string, string>>)[0].text, 'You are Deepa.');
+  assertEquals(
+    parts[1],
+    { type: 'text', text: 'Be brief.' },
+    'other parts untouched',
+  );
+  assertEquals(
+    (input[0].content as Array<Record<string, string>>)[0].text,
+    'You are Deepa.',
+  );
 });
 
 Deno.test('mergeIntoSystem inserts a system message when there is none', () => {
   const input = [{ role: 'user', content: 'hi' }];
-  const merged = mergeIntoSystem(input, 'Today is Tuesday.') as Array<Record<string, unknown>>;
+  const merged = mergeIntoSystem(input, 'Today is Tuesday.') as Array<
+    Record<string, unknown>
+  >;
   assertEquals(merged.length, 2);
   assertEquals(merged[0], { role: 'system', content: 'Today is Tuesday.' });
   assertEquals(input.length, 1, 'input array not mutated');
@@ -367,7 +469,9 @@ const REQUEST_BODY = {
   ],
 };
 
-function handlerDeps(overrides: Partial<TeacherGateDeps> = {}): TeacherGateDeps {
+function handlerDeps(
+  overrides: Partial<TeacherGateDeps> = {},
+): TeacherGateDeps {
   return {
     authenticate: async () => 'user-1',
     configured: () => true,
@@ -411,15 +515,32 @@ Deno.test('handler grounds a time-sensitive doubt and tags the answer', async ()
   assertEquals(answer.grounded, true, 'the answer says it was grounded');
   assertEquals(answer.sources, 2);
   assertEquals(queries.length, 1, 'exactly one search');
-  assertTrue(queries[0].includes('রুটিন'), 'the search query is the student question');
+  assertTrue(
+    queries[0].includes('রুটিন'),
+    'the search query is the student question',
+  );
 
-  const messages = (sent as unknown as { messages: Array<Record<string, unknown>> }).messages;
+  const messages =
+    (sent as unknown as { messages: Array<Record<string, unknown>> }).messages;
   const system = String(messages[0].content);
-  assertTrue(system.startsWith('You are Deepa.'), 'the client system prompt is kept');
-  assertTrue(system.includes('Academic year'), "today's date travels with the prompt");
-  assertTrue(system.includes('মাধ্যমিক: ২০ ফেব্রুয়ারি ২০২৭'), 'the Bengali calendar wins');
+  assertTrue(
+    system.startsWith('You are Deepa.'),
+    'the client system prompt is kept',
+  );
+  assertTrue(
+    system.includes('Academic year'),
+    "today's date travels with the prompt",
+  );
+  assertTrue(
+    system.includes('মাধ্যমিক: ২০ ফেব্রুয়ারি ২০২৭'),
+    'the Bengali calendar wins',
+  );
   assertTrue(system.includes('[1]'), 'news is cited');
-  assertEquals(messages.length, 2, 'no extra message is prepended when one system exists');
+  assertEquals(
+    messages.length,
+    2,
+    'no extra message is prepended when one system exists',
+  );
 });
 
 Deno.test('handler leaves study questions and non-doubts alone', async () => {
@@ -468,7 +589,15 @@ Deno.test('grounding does not change the replay hash', async () => {
     await handler(teacherRequest());
   };
   await run();
-  await run({ realtimeSearchEnabled: true, boardCalendarBn: 'x', boardCalendarEn: 'y' });
+  await run({
+    realtimeSearchEnabled: true,
+    boardCalendarBn: 'x',
+    boardCalendarEn: 'y',
+  });
   assertEquals(hashes.length, 2);
-  assertEquals(hashes[0], hashes[1], 'the hash is computed before grounding is added');
+  assertEquals(
+    hashes[0],
+    hashes[1],
+    'the hash is computed before grounding is added',
+  );
 });
