@@ -92,6 +92,8 @@ void main() {
         appName: 'Test',
         appVersion: '1',
         buildNumber: '1');
+    final admin = _InjectedAdminService(prefs: prefs, console: console);
+    await admin.loadSettings();
     return TeacherServices(
       preferences: AppPreferences.inMemory(isBangla: false),
       entitlement: await EntitlementService.init(
@@ -102,7 +104,7 @@ void main() {
       scans: ScanStore(prefs: prefs),
       pdf: PdfImportService(),
       voice: await SmartVoiceController.init(prefs: prefs),
-      admin: _InjectedAdminService(prefs: prefs, console: console),
+      admin: admin,
       remoteConfig: await RemoteConfigService.init(prefs: prefs),
       pulseController: pulse,
       reviewController: review,

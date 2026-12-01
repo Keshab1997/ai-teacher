@@ -336,22 +336,26 @@ void main() {
       expect(find.text('REAL-TIME ANSWERS (DEEPA)'), findsOneWidget);
       expect(find.text('Live news lookup for time-sensitive questions'),
           findsOneWidget);
-      expect(find.text('Exam calendar / routine (বাংলা)'), findsOneWidget);
-      expect(find.text('Exam calendar / routine (English)'), findsOneWidget);
-      expect(find.textContaining('when is my exam'), findsOneWidget);
+      expect(find.text('EXAM CALENDAR / ROUTINE'), findsOneWidget);
+      expect(find.text('Deepa-র লাইভ সার্চ (Hub)'), findsOneWidget);
 
-      // Toggle the switch off and type a Bangla routine.
+      // Toggle live lookup off and enter a structured Bangla routine.
       final Finder tile = find.widgetWithText(
           SwitchListTile, 'Live news lookup for time-sensitive questions');
       await tester.ensureVisible(tile);
       await tester
           .tap(find.descendant(of: tile, matching: find.byType(Switch)));
       await tester.pumpAndSettle();
-      final Finder calendarBn =
-          find.widgetWithText(TextField, 'Exam calendar / routine (বাংলা)');
-      await tester.ensureVisible(calendarBn);
-      await tester.enterText(
-          calendarBn, 'মাধ্যমিক ২০২৭ — বাংলা ১২ ফেব্রুয়ারি');
+      final Finder add = find.text('+ লাইন যোগ করুন');
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      final Finder name = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.labelText == 'নাম');
+      final Finder date = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.labelText == 'তারিখ');
+      await tester.enterText(name, 'মাধ্যমিক ২০২৭');
+      await tester.enterText(date, 'বাংলা ১২ ফেব্রুয়ারি');
       await tester.pumpAndSettle();
 
       // Save and observe what the tab hands to the admin service.
