@@ -219,10 +219,10 @@ Deno.serve(makeTeacherHandler({
       })(),
     );
   },
-  hub: (payload) =>
+  hub: (payload, timeoutMs = 90000) =>
     fetch('https://ai-key-hub-pi.vercel.app/functions/v1/ai-chat', {
       method: 'POST',
-      signal: AbortSignal.timeout(90000),
+      signal: AbortSignal.timeout(timeoutMs),
       headers: {
         'Content-Type': 'application/json',
         ...(payload.stream === true ? { Accept: 'text/event-stream' } : {}),

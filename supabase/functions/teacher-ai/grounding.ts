@@ -413,8 +413,92 @@ export function sourceRule(): string {
   return "Source rule: a 'সূত্র / Sources' list may contain ONLY items given in this " +
     "context (the numbered links, the owner's exam calendar, or the official board sites " +
     'named here), copied exactly, and only those you actually used. Never invent a source ' +
-    'name, title or URL. If the answer used none of them — for example it only needed ' +
-    "today's date — write no sources list at all.";
+    'name, title or URL. Never write a URL, a 【…】 marker or a [n] citation of your own: ' +
+    'when you are not pointing at a link given above, write plain prose with no citation ' +
+    "markers at all. If the answer used none of them — for example it only needed today's " +
+    'date — write no sources list at all.';
+}
+
+/** Official board sites named in every grounded prompt — never treated as invented. */
+export const OFFICIAL_BOARD_SITES = [
+  'https://wbbse.wb.gov.in',
+  'https://wbchse.wb.gov.in',
+];
+
+/** Normalised form for comparing a written URL with one the app handed over. */
+function normaliseUrl(url: string): string {
+  return url
+    .trim()
+    .replace(/[)\]>"'.,;:!?।]+$/, '')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+}
+
+// 'সূত্র:', '**Sources**', '- Reference:', 'উৎস' … as a short line of its own.
+// … followed by a colon or nothing: 'উৎস বলছে যে …' is prose, not a heading.
+const SOURCES_HEADING =
+  /^(?:\*\*|__)?\s*[*•\-]?\s*(?:\*\*|__)?\s*(?:সূত্র(?:সমূহ|মালা)?|তথ্যসূত্র|উৎস|sources?|references?)(?![A-Za-z\u0980-৿])(?:\s*(?:\*\*|__)?\s*[:：].*|\s*(?:\*\*|__)?\s*)$/i;
+const LIST_LINE = /^(?:\*\*|__)?\s*(?:[*•\-]|\d+[.)]|[✓✔→])/;
+
+/**
+ * Deterministic half of the source rule: whatever the model writes, only links
+ * that were handed to it may survive. Drops 【…】 markers, markdown links and
+ * bare URLs outside `allowed`; when nothing was given to cite it also drops
+ * [n] markers and a trailing sources block. Deltas already streamed cannot be
+ * recalled, but every `done` event and JSON answer passes through here.
+ */
+export function stripInventedCitations(
+  text: string,
+  allowed: string[],
+  hasGivenLinks: boolean,
+): string {
+  if (!/https?:\/\/|【|\[\d{1,2}\]|সূত্র|উৎস|source/i.test(text)) return text;
+  const allowedSet = new Set(
+    allowed.map(normaliseUrl).filter((url) => url !== ''),
+  );
+  const ok = (url: string) => allowedSet.has(normaliseUrl(url));
+  let out = text.replace(
+    /【([^【】\n]{1,600})】/g,
+    (marker: string, inner: string) => {
+      const url = inner.trim();
+      return /^https?:\/\//i.test(url) && ok(url) ? marker : '';
+    },
+  );
+  out = out.replace(
+    /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/g,
+    (link: string, _title: string, url: string) => ok(url) ? link : '',
+  );
+  out = out.replace(
+    /https?:\/\/[^\s<>"'‘’“”】）)\]]+/gi,
+    (url) => ok(url) ? url : '',
+  );
+  if (!hasGivenLinks) {
+    out = out.replace(/\s*\[\d{1,2}\]/g, '');
+    out = cutTrailingSourcesBlock(out);
+  }
+  if (out === text) return text;
+  return out
+    .replace(/^\s*[*•\-]\s*$/gm, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** Removes a trailing 'সূত্র / Sources' heading and the list lines under it. */
+function cutTrailingSourcesBlock(text: string): string {
+  const lines = text.split('\n');
+  let heading = -1;
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index].trim();
+    if (line === '') continue;
+    if (SOURCES_HEADING.test(line) && line.length <= 80) {
+      heading = index;
+      break;
+    }
+    // Only short list-like lines may sit between the heading and the end.
+    if (line.length > 160 || !LIST_LINE.test(line)) break;
+  }
+  return heading >= 0 ? lines.slice(0, heading).join('\n') : text;
 }
 
 export function renderContext(result: GroundResult, today: string): string {

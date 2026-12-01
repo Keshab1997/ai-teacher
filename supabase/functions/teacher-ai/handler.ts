@@ -5,9 +5,11 @@ import {
   type GroundSettings,
   isTimeSensitive,
   mergeIntoSystem,
+  OFFICIAL_BOARD_SITES,
   renderCalendar,
   renderContext,
   sourceRule,
+  stripInventedCitations,
 } from './grounding.ts';
 
 type Json = Record<string, unknown>;
@@ -20,7 +22,8 @@ export interface TeacherGateDeps {
     status: string,
     response: Json | null,
   ) => Promise<void>;
-  hub: (payload: Json) => Promise<Response>;
+  /** The Hub call; `timeoutMs` caps a live-search attempt (default 90 s). */
+  hub: (payload: Json, timeoutMs?: number) => Promise<Response>;
   configured: () => boolean;
   /** app_config: the search switch and the owner's board calendar. */
   settings?: () => Promise<GroundSettings>;
@@ -58,6 +61,8 @@ const encodeSse = (event: string, data: Json): Uint8Array =>
   new TextEncoder().encode(
     `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
   );
+/** A live lookup that has not answered by now is abandoned for a plain answer. */
+const WEB_SEARCH_TIMEOUT_MS = 45_000;
 const uuid = (v: unknown) =>
   typeof v === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -164,10 +169,27 @@ function sourceLinks(data: Json): { title: string; url: string }[] {
     .slice(0, 10);
 }
 
-function sanitizeAnswer(data: Json, fallbackText = ''): Json {
-  const text = typeof data.text === 'string' && data.text.length > 0
+/**
+ * `given`: the links the model was handed to cite (defaults to the Hub's own
+ * search links). `extraAllowed`: URLs that merely appeared in the conversation,
+ * which the model may repeat without them counting as sources.
+ */
+function sanitizeAnswer(
+  data: Json,
+  fallbackText = '',
+  given: string[] | null = null,
+  extraAllowed: string[] = [],
+): Json {
+  const raw = typeof data.text === 'string' && data.text.length > 0
     ? data.text
     : fallbackText;
+  const links = sourceLinks(data);
+  const cited = given ?? links.map((link) => link.url);
+  const text = stripInventedCitations(
+    raw,
+    [...cited, ...OFFICIAL_BOARD_SITES, ...extraAllowed],
+    cited.length > 0,
+  );
   const out: Json = {
     text,
     provider: String(data.provider ?? 'hub'),
@@ -183,7 +205,6 @@ function sanitizeAnswer(data: Json, fallbackText = ''): Json {
   }
   if (typeof data.latency_ms === 'number') out.latency_ms = data.latency_ms;
   if (typeof data.attempts === 'number') out.attempts = data.attempts;
-  const links = sourceLinks(data);
   if (links.length > 0) out.source_links = links;
   // Grounding flags survive a re-sanitize (streamed answers are sanitized twice).
   if (data.grounded === true) out.grounded = true;
@@ -191,33 +212,39 @@ function sanitizeAnswer(data: Json, fallbackText = ''): Json {
   return out;
 }
 
-function instantCachedSse(
-  cached: Json,
-  extra: Record<string, string> = {},
+/** A finished answer as a three-event stream: meta, one delta, done. */
+function instantSse(
+  safe: Json,
+  headers: Record<string, string>,
+  meta: Json,
 ): Response {
-  const safe = sanitizeAnswer(cached);
   const text = String(safe.text ?? '');
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(
-        encodeSse('meta', {
-          provider: safe.provider,
-          model: safe.model,
-          cached: true,
-          attempts: 0,
-        }),
-      );
+      controller.enqueue(encodeSse('meta', meta));
       if (text.length > 0) {
         controller.enqueue(encodeSse('delta', { text }));
       }
-      controller.enqueue(encodeSse('done', { ...safe, cached: true }));
+      controller.enqueue(encodeSse('done', safe));
       controller.close();
     },
   });
   return new Response(stream, {
     status: 200,
-    headers: { ...sseHeaders, ...extra },
+    headers: { ...sseHeaders, ...headers },
   });
+}
+
+function instantCachedSse(
+  cached: Json,
+  extra: Record<string, string> = {},
+): Response {
+  const safe = sanitizeAnswer(cached);
+  return instantSse(
+    { ...safe, cached: true },
+    extra,
+    { provider: safe.provider, model: safe.model, cached: true, attempts: 0 },
+  );
 }
 
 export function makeTeacherHandler(deps: TeacherGateDeps) {
@@ -342,10 +369,26 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
     // Option B (0026): the Hub runs the live lookup. Nothing is fetched here;
     // whether it actually searched is read back from the Hub's answer.
     let hubSearch = false;
+    // Links the model was handed (RSS items) — none on the Hub-search path,
+    // where the Hub's own links are read back from the answer instead.
+    let citationGiven: string[] | null = null;
+    // URLs that merely appeared in the conversation: the model may repeat them.
+    const messageUrls = [
+      ...new Set(
+        (JSON.stringify(input.messages).match(/https?:\/\/[^\s"'\\]+/g) ?? [])
+          .map((url) => url.replace(/[.,;:!?]+$/, '')),
+      ),
+    ];
+    const sanitize = (
+      data: Json,
+      fallbackText = '',
+      given: string[] | null = citationGiven,
+    ): Json => sanitizeAnswer(data, fallbackText, given, messageUrls);
     const noteHubSearch = (data: Json): void => {
+      // "Searched" without a single link is not grounding we can show.
       if (hubSearch && data.web_search === true) {
-        grounded = true;
         sources = sourceLinks(data).length;
+        grounded = sources > 0;
       }
     };
     // Reported as `x-teacher-ai-grounding`, so one curl tells which step ran
@@ -381,10 +424,11 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
         isTimeSensitive(lastUser)
       ) {
         if (settings.hubWebSearch) {
-          // The Hub prefers a Google key for this and uses Gemini's native
-          // Google Search grounding; its own free search otherwise. It returns
-          // `web_search` and `sources` with the answer (JSON and SSE `done`).
-          payload = { ...payload, web_search: true };
+          // Gemini's native Google Search grounding on the Hub's Google keys
+          // (pinned: without a Google key the Hub would fall back to a slow
+          // scraped search with no usable sources). The Hub returns
+          // `web_search` and `sources` with the answer.
+          payload = { ...payload, provider: 'google', web_search: true };
           hubSearch = true;
           groundStage += '+web:hub';
         } else {
@@ -395,6 +439,7 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
               addition += `\n\n${renderContext(news, today)}`;
               grounded = true;
               sources = news.items.length;
+              citationGiven = news.items.map((item) => item.link);
               groundStage += `+news:${sources}`;
               if (news.cached) groundStage += ':cached';
             } else {
@@ -422,6 +467,56 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
     // JSON replies are built after the Hub answered, so their header can say
     // whether the search happened; SSE headers go out before the first token.
     let groundHeaders = { 'x-teacher-ai-grounding': groundStage };
+
+    if (hubSearch) {
+      // One JSON call: the lookup runs inside the Hub, so streamed delivery
+      // would begin before we know whether it worked — a searched answer is
+      // delivered whole (meta + one delta + done) instead.
+      let searched: Json | null = null;
+      try {
+        const searchPayload: Json = { ...payload };
+        delete searchPayload.stream;
+        const attempt = await deps.hub(searchPayload, WEB_SEARCH_TIMEOUT_MS);
+        if (!attempt.ok) throw new Error(`status ${attempt.status}`);
+        const parsed = (await attempt.json()) as Json;
+        if (
+          typeof parsed.text !== 'string' || !parsed.text.trim() ||
+          parsed.text.length > 100000
+        ) throw new Error('answer');
+        searched = parsed;
+        noteHubSearch(parsed);
+        groundHeaders = {
+          'x-teacher-ai-grounding': `${groundStage}:${
+            grounded ? sources : 'none'
+          }`,
+        };
+      } catch (error) {
+        // Grounding degrades, it never fails the turn: answer without the lookup.
+        console.error('teacher_ai_hub_search_failed', String(error));
+        groundStage += ':fallback';
+        hubSearch = false;
+        grounded = false;
+        sources = 0;
+        delete payload.web_search;
+        delete payload.provider;
+        groundHeaders = { 'x-teacher-ai-grounding': groundStage };
+      }
+      if (searched) {
+        const answer = tagGrounded(sanitize(searched));
+        await deps.finish(requestId, user!, 'succeeded', answer);
+        const meta: Json = {
+          provider: answer.provider,
+          model: answer.model,
+          cached: false,
+        };
+        if (typeof answer.attempts === 'number') {
+          meta.attempts = answer.attempts;
+        }
+        return wantStream
+          ? instantSse(answer, groundHeaders, meta)
+          : reply(answer, 200, groundHeaders);
+      }
+    }
 
     try {
       const upstream = await deps.hub(payload);
@@ -520,7 +615,7 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
             }
           } else if (eventName === 'done') {
             noteHubSearch(parsed);
-            const answer = sanitizeAnswer(parsed, accumulated);
+            const answer = sanitize(parsed, accumulated);
             doneAnswer = answer;
             controller.enqueue(encodeSse('done', tagGrounded(answer)));
           } else if (eventName === 'error') {
@@ -563,7 +658,7 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
                   : accumulated
               ).trim();
               if (finalText.length > 0 && finalText.length <= 100000) {
-                const finalSafe = sanitizeAnswer(
+                const finalSafe = sanitize(
                   doneAnswer ?? {
                     provider: currentProvider,
                     model: currentModel,
@@ -591,7 +686,7 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
                 trimmed.length > 0,
                 trimmed.length > 0
                   ? tagGrounded(
-                    sanitizeAnswer(
+                    sanitize(
                       { provider: currentProvider, model: currentModel },
                       trimmed,
                     ),
@@ -632,7 +727,7 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
               trimmed.length > 0,
               trimmed.length > 0
                 ? tagGrounded(
-                  sanitizeAnswer(
+                  sanitize(
                     { provider: currentProvider, model: currentModel },
                     trimmed,
                   ),
@@ -662,7 +757,7 @@ export function makeTeacherHandler(deps: TeacherGateDeps) {
       ) {
         throw new Error('answer');
       }
-      const answer = tagGrounded(sanitizeAnswer(data));
+      const answer = tagGrounded(sanitize(data));
       await deps.finish(requestId, user, 'succeeded', answer);
       return wantStream
         ? instantCachedSse(answer, groundHeaders)
