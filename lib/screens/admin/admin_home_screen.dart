@@ -806,6 +806,7 @@ class _ConfigTabState extends State<_ConfigTab> {
   late bool _maintenance;
   late bool _aiEnabled;
   late bool _realtimeSearch;
+  late bool _hubSearch;
   late bool _premiumEnabled;
   late bool _paywallEnabled;
   late bool _guestLogin;
@@ -846,6 +847,7 @@ class _ConfigTabState extends State<_ConfigTab> {
     _maintenance = settings.maintenanceMode;
     _aiEnabled = settings.aiEnabled;
     _realtimeSearch = settings.realtimeSearchEnabled;
+    _hubSearch = settings.hubWebSearchEnabled;
     _premiumEnabled = settings.premiumEnabled;
     _paywallEnabled = settings.paywallEnabled;
     _guestLogin = settings.guestLoginEnabled;
@@ -900,6 +902,7 @@ class _ConfigTabState extends State<_ConfigTab> {
       guestLoginEnabled: _guestLogin,
     ).copyWith(
       realtimeSearchEnabled: _realtimeSearch,
+      hubWebSearchEnabled: _hubSearch,
       boardCalendarBn: _calendarBn.text.trim(),
       boardCalendarEn: _calendarEn.text.trim(),
     );
@@ -1013,41 +1016,35 @@ class _ConfigTabState extends State<_ConfigTab> {
           onChanged: (bool value) => setState(() => _realtimeSearch = value),
           title: const Text('Live news lookup for time-sensitive questions'),
           subtitle: const Text(
-            'Server-side and free: for a doubt about dates, routines, '
-            'results or news, the teacher-ai function fetches Google News '
-            'headlines (cached 12 h) and Deepa cites them. Off = Deepa '
-            'answers from its own knowledge and says when it cannot confirm '
-            'a date.',
+            'For a doubt about dates, routines, results or news the '
+            'teacher-ai function fetches Google News headlines (cached 12 h) '
+            "— or, with Hub search on, Gemini's Google Search grounding — "
+            'and Deepa cites them. Off = Deepa answers from memory and '
+            'says when it cannot confirm a date.',
             style: TextStyle(fontSize: 11.5),
           ),
         ),
-        _Field(
-          controller: _calendarBn,
-          label: 'Exam calendar / routine (বাংলা)',
-          hint: 'যেমন: মাধ্যমিক ২০২৭ — বাংলা ১২ ফেব্রুয়ারি, …',
-          minLines: 3,
-          maxLines: 8,
-        ),
-        const SizedBox(height: 10),
-        _Field(
-          controller: _calendarEn,
-          label: 'Exam calendar / routine (English)',
-          hint: 'e.g. Madhyamik 2027 — Bengali 12 Feb, …',
-          minLines: 3,
-          maxLines: 8,
-        ),
-        const Padding(
-          padding: EdgeInsets.only(bottom: 12),
-          child: Text(
-            'Paste the published routine (dates, subjects, notice links). '
-            'Deepa uses it for "when is my exam" questions; keep it current. '
-            'Empty = not used.',
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.45,
-              color: AppColors.inkSoft,
-            ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _hubSearch,
+          onChanged: (bool value) => setState(() => _hubSearch = value),
+          title: const Text('Deepa-র লাইভ সার্চ (Hub)'),
+          subtitle: const Text(
+            'Google Search grounding through the AI Key Hub (Gemini). '
+            'Off = Google News headlines instead.',
+            style: TextStyle(fontSize: 11.5),
           ),
+        ),
+        const SizedBox(height: 12),
+        const _SectionTitle('Exam calendar / routine'),
+        _CalendarEditor(
+          language: _CalendarLanguage.bangla,
+          controller: _calendarBn,
+        ),
+        const SizedBox(height: 12),
+        _CalendarEditor(
+          language: _CalendarLanguage.english,
+          controller: _calendarEn,
         ),
         const SizedBox(height: 20),
         const _SectionTitle('Monetisation'),
@@ -1184,7 +1181,6 @@ class _Field extends StatelessWidget {
     required this.label,
     this.hint,
     this.maxLines = 1,
-    this.minLines,
     this.keyboardType,
   });
 
@@ -1192,10 +1188,6 @@ class _Field extends StatelessWidget {
   final String label;
   final String? hint;
   final int maxLines;
-
-  /// When set, the field becomes a multiline text area and picks up the
-  /// multiline keyboard (unless one is passed in [keyboardType]).
-  final int? minLines;
 
   final TextInputType? keyboardType;
 
@@ -1206,9 +1198,7 @@ class _Field extends StatelessWidget {
       child: TextField(
         controller: controller,
         maxLines: maxLines,
-        minLines: minLines,
-        keyboardType:
-            keyboardType ?? (minLines != null ? TextInputType.multiline : null),
+        keyboardType: keyboardType,
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
@@ -2371,6 +2361,232 @@ class _MutedLine extends StatelessWidget {
           color: AppColors.inkSoft,
         ),
       ),
+    );
+  }
+}
+
+// ────────────────────────────── Exam calendar / routine ─────────────────────
+
+/// The two languages the structured calendar form edits, one list each.
+/// Deepa shows only one calendar — the one matching the student's question.
+enum _CalendarLanguage { bangla, english }
+
+/// Parse a saved `board_calendar_…` value into (name, date) rows.
+///
+/// One entry per line, `<name> — <date>` (space, em dash U+2014, space); the
+/// date may be empty (`<name>` alone). Blank lines and leading bullet markers
+/// (`- `, `• `, `* `, `– `) are dropped, and the split happens at the FIRST
+/// separator (` — `, ` – `, ` - `) — so a line with no separator becomes a
+/// name-only row and previously pasted free text opens as line-per-entry.
+List<(String, String)> _parseCalendarLines(String raw) {
+  const List<String> bullets = <String>['- ', '• ', '* ', '– '];
+  const List<String> separators = <String>[' — ', ' – ', ' - '];
+  final List<(String, String)> rows = <(String, String)>[];
+  for (String line in raw.split('\n')) {
+    line = line.trim();
+    if (line.isEmpty) continue;
+    for (final String bullet in bullets) {
+      if (line.startsWith(bullet)) {
+        line = line.substring(bullet.length).trim();
+        break;
+      }
+    }
+    String name = line;
+    String date = '';
+    for (final String separator in separators) {
+      final int idx = line.indexOf(separator);
+      if (idx != -1) {
+        name = line.substring(0, idx).trim();
+        date = line.substring(idx + separator.length).trim();
+        break;
+      }
+    }
+    if (name.isEmpty && date.isEmpty) continue;
+    rows.add((name, date));
+  }
+  return rows;
+}
+
+/// Serialise rows back to the saved one-line-per-entry form: `<name> —
+/// <date>` (or just `<name>`), empty-name rows dropped, trimmed, joined with
+/// `\n`. Canonical text round-trips byte-for-byte.
+String _serializeCalendarLines(List<(String, String)> rows) {
+  final List<String> lines = <String>[];
+  for (final (String name, String date) in rows) {
+    final String n = name.trim();
+    final String d = date.trim();
+    if (n.isEmpty) continue;
+    lines.add(d.isEmpty ? n : '$n — $d');
+  }
+  return lines.join('\n');
+}
+
+/// Structured one-line-per-entry editor for one language of the exam
+/// calendar. Keeps its own row controllers, parses the parent's saved text in
+/// initState, and re-writes the serialised text into the parent on **every
+/// keystroke** — so the `_save()` path is unchanged.
+class _CalendarEditor extends StatefulWidget {
+  const _CalendarEditor({
+    required this.language,
+    required this.controller,
+  });
+
+  final _CalendarLanguage language;
+
+  /// The parent's controller — always carries the serialised text.
+  final TextEditingController controller;
+
+  @override
+  State<_CalendarEditor> createState() => _CalendarEditorState();
+}
+
+class _CalendarRow {
+  _CalendarRow(String name, String date)
+      : name = TextEditingController(text: name),
+        date = TextEditingController(text: date);
+
+  final TextEditingController name;
+  final TextEditingController date;
+
+  void dispose() {
+    name.dispose();
+    date.dispose();
+  }
+}
+
+class _CalendarEditorState extends State<_CalendarEditor> {
+  final List<_CalendarRow> _rows = <_CalendarRow>[];
+
+  bool get _isBangla => widget.language == _CalendarLanguage.bangla;
+  String get _nameLabel => _isBangla ? 'নাম' : 'Name';
+  String get _dateLabel => _isBangla ? 'তারিখ' : 'Date';
+  String get _addLabel => _isBangla ? '+ লাইন যোগ করুন' : '+ Add line';
+  String get _previewTitle =>
+      _isBangla ? 'Deepa যা দেখবে (বাংলা)' : 'Deepa will see (English)';
+  String get _emptyPreview => _isBangla
+      ? '— খালি: Deepa ক্যালেন্ডার ব্যবহার করবে না —'
+      : '— empty: Deepa will not use a calendar —';
+  String get _removeTooltip => _isBangla ? 'লাইন মুছুন' : 'Remove line';
+
+  @override
+  void initState() {
+    super.initState();
+    for (final (String name, String date)
+        in _parseCalendarLines(widget.controller.text)) {
+      _addRow(name, date, notify: false);
+    }
+    // Normalise the in-memory save text to the canonical serialised form —
+    // byte-for-byte for already-correct input, bullets/blanks cleaned for
+    // legacy pasted text.
+    widget.controller.text = _serializedNow;
+  }
+
+  @override
+  void dispose() {
+    for (final _CalendarRow row in _rows) {
+      row.dispose();
+    }
+    super.dispose();
+  }
+
+  void _addRow(String name, String date, {bool notify = true}) {
+    final _CalendarRow row = _CalendarRow(name, date);
+    row.name.addListener(_changed);
+    row.date.addListener(_changed);
+    _rows.add(row);
+    if (notify) {
+      _changed();
+    }
+  }
+
+  void _removeRow(int index) {
+    final _CalendarRow row = _rows.removeAt(index);
+    row.name.removeListener(_changed);
+    row.date.removeListener(_changed);
+    row.dispose();
+    _changed();
+  }
+
+  String get _serializedNow => _serializeCalendarLines(<(String, String)>[
+        for (final _CalendarRow row in _rows) (row.name.text, row.date.text),
+      ]);
+
+  /// Every keystroke re-serialises into the parent controller, then rebuilds
+  /// the preview — the parent still owns nothing but the controller.
+  void _changed() {
+    widget.controller.text = _serializedNow;
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String serialized = _serializedNow;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        for (int i = 0; i < _rows.length; i++)
+          Row(
+            key: ObjectKey(_rows[i]),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                flex: 5,
+                child: _Field(controller: _rows[i].name, label: _nameLabel),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 4,
+                child: _Field(controller: _rows[i].date, label: _dateLabel),
+              ),
+              SizedBox(
+                width: 40,
+                child: IconButton(
+                  tooltip: _removeTooltip,
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 28,
+                  onPressed: () => _removeRow(i),
+                  icon: const Icon(Icons.delete_outline_rounded),
+                ),
+              ),
+            ],
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => _addRow('', ''),
+            child: Text(_addLabel),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          _previewTitle,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: AppColors.inkSoft,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppColors.cream,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            serialized.isEmpty ? _emptyPreview : serialized,
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 11,
+              height: 1.5,
+              color: serialized.isEmpty ? AppColors.inkSoft : AppColors.ink,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

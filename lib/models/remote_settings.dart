@@ -34,6 +34,7 @@ class RemoteAppSettings {
     this.authSubtitleBn = '',
     this.guestLoginEnabled = true,
     this.realtimeSearchEnabled = true,
+    this.hubWebSearchEnabled = true,
     this.boardCalendarBn = '',
     this.boardCalendarEn = '',
     this.updatedAtIso = '',
@@ -86,6 +87,9 @@ class RemoteAppSettings {
 
   /// Live news lookup for time-sensitive questions (Google News, 12 h cache).
   final bool realtimeSearchEnabled;
+
+  /// Gemini Google-Search grounding through the AI Key Hub (vs Google News).
+  final bool hubWebSearchEnabled;
 
   /// Exam calendar / routine in Bangla, injected into Deepa's prompt — empty = unused.
   final String boardCalendarBn;
@@ -148,6 +152,7 @@ class RemoteAppSettings {
       authSubtitleBn: readText('auth_subtitle_bn'),
       guestLoginEnabled: readBool('guest_login_enabled', true),
       realtimeSearchEnabled: readBool('realtime_search_enabled', true),
+      hubWebSearchEnabled: readBool('hub_web_search_enabled', true),
       boardCalendarBn: readText('board_calendar_bn'),
       boardCalendarEn: readText('board_calendar_en'),
       updatedAtIso: readText('updated_at'),
@@ -177,6 +182,7 @@ class RemoteAppSettings {
         'auth_subtitle_bn': authSubtitleBn,
         'guest_login_enabled': guestLoginEnabled,
         'realtime_search_enabled': realtimeSearchEnabled,
+        'hub_web_search_enabled': hubWebSearchEnabled,
         'board_calendar_bn': boardCalendarBn,
         'board_calendar_en': boardCalendarEn,
         'updated_at': updatedAtIso,
@@ -205,6 +211,7 @@ class RemoteAppSettings {
     String? authSubtitleBn,
     bool? guestLoginEnabled,
     bool? realtimeSearchEnabled,
+    bool? hubWebSearchEnabled,
     String? boardCalendarBn,
     String? boardCalendarEn,
     String? updatedAtIso,
@@ -233,6 +240,7 @@ class RemoteAppSettings {
       guestLoginEnabled: guestLoginEnabled ?? this.guestLoginEnabled,
       realtimeSearchEnabled:
           realtimeSearchEnabled ?? this.realtimeSearchEnabled,
+      hubWebSearchEnabled: hubWebSearchEnabled ?? this.hubWebSearchEnabled,
       boardCalendarBn: boardCalendarBn ?? this.boardCalendarBn,
       boardCalendarEn: boardCalendarEn ?? this.boardCalendarEn,
       updatedAtIso: updatedAtIso ?? this.updatedAtIso,
