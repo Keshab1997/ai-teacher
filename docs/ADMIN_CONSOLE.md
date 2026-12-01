@@ -140,37 +140,53 @@ sheet with the full record.
 
 ### Overview (tab 0)
 
-*Today:* `_StatCard`s from the **device** — saved pages, scans/doubts today,
-plan, AI Key Hub status — plus a "central provider routing" note. It does not
-yet show the server dashboard although `admin_dashboard()` exists (Usage uses
-it). *Gaps:* no student count, no premium share, no trend, no activity feed.
+Server dashboard (`admin_dashboard()`) — Students, New 7d, Premium share,
+Pages, Scans / Doubts today, Tokens today / 7d, Active 7d — a 7-day
+`AdminBarChart` (scans vs doubts) and the recent-activity feed
+(`admin_recent_activity()`: scans, doubts, sign-ups with name + id); the
+device counters (saved pages, scans/doubts today, plan, AI Key Hub) sit
+below as a secondary row. Sections that need 0020 hide on `unavailable`.
 
 ### Students (tab 1) — `admin_users_page` + `admin_set_subscription`
 
-Search box (400 ms debounce, matches name / class / id prefix / email), result
-count + premium count chips, `RefreshIndicator`, infinite-ready list.
-Row = avatar initial, name, `AdminStudentIdChip`, `PRO`, subtitle with email,
-class, pages, AI calls, tokens, joined date. Tap → sheet: name, full id, plan /
-platform / pages / calls / tokens chips, plan end, last activity, **Grant 30
-days**, **Grant 1 year**, **Revoke premium**, **Copy student id**.
-*Gaps:* no filters (free/premium/new), no sort, no "load more" (the service
-already accepts `offset`), no email/role in the sheet, no custom expiry.
+Search box (400 ms debounce, matches name / email / class / id prefix), sort
+menu (Newest / Most AI 30d / Name), filter chips All / Premium / Free / New 7d,
+result + premium count chips, `RefreshIndicator`, **Load more** (page size 100,
+`offset`). Row = avatar initial, name, `AdminStudentIdChip`, `PRO`, subtitle
+with email, class, pages, AI calls, tokens, joined date. Tap → sheet: name,
+full id, email, role badge, board, plan / platform / pages / calls / tokens
+chips, plan end, last activity, custom expiry (7/30/90/365 days or a date),
+**Grant**, **Revoke premium**, *Copy id*, *Copy email*.
+
+**Bulk:** long-press a row (or the *Select* icon) → checkboxes; header
+*N selected* · *All loaded / None* · *Done*; bottom bar **Grant 30 days** /
+**Revoke premium** → confirm dialog naming every student with their id chip →
+one `admin_set_subscription` per student **in order, sequentially** (progress
+`2 / 5…`), then a snackbar, or a dialog listing the rows that failed. The
+grant rule is the sheet's: 30 days from the plan end on file when that is
+later, otherwise from today.
 
 ### Plans (tab 2) — `admin_list_subscriptions` + `admin_set_subscription`
 
-ChoiceChips *Active* / *All history*, mini-stats *Valid now*, *Rows shown*,
-*From Play*, "Mix by plan" breakdown, rows with plan id, platform, expiry,
-`ACTIVE` chip, *Play token* chip. Swipe/tap → **Revoke** with a confirm dialog
-that warns the Play purchase is not cancelled. *Gaps:* no id chip on rows, no
-platform filter, no export.
+Expiry presets *Valid now* (default) / *Expiring ≤ 7 d* / *Expiring ≤ 30 d* /
+*Expired* / *No expiry* / *All* — client-side over `subscriptions(onlyActive:
+false, limit: 200)`; mini-stats *Valid now*, *Rows shown*, *From Play*, "Mix by
+plan & platform"; rows with `AdminStudentIdChip`, email, plan id, platform
+chip, expiry, `ACTIVE` / *Expired* state. Row actions: **Extend 30 d**,
+**Revoke** (confirm dialog warns the Play purchase is not cancelled).
+**Export CSV** writes the rows on screen (`user_id,name,email,plan_id,
+platform,is_active,expires_at`) to the clipboard with a preview sheet.
 
 ### Usage (tab 3) — `admin_dashboard` + `admin_usage_daily` + `admin_usage_top_users`
 
-Range chips 7/14/30 days; stats *Students*, *Premium*, *Active 7d*, *Tokens 7d*,
-*Scans today*, *Pages saved*; `AdminBarChart` of scans vs doubts; "Heaviest
-users" top-10 with `PRO` chips; a "How this is measured" note. *Gaps:* no id
-chip on the top-user rows, no tap-through to the student, no CSV export, no
-cost estimate.
+Range chips 7 / 14 / 30 / 90 days; stats *Students*, *Premium*, *Active 7d*,
+*Tokens 7d*, *Scans today*, *Pages saved*; `AdminBarChart` of scans vs doubts
+(dense charts drop the bar gap and keep ≤ 8 day labels); **Export CSV** for the
+daily series. "Heaviest users" top-10 with `AdminStudentIdChip` and `PRO`;
+tap → drill-down sheet: the ledger row **plus the student's profile** fetched
+with `users(query: id, limit: 1)` — email (copy), class + board, joined, plan /
+platform / expiry, last active, pages, AI calls — and a per-student summary;
+**Export CSV** for the list. A "How this is measured" note stays at the end.
 
 ### API keys (tab 4)
 
@@ -191,19 +207,35 @@ immediately. *Gaps:* no "last saved by/at" display. Saves write a `config.update
 row carrying the changed keys (visible in the Audit tab) once the updated
 function is deployed.
 
-### Promos (tab 6) — local generator (+ `promo_codes` table on the server)
+### Promos (tab 6) — local generator + `promo_codes` on the server
 
-Pick 1/5/10/25 → **Generate** `AIT-XXXX-XXXX` codes; list code + SHA-256;
-**Copy code,hash list**. Codes are shown once; the hashes go into
-`SmartPaywallController(validPromoSha256Hashes:)` or the `promo_codes` table
-(`0002_admin.sql`, RLS "admin manages promos"). *Gaps:* nothing is stored from
-the app — no list of existing codes, no redeemed-by, no revoke.
+Pick 1/5/10/25 → **Generate** `AIT-XXXX-XXXX` codes → **Store on server**
+(`admin_promo_create` — hashes with SHA-256, one `promo.create` audit row);
+the codes are shown once with *Copy*. Below: the stored list from
+`admin_promo_list()` — code, note, created, redeemed by **name + id**, when —
+with **Revoke** per code (`admin_promo_revoke`). Sections hide on
+`unavailable` (project without 0020); the generator alone still works.
 
-### Server (tab 7)
+### Audit (tab 7) — `admin_audit_list`
 
-Four status rows — AI Key Hub, Supabase, Server-gated AI, Play Billing products
-— each with an icon, a sentence, and the exact missing step. Static text today.
-*Gaps:* no live ping, no function/migration version.
+Who did what: rows = coloured action chip (`premium.grant` mint,
+`premium.revoke` coral, `promo.create` indigo, `promo.revoke` marigold,
+`config.update` grey), the student's name + `AdminStudentIdChip` (or a plain
+summary such as *Promo codes created*), `actor · date · time`, and the
+`detail` line (`active=true; expires_at=…`). Filter chips All / Premium /
+Promos / Config, limit chips 30 / 100 / 500, `RefreshIndicator`. Hides with a
+note on `unavailable` (no 0020). *Gaps:* no export, no per-student filter.
+
+### Server (tab 8)
+
+**Database schema** card — `admin_server_info()`: ✓ *Database up to date ·
+latest migration `admin_server_info` (`2026…`) · N applied · Postgres 17*,
+or ✓ *database is ahead of this build* (newest name differs), or ⚠ *0020
+applied, `0021_admin_server_info.sql` missing* (`serverInfo()` unavailable but
+`ping()` answers), or ✗ *console RPCs missing — apply 0020, then 0021*; retry
+re-runs the check and the ping. Then the live **Supabase reachable · N ms**
+row (`admin_ping()`), the four static status rows (AI Key Hub, Supabase,
+Server-gated AI, Play Billing products) and the AI Key Hub note.
 
 ## 5. Data layer (Supabase)
 
@@ -302,35 +334,48 @@ codes, activity feed, audit log) in `lib/services/admin_demo_data.dart`.
 |---|---|
 | `test/admin_test.dart` | gate denial, promo generator, `is_admin` round-trip, settings cache |
 | `test/admin_console_test.dart` | RPC client: payloads, headers, `not_admin`, session requirement |
-| `test/admin_demo_mode_test.dart` | preview console (search by id prefix, grant/revoke, promos, feed), `AdminService` preview mode makes zero network calls, `p_sort` only when non-default, PGRST202 → `unavailable`, Students/Plans/Usage tabs render on sample data with the id chip, gate preview button, root-route lock |
+| `test/admin_demo_mode_test.dart` | preview console (search by id prefix, grant/revoke, promos, feed, audit, `serverInfo()` in step), `AdminService` preview mode makes zero network calls, `p_sort` only when non-default, PGRST202 → `unavailable`, Students/Plans/Usage tabs render on sample data with the id chip, gate preview button, root-route lock |
+| `test/admin_users_screen_test.dart` | Students: id chip per row, filters, sort param, load-more, sheet; bulk selection (long-press / Select icon, All loaded / None / Done, confirm dialog with id chips, sequential grant/revoke + snackbar, 360 px / 1.3×) |
+| `test/admin_plans_usage_test.dart` | Plans: id + platform chips, Expired state, Extend, CSV export, expiry presets; Usage: id chips, drill-down sheet with the student profile, CSV export, 7–90-day ranges, 360 px / 1.3× |
+| `test/admin_overview_test.dart` | Overview dashboard cards, chart, activity feed (and its `unavailable` fallback), Promos list/create/revoke, Server ping |
+| `test/admin_audit_test.dart` | tab order (Audit 7, Server 8), audit rows (action chip + name + id chip), filter and limit chips (limit reaches `auditLog(limit:)`), schema card: in step / 0021 missing / 0020 missing, retry |
 
 ## 8. Gaps (the backlog the next batch draws from)
 
-Status after batch 1 (`main` @ `787b1c5`: preview + models, A Students, B
-Plans/Usage, C Overview/Promos/Server, D SQL v2):
+Status after batch 2 (`main` @ `600a5be`: prerequisite `af164ff`, D
+`e6ceb8c`, B `ad8f4b1`, C `d87ab4e`, A `294b677`, Captain fixes `600a5be`):
 
 1. ~~Overview shows device numbers, not the server dashboard; no trend, no feed.~~
-   **Done (C)** — `admin_dashboard` cards, 7-day chart, recent activity.
-2. ~~Students: no filter chips, no sort, no pagination UI, no custom expiry, no
-   role badge.~~ **Done (A)** — still open: bulk selection.
-3. ~~Plans / Usage: no id chips, no export (CSV), no per-student drill-down.~~
-   **Done (B)** — still open: date-range presets on Plans, per-student page from
-   Usage (today the sheet shows the row's data only).
-4. ~~Promos: generated codes are not stored or listed; no redeemed-by; no revoke.~~
-   **Done (C + D)** — needs migration `0020` applied on the live project.
-5. ~~No audit trail of admin actions.~~ **Done (D)** — `admin_audit_log` is
-   written; **open**: an *Audit* tab that lists it (`console.auditLog()` is
-   ready, no UI yet) and config saves are not audited.
-6. ~~Server tab is static text; no ping.~~ **Done (C)** — still open: "latest
-   migration applied" check.
+   **Done (C, batch 1)** — `admin_dashboard` cards, 7-day chart, recent activity.
+2. ~~Students: no filters, no sort, no pagination, no custom expiry, no role
+   badge.~~ **Done (A, batch 1).** ~~Bulk selection.~~ **Done (A, batch 2).**
+   Open: a per-student history (grants / revokes for one id) needs an audit
+   filter by target — see 10.
+3. ~~Plans / Usage: no id chips, no export, no per-student drill-down.~~
+   **Done (B, batch 1).** ~~Date-range presets on Plans; per-student page from
+   Usage.~~ **Done (B, batch 2)** — expiry presets + the student's profile in
+   the drill-down. Open: a cost estimate per student (needs spend data from the
+   Hub — not a console gap until the Hub reports it).
+4. ~~Promos: codes not stored, no redeemed-by, no revoke.~~ **Done (C + D,
+   batch 1)** — `0020` applied on the live project on 2026-12-01
+   (`20261201093048 admin_console_v2`).
+5. ~~No audit trail.~~ **Done (D, batch 1).** ~~Audit tab.~~ **Done (C, batch
+   2).** Config saves: the updated `admin-config` function writes a
+   `config.update` row with the changed keys — **deploy pending** (§11).
+6. ~~Server tab static; no ping.~~ **Done (C, batch 1).** ~~"Latest migration
+   applied" check.~~ **Done (C + D, batch 2)** — the Server tab reports
+   *0021 missing* until `0021_admin_server_info.sql` is applied live —
+   **apply pending** (§11).
 7. Bangla: the console is English-only (acceptable for a single owner; noted).
-8. ~~Server RPCs do not exist yet~~ **Shipped in `0020_admin_console_v2.sql`** —
-   apply it to the live project (Supabase dashboard → SQL editor, or the
-   Arena Supabase connection's `create_migration`) before expecting the
-   Overview feed / Promos list / ping to answer with real data.
+8. ~~Server RPCs do not exist yet~~ — `0020` live since 2026-12-01; `0021` is
+   in the repo, live apply pending.
 9. Promo redemption from the student side still goes through the paywall kit's
    hash list; a student-side "enter code" flow against `promo_codes` is a
    product decision, not a console gap.
+10. Open for a batch 3: Audit export / filter by student (see 2); "last saved
+    by / at" on App config (`app_config.updated_by / updated_at` are written,
+    not shown); Deepa's real-time grounding (date injection + search caching in
+    the `teacher-ai` function) — a separate plan, not a console gap.
 
 ## 9. Checking a change here
 
@@ -424,3 +469,30 @@ function `security definer`, `is_admin()` guard, `revoke … from public, anon`,
 denied, admin allowed, sort/search/id-prefix, promo create/list/revoke, audit
 rows written.
 *Commit:* `feat(admin): console v2 RPCs — activity, promos, audit, ping, sort`
+
+## 11. Worker plan — batch 2 (4 workers, file-disjoint)
+
+> **Shipped.** Prerequisite `af164ff` (Captain: `serverInfo()` + model +
+> demo + tests). D `e6ceb8c` (`0021_admin_server_info.sql`, pglite 20/20,
+> `admin-config` audit row), B `ad8f4b1` (Plans expiry presets, Usage
+> profile in drill-down, 90 d), C `d87ab4e` (Audit tab at index 7, Server
+> schema card at 8, shots `admin_audit` / `admin_server`), A `294b677`
+> (bulk select / grant 30 d / revoke). Captain fixes `600a5be`:
+> `_reload()` handed a Future to `setState()`; the bulk confirm dialog put a
+> `ListView` inside `AlertDialog`'s `IntrinsicWidth`; 90 bars overflowed the
+> chart's fixed gap and labels — the chart now has a dense mode and a label
+> row; bulk-run tests pump through the sequential demo writes before
+> settling. Verified: analyze clean · preflight 0 · `flutter test` 361/361 ·
+> pglite 20/20 + 10/10 · shots viewed.
+>
+> **Pending on the live project (owner approval each):** apply
+> `supabase/migrations/0021_admin_server_info.sql` (live name
+> `admin_server_info`); deploy the updated `supabase/functions/admin-config`
+> (live body matched the repo before the change, v9).
+
+| Worker | Owned | Delivered |
+|---|---|---|
+| A | `admin_users_screen.dart`, its test | long-press / *Select* icon → checkboxes, *N selected · All loaded / None · Done*, bottom bar, confirm dialog with id chips, sequential writes + progress, failure dialog |
+| B | `admin_subscriptions_screen.dart`, `admin_usage_screen.dart`, their test | expiry presets (client-side, `applyPlanPreset`), filtered CSV; drill-down pulls `users(query: id)`; 90-day range |
+| C | `admin_home_screen.dart`, `admin_audit_screen.dart`, `admin_audit_test.dart`, `admin_overview_test.dart`, `shot_registry.dart` | Audit tab, schema card with ping fallback, two shots |
+| D | `0021_admin_server_info.sql`, fixture, `test_admin_console_v2.mjs`, `admin-config/index.ts`, §4–§5 rows | `admin_server_info()`, ledger-less fallback test, `config.update` audit + `{ok, changed}` response |
