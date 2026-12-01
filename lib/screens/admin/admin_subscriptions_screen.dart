@@ -558,8 +558,8 @@ class _SubscriptionRow extends StatelessWidget {
               IconButton(
                 tooltip: 'Extend 30d',
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                    width: 34, height: 34),
+                constraints:
+                    const BoxConstraints.tightFor(width: 34, height: 34),
                 padding: EdgeInsets.zero,
                 onPressed: onExtend,
                 icon: const Icon(Icons.update_rounded,

@@ -101,7 +101,8 @@ void main() {
   /// The preview's own sample data, read synchronously: awaiting a console
   /// call inside a widget test would wait on the fake clock and never return.
   AdminUsageUser heaviestPreviewUser() {
-    return AdminUsageUser.fromJson(AdminDemoData().usageTopUsers(days: 14).first);
+    return AdminUsageUser.fromJson(
+        AdminDemoData().usageTopUsers(days: 14).first);
   }
 
   String previewText(WidgetTester tester) {
@@ -326,14 +327,14 @@ void main() {
     addTearDown(tester.view.reset);
     final TeacherServices s = await services();
 
-    await tester.pumpWidget(
-        console(s, tab: 2, key: 'plans-narrow', textScale: 1.3));
+    await tester
+        .pumpWidget(console(s, tab: 2, key: 'plans-narrow', textScale: 1.3));
     await tester.pumpAndSettle();
     expect(find.text('Riya Das'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.pumpWidget(
-        console(s, tab: 3, key: 'usage-narrow', textScale: 1.3));
+    await tester
+        .pumpWidget(console(s, tab: 3, key: 'usage-narrow', textScale: 1.3));
     await tester.pumpAndSettle();
     expect(find.text('Heaviest users'), findsOneWidget);
     expect(tester.takeException(), isNull);

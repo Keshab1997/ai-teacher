@@ -208,8 +208,7 @@ class _AdminUsageScreenState extends State<AdminUsageScreen> {
                     label: 'Doubts', value: '${user.doubts} · $_days days'),
                 _SheetRow(
                   label: 'Tokens',
-                  value:
-                      '${formatCompact(user.tokens)} (${user.tokens} exact)',
+                  value: '${formatCompact(user.tokens)} (${user.tokens} exact)',
                 ),
                 const SizedBox(height: 14),
                 Wrap(
@@ -401,7 +400,8 @@ class _AdminUsageScreenState extends State<AdminUsageScreen> {
                               onPressed: days.isEmpty
                                   ? null
                                   : () => _exportDaily(days),
-                              icon: const Icon(Icons.download_rounded, size: 16),
+                              icon:
+                                  const Icon(Icons.download_rounded, size: 16),
                               label: const Text('Export CSV'),
                             ),
                           ),
