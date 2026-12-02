@@ -12,6 +12,7 @@ import '../services/pdf_import_service.dart';
 import '../services/scan_store.dart';
 import 'hub_chat_engine.dart';
 import 'hub_chat_models.dart';
+import 'hub_quiz_models.dart';
 
 /// Full `ai_key_hub` Chat Studio controller adapted for `ai-teacher`'s
 /// secure JWT-gated `AiTeacherService` (0 client-embedded API keys).
@@ -771,6 +772,200 @@ class HubChatStudioController extends ChangeNotifier {
     _safeNotify();
   }
 
+  // -------------------------------------------------------------------------
+  // Interactive quiz game — one JSON-only model call builds the whole quiz;
+  // answers are graded locally by [answerQuizOption] (0 credits, 0 latency).
+  // -------------------------------------------------------------------------
+
+  /// Starts a quiz from [userRequestText] (the student's own words, e.g.
+  /// "সাঁতার নিয়ে গেম খেলি") or from the composer chip when null. Doc Vault
+  /// pages, when indexed, become the lesson the questions are drawn from.
+  Future<void> startQuiz({
+    String? userRequestText,
+    List<HubChatTurn>? baseTurns,
+    Future<bool> Function()? beforeSendGate,
+  }) async {
+    if (_sending) return;
+    final bn = isBanglaResolver();
+    final request = userRequestText?.trim() ?? '';
+    final displayPrompt = request.isNotEmpty
+        ? request
+        : (bn ? '🎮 কুইজ খেলব!' : "🎮 Let's play a quiz!");
+    if (beforeSendGate != null) {
+      final allowed = await beforeSendGate();
+      if (!allowed) return;
+    }
+
+    final topic = deriveHubQuizTopic(request, subject: _activeSubject);
+    final docPacket = _docPages.isNotEmpty
+        ? buildHubDocContextPacket(
+            pages: _docPages,
+            query: topic,
+            mode: HubDocContextMode.fullDigest,
+            tokenBudget: math.max(_docTokenBudget, 2600),
+          )
+        : null;
+    final hasLesson = docPacket?.contextBlock.isNotEmpty == true;
+
+    final sessionIdForSend = _activeSessionId;
+    final nextTurns = <HubChatTurn>[
+      ...(baseTurns ?? _turns),
+      HubChatTurn(
+        id: ScanStore.newId(),
+        role: HubTurnRole.user,
+        content: displayPrompt,
+        badge: hasLesson ? docPacket!.summaryBadge : null,
+        createdAt: DateTime.now(),
+      ),
+    ];
+    _turns = nextTurns;
+    _sending = true;
+    _stoppedManually = false;
+    _safeNotify();
+    unawaited(_commitSession(sessionIdForSend, nextTurns, displayPrompt));
+
+    final studentCtx = studentContextResolver?.call()?.trim() ?? '';
+    final apiMessages = <AiMessage>[
+      AiMessage.system(
+        buildHubQuizSystemPrompt(
+          language: languageResolver(),
+          subject: _activeSubject,
+          studentContext: studentCtx,
+          topic: topic,
+          questionCount: HubQuizState.defaultQuestionCount,
+        ),
+      ),
+      AiMessage.user(
+        hasLesson
+            ? 'LESSON DATA:\n${docPacket!.contextBlock}'
+            : 'TOPIC: $topic\nNo lesson text supplied — build the quiz from '
+                'accurate, class-appropriate knowledge of this topic.',
+      ),
+    ];
+
+    try {
+      final res = await ai.completeStudioMessages(
+        messages: apiMessages,
+        action: 'doubt',
+        ecoMode: _ecoMode,
+        modelTier: _modelTier,
+      );
+      final meta = HubTurnMeta(
+        provider: res.provider,
+        model: res.model,
+        latencyMs: res.latencyMs,
+        promptTokens: res.usage.promptTokens,
+        completionTokens: res.usage.completionTokens,
+        attempts: res.attempts,
+        cached: res.cached,
+        hedged: res.hedged,
+      );
+      final quizTurn = _buildQuizTurn(
+        res.text,
+        topic: topic,
+        bn: bn,
+        meta: meta,
+      );
+      _turns = <HubChatTurn>[...nextTurns, quizTurn];
+      await _commitSession(sessionIdForSend, _turns, displayPrompt);
+    } catch (e) {
+      _turns = <HubChatTurn>[
+        ...nextTurns,
+        HubChatTurn(
+          id: ScanStore.newId(),
+          role: HubTurnRole.error,
+          content: _friendlyError(e),
+          createdAt: DateTime.now(),
+        ),
+      ];
+    } finally {
+      _sending = false;
+      _safeNotify();
+    }
+  }
+
+  /// Parses the JSON-only quiz reply into the assistant turn that carries the
+  /// card. When Madam answered in prose instead of JSON the prose is shown as
+  /// a normal reply rather than an error — the 🎮 chip is the one-tap retry.
+  HubChatTurn _buildQuizTurn(
+    String text, {
+    required String topic,
+    required bool bn,
+    required HubTurnMeta meta,
+  }) {
+    try {
+      final quiz = HubQuizState.parseAiResponse(text, topic: topic);
+      return HubChatTurn(
+        id: ScanStore.newId(),
+        role: HubTurnRole.assistant,
+        content: hubQuizIntroText(quiz.questions.length, bn: bn),
+        apiText: quiz.apiSummary(bn: bn),
+        createdAt: DateTime.now(),
+        meta: meta,
+        quiz: quiz,
+      );
+    } on FormatException {
+      return HubChatTurn(
+        id: ScanStore.newId(),
+        role: HubTurnRole.assistant,
+        content: text.trim(),
+        createdAt: DateTime.now(),
+        meta: meta,
+      );
+    }
+  }
+
+  /// Local grading: records the tap, reveals right/wrong, refreshes the
+  /// `apiText` summary the model will see later. Never calls the model.
+  void answerQuizOption(String turnId, int optionIndex) {
+    _updateQuiz(turnId, (quiz) => quiz.answer(optionIndex));
+  }
+
+  void nextQuizQuestion(String turnId) {
+    _updateQuiz(turnId, (quiz) => quiz.next());
+  }
+
+  /// "Play again": same questions, answers cleared, options reshuffled.
+  void restartQuiz(String turnId) {
+    _updateQuiz(turnId, (quiz) => quiz.restart());
+  }
+
+  /// Hands the missed questions to Madam as a normal chat turn so she can
+  /// explain them (grounded by the chosen/correct options in the message).
+  Future<void> explainQuizMisses(
+    String turnId, {
+    Future<bool> Function()? beforeSendGate,
+  }) async {
+    final idx = _turns.indexWhere((t) => t.id == turnId);
+    if (idx < 0) return;
+    final quiz = _turns[idx].quiz;
+    if (quiz == null || quiz.isEmpty) return;
+    await sendMessage(
+      buildHubQuizMissedFollowUp(quiz, bn: isBanglaResolver()),
+      beforeSendGate: beforeSendGate,
+      skipIntentRouting: true,
+    );
+  }
+
+  void _updateQuiz(
+    String turnId,
+    HubQuizState Function(HubQuizState quiz) updater,
+  ) {
+    final idx = _turns.indexWhere((t) => t.id == turnId);
+    if (idx < 0) return;
+    final quiz = _turns[idx].quiz;
+    if (quiz == null) return;
+    final next = updater(quiz);
+    if (identical(next, quiz)) return;
+    final updated = _turns[idx].copyWith(
+      quiz: next,
+      apiText: next.apiSummary(bn: isBanglaResolver()),
+    );
+    _turns = List<HubChatTurn>.from(_turns)..[idx] = updated;
+    _safeNotify();
+    unawaited(_commitSession(_activeSessionId, _turns, ''));
+  }
+
   Future<void> regenerateFromAssistantTurn(
     String assistantTurnId, {
     Future<bool> Function()? beforeSendGate,
@@ -795,6 +990,7 @@ class HubChatStudioController extends ChangeNotifier {
     List<HubChatTurn>? regenerateBaseTurns,
     HubDocContextMode? docModeOverride,
     Future<bool> Function()? beforeSendGate,
+    bool skipIntentRouting = false,
   }) async {
     if (_sending) return;
     final currentAttach = regenerateBaseTurns != null ? null : _attachment;
@@ -812,6 +1008,20 @@ class HubChatStudioController extends ChangeNotifier {
                     : '')))
         .trim();
     if (cleanPrompt.isEmpty) return;
+
+    // "game খেলি" / "play a quiz" becomes an interactive MCQ card instead of a
+    // numbered list the student has to type an answer to. A photo attached to
+    // the message is a scan request, never a game.
+    if (!skipIntentRouting &&
+        currentAttach == null &&
+        isHubQuizIntent(cleanPrompt)) {
+      await startQuiz(
+        userRequestText: cleanPrompt,
+        baseTurns: regenerateBaseTurns,
+        beforeSendGate: beforeSendGate,
+      );
+      return;
+    }
 
     final effectiveDocMode = docModeOverride ?? _docMode;
     final activeDocPacket = currentAttach == null && _docPages.isNotEmpty

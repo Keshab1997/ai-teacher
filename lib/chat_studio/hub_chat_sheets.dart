@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../services/pdf_import_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/lesson_rich_text.dart';
 import 'hub_chat_controller.dart';
 import 'hub_chat_engine.dart';
 import 'hub_chat_models.dart';
@@ -986,6 +987,83 @@ Future<void> showHubMemorySheet({
 }
 
 /// Persistent searchable Chat History sidebar / drawer (`ai_key_hub` style).
+/// Full-height reader for a long Madam reply: same [LessonRichText] as the
+/// bubble, but the whole screen and a larger line height, so a 600-word
+/// explanation is read like a page instead of inside a 94%-wide bubble.
+Future<void> showHubAnswerReaderSheet({
+  required BuildContext context,
+  required String title,
+  required String content,
+  required bool isBangla,
+  VoidCallback? onReadAloud,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (BuildContext ctx) {
+      final scheme = Theme.of(ctx).colorScheme;
+      return DraggableScrollableSheet(
+        initialChildSize: 0.92,
+        minChildSize: 0.5,
+        maxChildSize: 1,
+        expand: false,
+        builder: (BuildContext _, ScrollController controller) => Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 6, 8),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (onReadAloud != null)
+                    IconButton(
+                      tooltip: isBangla ? 'পড়ে শোনাও' : 'Read aloud',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.volume_up_rounded,
+                          size: 19, color: scheme.primary),
+                      onPressed: onReadAloud,
+                    ),
+                  IconButton(
+                    key: const ValueKey<String>('studio-reader-close'),
+                    tooltip: isBangla ? 'বন্ধ করো' : 'Close',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () => Navigator.of(ctx).maybePop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView(
+                controller: controller,
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+                children: <Widget>[
+                  LessonRichText(
+                    content,
+                    style: const TextStyle(fontSize: 15.5, height: 1.6),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 class HubHistoryPanel extends StatefulWidget {
   const HubHistoryPanel({
     super.key,

@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 
+import 'hub_quiz_models.dart';
+
 /// Categories for persistent Long-Term AI Memories (matching `ai_key_hub`).
 enum HubMemoryCategory {
   profile('profile', 'Profile', 'প্রোফাইল'),
@@ -202,6 +204,11 @@ class HubTurnMeta {
 }
 
 /// One message bubble in a conversation.
+///
+/// [quiz] is set on the assistant turn that opens an interactive MCQ game
+/// (`HubQuizState`); the bubble then renders a tappable card instead of
+/// asking the student to type "2". [apiText] carries the quiz's live summary
+/// so later model calls see "answered 3/5, missed Q2" in a few tokens.
 class HubChatTurn {
   const HubChatTurn({
     required this.id,
@@ -212,6 +219,7 @@ class HubChatTurn {
     this.imagePreviewBytes,
     required this.createdAt,
     this.meta,
+    this.quiz,
   });
 
   final String id;
@@ -222,12 +230,14 @@ class HubChatTurn {
   final Uint8List? imagePreviewBytes;
   final DateTime createdAt;
   final HubTurnMeta? meta;
+  final HubQuizState? quiz;
 
   HubChatTurn copyWith({
     String? content,
     String? apiText,
     String? badge,
     HubTurnMeta? meta,
+    HubQuizState? quiz,
   }) {
     return HubChatTurn(
       id: id,
@@ -238,6 +248,7 @@ class HubChatTurn {
       imagePreviewBytes: imagePreviewBytes,
       createdAt: createdAt,
       meta: meta ?? this.meta,
+      quiz: quiz ?? this.quiz,
     );
   }
 
@@ -249,6 +260,7 @@ class HubChatTurn {
         if (badge != null) 'badge': badge,
         'created_at': createdAt.toIso8601String(),
         if (meta != null) 'meta': meta!.toJson(),
+        if (quiz != null) 'quiz': quiz!.toJson(),
       };
 
   factory HubChatTurn.fromJson(Map<String, dynamic> json) {
@@ -262,6 +274,10 @@ class HubChatTurn {
       createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ?? now,
       meta: json['meta'] is Map<String, dynamic>
           ? HubTurnMeta.fromJson(json['meta'] as Map<String, dynamic>)
+          : null,
+      quiz: json['quiz'] is Map<String, dynamic>
+          ? HubQuizState.fromJson(
+              Map<String, dynamic>.from(json['quiz'] as Map))
           : null,
     );
   }

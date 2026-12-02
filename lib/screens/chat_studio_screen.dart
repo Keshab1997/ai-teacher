@@ -16,6 +16,7 @@ import '../services/entitlement_service.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import '../utils/chat_ux_helpers.dart';
+import '../widgets/hub_quiz_card.dart';
 import '../widgets/lesson_rich_text.dart';
 import '../widgets/premium_gate.dart';
 import '../widgets/study_surfaces.dart';
@@ -50,8 +51,32 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
   bool _desktopRailOpen = true;
   int _lastTurnCount = 0;
   int _lastTailLen = 0;
+  int _lastQuizSig = -1;
+
+  /// Turns whose long bubble the student has opened with "আরও পড়ো".
+  final Set<String> _expandedTurnIds = <String>{};
+  bool _showJumpToLatest = false;
+
+  /// Above this many characters a finished bubble collapses to a preview.
+  static const int _collapseThresholdChars = 450;
+  static const double _collapsedHeight = 230;
 
   TeacherServices get _services => TeacherScope.of(context);
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollCtrl.hasClients) return;
+    final pos = _scrollCtrl.position;
+    final show = pos.maxScrollExtent - pos.pixels > 420;
+    if (show != _showJumpToLatest && mounted) {
+      setState(() => _showJumpToLatest = show);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -77,15 +102,30 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     final c = _ctrl;
     if (!mounted || c == null) return;
     final count = c.turns.length;
-    final tailLen = count > 0 ? c.turns.last.content.length : 0;
-    if (count != _lastTurnCount ||
-        (c.sending && (tailLen - _lastTailLen).abs() >= 28)) {
-      _lastTurnCount = count;
-      _lastTailLen = tailLen;
+    final tail = count > 0 ? c.turns.last : null;
+    final tailLen = tail?.content.length ?? 0;
+    // A quiz tap changes neither the turn count nor `content`, so follow the
+    // card's own cursor (question index + answered count) as well.
+    final quizSig = tail?.quiz == null
+        ? -1
+        : tail!.quiz!.index * 100 +
+            tail.quiz!.answers.length +
+            (tail.quiz!.resultsShown ? 1000 : 0);
+    final newTurn = count != _lastTurnCount;
+    final quizMoved = quizSig != _lastQuizSig;
+    final streamGrew = c.sending && (tailLen - _lastTailLen).abs() >= 28;
+    _lastTurnCount = count;
+    _lastTailLen = tailLen;
+    _lastQuizSig = quizSig;
+    if (newTurn || quizMoved || streamGrew) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_scrollCtrl.hasClients) return;
         final pos = _scrollCtrl.position;
-        if (pos.maxScrollExtent - pos.pixels < 260) {
+        // Always follow a new turn or a quiz advance; follow the stream only
+        // while the student is already near the bottom (so they can scroll
+        // back and read a long answer without being yanked down).
+        final nearBottom = pos.maxScrollExtent - pos.pixels < 260;
+        if (newTurn || quizMoved || nearBottom) {
           _scrollCtrl.jumpTo(pos.maxScrollExtent);
         }
       });
@@ -99,6 +139,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     }
     _ctrl?.removeListener(_onControllerChanged);
     _ctrl?.dispose();
+    _scrollCtrl.removeListener(_onScroll);
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -392,36 +433,76 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                           ),
                         ),
                         Expanded(
-                          child: ctrl.turns.isEmpty
-                              ? _buildEmptyState(context, bn, legalStrings)
-                              : ListView.builder(
-                                  controller: _scrollCtrl,
-                                  padding:
-                                      const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                                  itemCount: ctrl.turns.length + 1,
-                                  itemBuilder: (context, index) {
-                                    if (index == 0) {
-                                      return Padding(
-                                        padding:
-                                            const EdgeInsets.only(bottom: 10),
-                                        child: DomainDisclaimerBanner(
-                                          domain: LegalDomain.aiGenerated,
-                                          strings: legalStrings,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 6,
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                    return _buildTurnBubble(
-                                      context,
-                                      ctrl,
-                                      ctrl.turns[index - 1],
-                                      bn,
-                                    );
-                                  },
+                          child: Stack(
+                            children: <Widget>[
+                              Positioned.fill(
+                                child: ctrl.turns.isEmpty
+                                    ? _buildEmptyState(
+                                        context, bn, legalStrings)
+                                    : ListView.builder(
+                                        controller: _scrollCtrl,
+                                        padding: const EdgeInsets.fromLTRB(
+                                            16, 10, 16, 14),
+                                        itemCount: ctrl.turns.length + 1,
+                                        itemBuilder: (context, index) {
+                                          if (index == 0) {
+                                            return Padding(
+                                              padding: const EdgeInsets.only(
+                                                  bottom: 10),
+                                              child: DomainDisclaimerBanner(
+                                                domain: LegalDomain.aiGenerated,
+                                                strings: legalStrings,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 6,
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                          return _buildTurnBubble(
+                                            context,
+                                            ctrl,
+                                            ctrl.turns[index - 1],
+                                            bn,
+                                          );
+                                        },
+                                      ),
+                              ),
+                              if (_showJumpToLatest)
+                                Positioned(
+                                  right: 14,
+                                  bottom: 10,
+                                  child: Material(
+                                    color:
+                                        Theme.of(context).colorScheme.surface,
+                                    elevation: 3,
+                                    shape: const CircleBorder(),
+                                    child: IconButton(
+                                      key: const ValueKey<String>(
+                                          'studio-jump-latest'),
+                                      tooltip: bn
+                                          ? 'একদম নিচে যাও'
+                                          : 'Jump to latest',
+                                      icon: const Icon(
+                                          Icons.arrow_downward_rounded,
+                                          size: 20),
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
+                                      onPressed: () {
+                                        if (!_scrollCtrl.hasClients) return;
+                                        _scrollCtrl.animateTo(
+                                          _scrollCtrl.position.maxScrollExtent,
+                                          duration:
+                                              const Duration(milliseconds: 220),
+                                          curve: Curves.easeOut,
+                                        );
+                                      },
+                                    ),
+                                  ),
                                 ),
+                            ],
+                          ),
                         ),
                         HubDocumentVaultBar(
                           controller: ctrl,
@@ -583,6 +664,60 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     final isError = turn.role == HubTurnRole.error;
     final meta = turn.meta;
     final isSpeaking = _services.voice.isSpeaking && _speakingTurnId == turn.id;
+    final streaming = meta?.streaming == true;
+    final bubbleBg = isUser
+        ? AppColors.indigo
+        : (isDark ? AppColors.darkElevated : Colors.white);
+
+    final Widget body = isUser
+        ? SelectableText(
+            turn.content,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14.5,
+              height: 1.45,
+            ),
+          )
+        : isError
+            ? Text(
+                turn.content,
+                style: const TextStyle(
+                  color: AppColors.coral,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              )
+            : (turn.content.isEmpty && streaming)
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        bn
+                            ? 'দীপা ম্যাডাম লিখছেন…'
+                            : 'Deepa Madam is streaming…',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  )
+                : LessonRichText(
+                    streaming ? '${turn.content} ▍' : turn.content,
+                  );
+
+    // Long finished bubbles open collapsed: a 12-line pasted question or a
+    // 700-word answer should not own the whole screen until asked to.
+    final collapsible =
+        !streaming && !isError && turn.content.length > _collapseThresholdChars;
+    final expanded = _expandedTurnIds.contains(turn.id);
+    final quiz = (!isUser && !isError && !streaming) ? turn.quiz : null;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -624,7 +759,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                       ? AppColors.indigo
                       : isError
                           ? AppColors.coral.withValues(alpha: 0.14)
-                          : (isDark ? AppColors.darkElevated : Colors.white),
+                          : bubbleBg,
                   borderRadius: BorderRadius.only(
                     topLeft: const Radius.circular(18),
                     topRight: const Radius.circular(18),
@@ -639,54 +774,36 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                             : scheme.outlineVariant,
                   ),
                 ),
-                child: isUser
-                    ? SelectableText(
-                        turn.content,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14.5,
-                          height: 1.45,
-                        ),
+                child: collapsible
+                    ? _CollapsibleBubble(
+                        key: ValueKey<String>('studio-collapsible-${turn.id}'),
+                        collapsed: !expanded,
+                        maxHeight: _collapsedHeight,
+                        fadeColor: isUser ? AppColors.indigo : bubbleBg,
+                        labelColor: isUser ? Colors.white : scheme.primary,
+                        isBangla: bn,
+                        onToggle: () => setState(() {
+                          if (!_expandedTurnIds.remove(turn.id)) {
+                            _expandedTurnIds.add(turn.id);
+                          }
+                        }),
+                        child: body,
                       )
-                    : isError
-                        ? Text(
-                            turn.content,
-                            style: const TextStyle(
-                              color: AppColors.coral,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          )
-                        : (turn.content.isEmpty && meta?.streaming == true)
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  const SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    bn
-                                        ? 'দীপা ম্যাডাম লিখছেন…'
-                                        : 'Deepa Madam is streaming…',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : LessonRichText(
-                                meta?.streaming == true
-                                    ? '${turn.content} ▍'
-                                    : turn.content,
-                              ),
+                    : body,
               ),
-              if (!isUser && !isError && meta?.streaming != true)
+              if (quiz != null)
+                HubQuizCard(
+                  quiz: quiz,
+                  isBangla: bn,
+                  onAnswer: (i) => ctrl.answerQuizOption(turn.id, i),
+                  onNext: () => ctrl.nextQuizQuestion(turn.id),
+                  onRestart: () => ctrl.restartQuiz(turn.id),
+                  onExplainMissed: () => ctrl.explainQuizMisses(
+                    turn.id,
+                    beforeSendGate: _checkEntitlementGate,
+                  ),
+                ),
+              if (!isUser && !isError && !streaming)
                 Padding(
                   padding: const EdgeInsets.only(top: 5, left: 2),
                   child: Wrap(
@@ -710,6 +827,30 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                         _metaTag(
                           AppColors.coral,
                           bn ? 'থামানো হয়েছে' : 'Stopped',
+                        ),
+                      if (turn.content.length > 300)
+                        IconButton(
+                          key: ValueKey<String>('studio-expand-${turn.id}'),
+                          visualDensity: VisualDensity.compact,
+                          constraints:
+                              const BoxConstraints(minWidth: 28, minHeight: 28),
+                          padding: EdgeInsets.zero,
+                          tooltip: bn ? 'পুরো উত্তর পড়ো' : 'Read full answer',
+                          icon: Icon(
+                            Icons.open_in_full_rounded,
+                            size: 15,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          onPressed: () => showHubAnswerReaderSheet(
+                            context: context,
+                            title: bn
+                                ? 'দীপা ম্যাডামের উত্তর'
+                                : 'Deepa Madam\'s answer',
+                            content: turn.content,
+                            isBangla: bn,
+                            onReadAloud: () =>
+                                _speakTurn(turn.id, turn.content),
+                          ),
                         ),
                       IconButton(
                         visualDensity: VisualDensity.compact,
@@ -987,6 +1128,25 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                   ),
                 ),
                 const SizedBox(width: 6),
+                const SizedBox(width: 6),
+                ActionChip(
+                  key: const ValueKey<String>('studio-quiz-chip'),
+                  visualDensity: VisualDensity.compact,
+                  avatar: Icon(
+                    Icons.sports_esports_rounded,
+                    size: 15,
+                    color: scheme.primary,
+                  ),
+                  label: Text(
+                    bn ? 'কুইজ খেলো' : 'Play quiz',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  onPressed: ctrl.sending
+                      ? null
+                      : () => ctrl.startQuiz(
+                            beforeSendGate: _checkEntitlementGate,
+                          ),
+                ),
                 ActionChip(
                   key: const ValueKey<String>('studio-attach-image-chip'),
                   visualDensity: VisualDensity.compact,
@@ -1085,6 +1245,90 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Shows a long bubble clipped to [maxHeight] with a fade + "আরও পড়ো" button
+/// until the student opens it. The child keeps its natural height (OverflowBox)
+/// so expanding is a pure animate, not a re-layout surprise.
+class _CollapsibleBubble extends StatelessWidget {
+  const _CollapsibleBubble({
+    super.key,
+    required this.child,
+    required this.collapsed,
+    required this.maxHeight,
+    required this.fadeColor,
+    required this.labelColor,
+    required this.isBangla,
+    required this.onToggle,
+  });
+
+  final Widget child;
+  final bool collapsed;
+  final double maxHeight;
+  final Color fadeColor;
+  final Color labelColor;
+  final bool isBangla;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      alignment: Alignment.topCenter,
+      child: !collapsed
+          ? child
+          : Stack(
+              children: <Widget>[
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxHeight),
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.topCenter,
+                      maxHeight: double.infinity,
+                      child: child,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(0, 26, 0, 2),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: <Color>[
+                          fadeColor.withValues(alpha: 0),
+                          fadeColor,
+                        ],
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: TextButton(
+                      key: const ValueKey<String>('studio-show-more'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: labelColor,
+                        visualDensity: VisualDensity.compact,
+                        minimumSize: const Size(64, 30),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        textStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      onPressed: onToggle,
+                      child: Text(
+                        isBangla ? 'আরও পড়ো ▾' : 'Show more ▾',
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
