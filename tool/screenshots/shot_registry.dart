@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-// ignore: invalid_use_of_visible_for_testing_member
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ai_teacher/chat_studio/hub_chat_engine.dart';
@@ -77,6 +76,8 @@ final ShotEnv env = ShotEnv(
   // the default empty mock so no shot silently inherits another's session.
   seedPreferences: (values) async {
     if (values.isEmpty) return;
+    // The shot runner is a test; the app itself never calls this.
+    // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues(values);
   },
   setUpAll: () async {
