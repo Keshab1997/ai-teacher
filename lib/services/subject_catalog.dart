@@ -119,6 +119,10 @@ class SubjectCatalog {
 
   static String label(String subject, bool bn) =>
       bn ? (_bangla[subject] ?? subject) : subject;
+
+  /// Every subject name the catalog knows (English keys) — the fallback chip
+  /// list when the student has neither picked subjects nor a board yet.
+  static List<String> get known => _bangla.keys.toList(growable: false);
   static const _bangla = <String, String>{
     'English': 'ইংরেজি',
     'Bengali': 'বাংলা',

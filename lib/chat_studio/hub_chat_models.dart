@@ -10,7 +10,9 @@ enum HubMemoryCategory {
   rule('rule', 'Rule', 'নিয়ম'),
   project('project', 'Topic', 'অধ্যায়'),
   preference('preference', 'Preference', 'পছন্দ'),
-  general('general', 'General', 'সাধারণ');
+  general('general', 'General', 'সাধারণ'),
+  // Saved by the app itself (explanations, quiz results), never by hand.
+  activity('activity', 'Activity', 'কার্যকলাপ');
 
   const HubMemoryCategory(this.wireValue, this.labelEn, this.labelBn);
   final String wireValue;
@@ -28,6 +30,9 @@ enum HubMemoryCategory {
 }
 
 /// One persistent user study memory injected selectively via Unicode BM25.
+/// [auto] marks entries the app wrote itself (an explanation that finished, a
+/// quiz result) — they are kept to the newest few dozen and always travel in
+/// the "recent activity" block, while hand-written pins stay BM25-selected.
 class HubMemoryItem {
   const HubMemoryItem({
     required this.id,
@@ -36,6 +41,8 @@ class HubMemoryItem {
     this.enabled = true,
     required this.createdAt,
     required this.updatedAt,
+    this.auto = false,
+    this.subject = '',
   });
 
   final String id;
@@ -44,6 +51,8 @@ class HubMemoryItem {
   final bool enabled;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final bool auto;
+  final String subject;
 
   HubMemoryItem copyWith({
     String? content,
@@ -58,6 +67,8 @@ class HubMemoryItem {
       enabled: enabled ?? this.enabled,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      auto: auto,
+      subject: subject,
     );
   }
 
@@ -68,6 +79,8 @@ class HubMemoryItem {
         'enabled': enabled,
         'created_at': createdAt.toIso8601String(),
         'updated_at': updatedAt.toIso8601String(),
+        if (auto) 'auto': true,
+        if (subject.trim().isNotEmpty) 'subject': subject,
       };
 
   factory HubMemoryItem.fromJson(Map<String, dynamic> json) {
@@ -79,6 +92,8 @@ class HubMemoryItem {
       enabled: json['enabled'] != false,
       createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ?? now,
       updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? '') ?? now,
+      auto: json['auto'] == true,
+      subject: json['subject'] as String? ?? '',
     );
   }
 }
@@ -209,6 +224,9 @@ class HubTurnMeta {
 /// (`HubQuizState`); the bubble then renders a tappable card instead of
 /// asking the student to type "2". [apiText] carries the quiz's live summary
 /// so later model calls see "answered 3/5, missed Q2" in a few tokens.
+/// [replies] are turn-specific tappable answers (e.g. the subjects Madam
+/// offers when she asks "which subject shall we play?"); they persist with
+/// the turn but only render under the newest one.
 class HubChatTurn {
   const HubChatTurn({
     required this.id,
@@ -220,6 +238,7 @@ class HubChatTurn {
     required this.createdAt,
     this.meta,
     this.quiz,
+    this.replies = const <HubQuickReply>[],
   });
 
   final String id;
@@ -231,6 +250,7 @@ class HubChatTurn {
   final DateTime createdAt;
   final HubTurnMeta? meta;
   final HubQuizState? quiz;
+  final List<HubQuickReply> replies;
 
   HubChatTurn copyWith({
     String? content,
@@ -238,6 +258,7 @@ class HubChatTurn {
     String? badge,
     HubTurnMeta? meta,
     HubQuizState? quiz,
+    List<HubQuickReply>? replies,
   }) {
     return HubChatTurn(
       id: id,
@@ -249,6 +270,7 @@ class HubChatTurn {
       createdAt: createdAt,
       meta: meta ?? this.meta,
       quiz: quiz ?? this.quiz,
+      replies: replies ?? this.replies,
     );
   }
 
@@ -261,6 +283,11 @@ class HubChatTurn {
         'created_at': createdAt.toIso8601String(),
         if (meta != null) 'meta': meta!.toJson(),
         if (quiz != null) 'quiz': quiz!.toJson(),
+        if (replies.isNotEmpty)
+          'replies': replies
+              .map((r) =>
+                  <String, dynamic>{'label': r.label, 'prompt': r.prompt})
+              .toList(),
       };
 
   factory HubChatTurn.fromJson(Map<String, dynamic> json) {
@@ -279,8 +306,24 @@ class HubChatTurn {
           ? HubQuizState.fromJson(
               Map<String, dynamic>.from(json['quiz'] as Map))
           : null,
+      replies: (json['replies'] is List ? json['replies'] as List : const [])
+          .whereType<Map<Object?, Object?>>()
+          .map((r) => HubQuickReply(
+                label: '${r['label'] ?? ''}',
+                prompt: '${r['prompt'] ?? ''}',
+              ))
+          .where((r) => r.label.trim().isNotEmpty && r.prompt.trim().isNotEmpty)
+          .toList(),
     );
   }
+}
+
+/// One tappable suggestion shown under a bubble (label on the chip, the
+/// sentence it sends).
+class HubQuickReply {
+  const HubQuickReply({required this.label, required this.prompt});
+  final String label;
+  final String prompt;
 }
 
 /// A saved chat conversation in the History Sidebar/Drawer.

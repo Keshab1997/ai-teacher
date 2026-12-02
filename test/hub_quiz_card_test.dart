@@ -16,6 +16,7 @@ import 'package:ai_teacher/services/scan_store.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
 import 'package:ai_teacher/widgets/hub_quiz_card.dart';
+import 'package:ai_teacher/widgets/lesson_rich_text.dart';
 import 'package:app_pulse_kit/app_pulse_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -151,7 +152,10 @@ Future<TeacherServices> _services(_QuizTeacher ai) async {
   );
 }
 
-Widget _app(TeacherServices services, {double textScale = 1}) {
+/// [subject] is what the home screen passes when Chat Studio is opened from
+/// a subject; without it a quiz needs a lesson or a subject pick first.
+Widget _app(TeacherServices services,
+    {double textScale = 1, String subject = ''}) {
   return TeacherScope(
     services: services,
     child: MaterialApp(
@@ -162,7 +166,7 @@ Widget _app(TeacherServices services, {double textScale = 1}) {
         ),
         child: child!,
       ),
-      home: const ChatStudioScreen(),
+      home: ChatStudioScreen(initialSubject: subject),
     ),
   );
 }
@@ -296,7 +300,7 @@ void main() {
       (WidgetTester tester) async {
     final ai = _QuizTeacher();
     final services = await _services(ai);
-    await tester.pumpWidget(_app(services));
+    await tester.pumpWidget(_app(services, subject: 'Science'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey<String>('studio-quiz-chip')));
@@ -468,7 +472,7 @@ void main() {
       (WidgetTester tester) async {
     final ai = _QuizTeacher();
     final services = await _services(ai);
-    await tester.pumpWidget(_app(services));
+    await tester.pumpWidget(_app(services, subject: 'Science'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('studio-quiz-chip')));
     await tester.pumpAndSettle();
@@ -551,7 +555,7 @@ void main() {
       (WidgetTester tester) async {
     final ai = _QuizTeacher()..quizReply = 'চলো খেলি! প্রথম প্রশ্ন: ২+২ = ?';
     final services = await _services(ai);
-    await tester.pumpWidget(_app(services));
+    await tester.pumpWidget(_app(services, subject: 'Science'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('studio-quiz-chip')));
     await tester.pumpAndSettle();
@@ -560,7 +564,7 @@ void main() {
     expect(find.textContaining('এখন উত্তর আনা যায়নি'), findsNothing);
   });
 
-  testWidgets('long bubbles collapse, expand, and open the full reader',
+  testWidgets('long bubbles render in full (no "আরও পড়ো") and open the reader',
       (WidgetTester tester) async {
     final ai = _QuizTeacher();
     final longTurn = HubChatTurn(
@@ -592,16 +596,22 @@ void main() {
     await tester.pumpWidget(_app(services));
     await tester.pumpAndSettle();
 
-    final collapsible =
-        find.byKey(const ValueKey<String>('studio-collapsible-long'));
-    expect(collapsible, findsOneWidget);
-    expect(
-        find.byKey(const ValueKey<String>('studio-show-more')), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey<String>('studio-show-more')));
-    await tester.pumpAndSettle();
+    // The whole answer goes straight to the renderer — no clipping, no
+    // "show more" step, however long the bubble is.
+    expect(find.byKey(const ValueKey<String>('studio-collapsible-long')),
+        findsNothing);
     expect(
         find.byKey(const ValueKey<String>('studio-show-more')), findsNothing);
+    final rendered = tester
+        .widgetList<LessonRichText>(find.byType(LessonRichText))
+        .map((w) => w.text)
+        .toList();
+    expect(
+        rendered.any((t) =>
+            t.contains('Exam tip: always write "chlorophyll" and "sunlight"')),
+        isTrue,
+        reason: 'the last line of a long answer must be rendered');
+    expect(tester.takeException(), isNull);
 
     final expand = find.byKey(const ValueKey<String>('studio-expand-long'));
     await tester.ensureVisible(expand);
@@ -615,6 +625,135 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+      'bare quiz in a subject-less chat: Madam asks which subject first (no AI call), a chip starts the quiz',
+      (WidgetTester tester) async {
+    final ai = _QuizTeacher();
+    final services = await _services(ai);
+    await tester.pumpWidget(_app(services));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('studio-quiz-chip')));
+    await tester.pumpAndSettle();
+
+    expect(ai.quizCalls, 0, reason: 'asking is local — no credit, no model');
+    expect(ai.streamCalls, 0);
+    expect(find.byKey(const ValueKey<String>('hub-quiz-card')), findsNothing);
+    expect(find.textContaining('কোন বিষয়ে খেলবে?'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('studio-quick-replies')),
+        findsOneWidget);
+    // No profile yet → the catalog's common subjects, in Bangla.
+    expect(find.text('ইংরেজি'), findsOneWidget);
+    expect(find.text('বিজ্ঞান'), findsOneWidget);
+    expect(find.text('🎮 Quiz খেলো'), findsNothing,
+        reason: 'the subject chips replace the default follow-ups');
+
+    final science = find.text('বিজ্ঞান');
+    await tester.ensureVisible(science);
+    await tester.pumpAndSettle();
+    await tester.tap(science);
+    await tester.pumpAndSettle();
+
+    expect(ai.quizCalls, 1);
+    expect(ai.streamCalls, 0);
+    expect(find.byKey(const ValueKey<String>('hub-quiz-card')), findsOneWidget);
+    // The chip sent a normal quiz request for that subject (the student's
+    // bubble is Markdown, so check the wire instead of the screen).
+    final system =
+        ai.lastQuizMessages!.firstWhere((m) => m.role == 'system').content!;
+    expect(system, contains('subject: Science'));
+    expect(system, contains('বিজ্ঞান'));
+    final user =
+        ai.lastQuizMessages!.firstWhere((m) => m.role == 'user').content!;
+    expect(user, contains('TOPIC: বিজ্ঞান'));
+    expect(user, isNot(contains('LESSON DATA')));
+  });
+
+  testWidgets(
+      'quiz after an explanation is set on that explanation and the result is auto-remembered',
+      (WidgetTester tester) async {
+    final ai = _QuizTeacher();
+    final now = DateTime(2026, 12, 2);
+    final session = HubChatSession(
+      id: 's-taught',
+      title: 'Taught',
+      createdAt: now,
+      updatedAt: now,
+      messages: <HubChatTurn>[
+        HubChatTurn(
+          id: 'u1',
+          role: HubTurnRole.user,
+          content: 'সালোকসংশ্লেষ কী?',
+          createdAt: now,
+        ),
+        HubChatTurn(
+          id: 'a1',
+          role: HubTurnRole.assistant,
+          content:
+              'সালোকসংশ্লেষে ক্লোরোফিল সূর্যালোক শোষণ করে, পানি ও কার্বন ডাই-অক্সাইড '
+              'থেকে গ্লুকোজ তৈরি করে এবং অক্সিজেন ছাড়ে।',
+          createdAt: now,
+          meta: const HubTurnMeta(model: 'gemini-test'),
+        ),
+      ],
+    );
+    final services = await _services(ai);
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'ai_teacher_hub_sessions_v1': jsonEncode(<Object>[session.toJson()]),
+    });
+    await tester.pumpWidget(_app(services));
+    await tester.pumpAndSettle();
+
+    final quizChip = find.text('🎮 Quiz খেলো');
+    await tester.ensureVisible(quizChip);
+    await tester.pumpAndSettle();
+    await tester.tap(quizChip);
+    await tester.pumpAndSettle();
+
+    expect(ai.quizCalls, 1);
+    final system =
+        ai.lastQuizMessages!.firstWhere((m) => m.role == 'system').content!;
+    expect(system, contains('your own explanation from this chat'));
+    final user =
+        ai.lastQuizMessages!.firstWhere((m) => m.role == 'user').content!;
+    expect(user, contains('LESSON DATA'));
+    expect(user, contains('Student asked: সালোকসংশ্লেষ কী?'));
+    expect(user, contains('ক্লোরোফিল সূর্যালোক শোষণ করে'));
+    expect(find.byKey(const ValueKey<String>('hub-quiz-card')), findsOneWidget);
+
+    // Finish the quiz (all correct) → the scorecard is the "played" moment.
+    for (var q = 1; q <= 3; q++) {
+      final correct = <int>[1, 2, 1][q - 1];
+      await tester.ensureVisible(_option(q, correct));
+      await tester.pumpAndSettle();
+      await tester.tap(_option(q, correct));
+      await tester.pumpAndSettle();
+      final next = find.byKey(const ValueKey<String>('hub-quiz-next'));
+      await tester.ensureVisible(next);
+      await tester.pumpAndSettle();
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('৩-এর মধ্যে ৩'), findsOneWidget);
+
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('ai_teacher_hub_memories_v1');
+    expect(raw, isNotNull);
+    final items =
+        (jsonDecode(raw!) as List).cast<Map<String, dynamic>>().toList();
+    final logged = items
+        .where((m) => m['auto'] == true)
+        .map((m) => '${m['content']}')
+        .toList();
+    expect(
+        logged.any((c) =>
+            c.contains('Quiz') &&
+            c.contains('সালোকসংশ্লেষ কী?') &&
+            c.contains('score 3/3')),
+        isTrue,
+        reason: 'played quiz with its score should be logged: $logged');
+  });
+
   testWidgets('narrow 320px viewport with 1.3× Bangla text never overflows',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(320, 720);
@@ -622,7 +761,7 @@ void main() {
     addTearDown(tester.view.reset);
     final ai = _QuizTeacher();
     final services = await _services(ai);
-    await tester.pumpWidget(_app(services, textScale: 1.3));
+    await tester.pumpWidget(_app(services, textScale: 1.3, subject: 'Science'));
     await tester.pumpAndSettle();
     final chip = find.byKey(const ValueKey<String>('studio-quiz-chip'));
     await tester.ensureVisible(chip);

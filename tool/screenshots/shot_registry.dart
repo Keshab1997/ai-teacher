@@ -8,6 +8,7 @@ import 'package:ai_teacher/chat_studio/hub_quiz_models.dart';
 import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/profile_screen.dart';
 import 'package:ai_teacher/services/student_profile_service.dart';
+import 'package:ai_teacher/services/subject_catalog.dart';
 import 'package:ai_teacher/models/scan_record.dart';
 import 'package:ai_teacher/services/scan_store.dart';
 import 'package:ai_teacher/screens/admin/admin_gate_screen.dart';
@@ -273,6 +274,17 @@ final List<Shot> shots = <Shot>[
     },
     build: () => const ChatStudioScreen(),
   ),
+  // 🎮 in a fresh, subject-less chat: Madam asks which subject first, with
+  // the student's subjects as chips — no random quiz, no credit spent yet.
+  Shot(
+    name: 'chat_quiz_subject_pick_bangla',
+    dark: false,
+    preferences: <String, Object>{
+      'ai_teacher_hub_sessions_v1':
+          jsonEncode(<Object>[_quizSubjectPickShotSession().toJson()]),
+    },
+    build: () => const ChatStudioScreen(),
+  ),
   Shot(
     name: 'settings',
     build: () => SettingsScreen(
@@ -326,6 +338,40 @@ const String _shotQuizJson = '{"questions":['
     ']}';
 
 /// A saved Chat Studio session frozen mid-quiz for the `chat_quiz_bangla` shot.
+HubChatSession _quizSubjectPickShotSession() {
+  final now = DateTime(2026, 12, 2, 14, 36);
+  const subjects = <String>[
+    'Bengali',
+    'English',
+    'Mathematics',
+    'Physical Science',
+    'Life Science',
+    'History',
+  ];
+  return HubChatSession(
+    id: 'shot-quiz-pick',
+    title: 'কুইজ খেলব',
+    createdAt: now,
+    updatedAt: now,
+    messages: <HubChatTurn>[
+      HubChatTurn(
+        id: 'shot-ask',
+        role: HubTurnRole.assistant,
+        content: hubQuizSubjectQuestionText(bn: true),
+        createdAt: now,
+        replies: <HubQuickReply>[
+          for (final s in subjects)
+            HubQuickReply(
+              label: SubjectCatalog.label(s, true),
+              prompt: hubQuizSubjectPromptText(SubjectCatalog.label(s, true),
+                  bn: true),
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
 HubChatSession _quizShotSession({bool results = false}) {
   final now = DateTime(2026, 12, 2, 14, 36);
   var quiz = HubQuizState.parseAiResponse(_shotQuizJson, topic: 'সালোকসংশ্লেষ');

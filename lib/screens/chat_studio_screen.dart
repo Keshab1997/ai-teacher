@@ -13,6 +13,7 @@ import '../chat_studio/hub_chat_models.dart';
 import '../chat_studio/hub_chat_sheets.dart';
 import '../models/ai_language.dart';
 import '../services/entitlement_service.dart';
+import '../services/subject_catalog.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import '../utils/chat_ux_helpers.dart';
@@ -53,13 +54,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
   int _lastTailLen = 0;
   int _lastQuizSig = -1;
 
-  /// Turns whose long bubble the student has opened with "আরও পড়ো".
-  final Set<String> _expandedTurnIds = <String>{};
   bool _showJumpToLatest = false;
-
-  /// Above this many characters a finished bubble collapses to a preview.
-  static const int _collapseThresholdChars = 450;
-  static const double _collapsedHeight = 230;
 
   TeacherServices get _services => TeacherScope.of(context);
 
@@ -90,6 +85,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
         isBanglaResolver: () => services.isBangla,
         studentContextResolver: () =>
             services.studentProfile.profile?.aiContext,
+        quizSubjectChoicesResolver: () => _quizSubjectChoices(services),
         initialSubject: widget.initialSubject,
       );
       _ctrl = ctrl;
@@ -143,6 +139,22 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  /// Subjects Madam offers when a quiz is requested but nothing names one:
+  /// the student's own subjects, else the board's suggestions, else the
+  /// catalog's common subjects.
+  static List<String> _quizSubjectChoices(TeacherServices services) {
+    final profile = services.studentProfile.profile;
+    final own = (profile?.subjects ?? const <String>[])
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (own.isNotEmpty) return own.take(8).toList();
+    final suggested = SubjectCatalog.suggestions(
+        profile?.board ?? '', profile?.classLevel ?? '');
+    if (suggested.isNotEmpty) return suggested.take(8).toList();
+    return SubjectCatalog.known.take(6).toList();
   }
 
   Future<bool> _checkEntitlementGate() async {
@@ -712,11 +724,8 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                     streaming ? '${turn.content} ▍' : turn.content,
                   );
 
-    // Long finished bubbles open collapsed: a 12-line pasted question or a
-    // 700-word answer should not own the whole screen until asked to.
-    final collapsible =
-        !streaming && !isError && turn.content.length > _collapseThresholdChars;
-    final expanded = _expandedTurnIds.contains(turn.id);
+    // Long bubbles are shown in full (the reader ⤢ button still opens the
+    // same text on a whole screen) — no "আরও পড়ো" clipping.
     final quiz = (!isUser && !isError && !streaming) ? turn.quiz : null;
     // Suggestions live under Madam's newest reply only — older turns are
     // history, and a chip row under every bubble is noise.
@@ -777,22 +786,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                             : scheme.outlineVariant,
                   ),
                 ),
-                child: collapsible
-                    ? _CollapsibleBubble(
-                        key: ValueKey<String>('studio-collapsible-${turn.id}'),
-                        collapsed: !expanded,
-                        maxHeight: _collapsedHeight,
-                        fadeColor: isUser ? AppColors.indigo : bubbleBg,
-                        labelColor: isUser ? Colors.white : scheme.primary,
-                        isBangla: bn,
-                        onToggle: () => setState(() {
-                          if (!_expandedTurnIds.remove(turn.id)) {
-                            _expandedTurnIds.add(turn.id);
-                          }
-                        }),
-                        child: body,
-                      )
-                    : body,
+                child: body,
               ),
               if (quiz != null)
                 HubQuizCard(
@@ -941,8 +935,13 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                   !streaming &&
                   isLastTurn &&
                   !ctrl.sending)
-                _buildQuickReplies(context, ctrl, bn,
-                    turnHasQuiz: quiz != null),
+                _buildQuickReplies(
+                  context,
+                  ctrl,
+                  bn,
+                  turnHasQuiz: quiz != null,
+                  replies: turn.replies,
+                ),
             ],
           ),
         ),
@@ -952,15 +951,19 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
 
   /// "Explain simpler / example / exam tip / quiz" one-tap follow-ups under
   /// the latest reply; each sends a normal turn (the quiz chip routes to the
-  /// quiz card through the same intent check as typed text).
+  /// quiz card through the same intent check as typed text). A turn may carry
+  /// its own chips instead — e.g. the subjects under "কোন বিষয়ে খেলবে?".
   Widget _buildQuickReplies(
     BuildContext context,
     HubChatStudioController ctrl,
     bool bn, {
     required bool turnHasQuiz,
+    List<HubQuickReply> replies = const <HubQuickReply>[],
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final replies = hubQuickReplies(bn: bn, turnHasQuiz: turnHasQuiz);
+    if (replies.isEmpty) {
+      replies = hubQuickReplies(bn: bn, turnHasQuiz: turnHasQuiz);
+    }
     return Padding(
       key: const ValueKey<String>('studio-quick-replies'),
       padding: const EdgeInsets.only(top: 2, left: 2),
@@ -1302,90 +1305,6 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Shows a long bubble clipped to [maxHeight] with a fade + "আরও পড়ো" button
-/// until the student opens it. The child keeps its natural height (OverflowBox)
-/// so expanding is a pure animate, not a re-layout surprise.
-class _CollapsibleBubble extends StatelessWidget {
-  const _CollapsibleBubble({
-    super.key,
-    required this.child,
-    required this.collapsed,
-    required this.maxHeight,
-    required this.fadeColor,
-    required this.labelColor,
-    required this.isBangla,
-    required this.onToggle,
-  });
-
-  final Widget child;
-  final bool collapsed;
-  final double maxHeight;
-  final Color fadeColor;
-  final Color labelColor;
-  final bool isBangla;
-  final VoidCallback onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 200),
-      alignment: Alignment.topCenter,
-      child: !collapsed
-          ? child
-          : Stack(
-              children: <Widget>[
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: maxHeight),
-                  child: ClipRect(
-                    child: OverflowBox(
-                      alignment: Alignment.topCenter,
-                      maxHeight: double.infinity,
-                      child: child,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(0, 26, 0, 2),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[
-                          fadeColor.withValues(alpha: 0),
-                          fadeColor,
-                        ],
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: TextButton(
-                      key: const ValueKey<String>('studio-show-more'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: labelColor,
-                        visualDensity: VisualDensity.compact,
-                        minimumSize: const Size(64, 30),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        textStyle: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      onPressed: onToggle,
-                      child: Text(
-                        isBangla ? 'আরও পড়ো ▾' : 'Show more ▾',
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
     );
   }
 }

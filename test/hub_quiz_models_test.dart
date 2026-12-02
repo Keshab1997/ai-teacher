@@ -2,6 +2,7 @@ import 'package:ai_teacher/chat_studio/hub_chat_engine.dart';
 import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
 import 'package:ai_teacher/models/ai_language.dart';
 import 'package:ai_teacher/chat_studio/hub_quiz_models.dart';
+import 'package:ai_teacher/services/subject_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const String _quizJson = '''
@@ -396,6 +397,300 @@ void main() {
       expect(md, contains('1. সাঁতারে কোন চালে'));
       expect(md, contains('correct: ব্রেস্টস্ট্রোক · student: ব্রেস্টস্ট্রোক'));
       expect(md, contains('2. Which gas do plants absorb?'));
+    });
+  });
+
+  group('quiz grounded in the conversation', () {
+    final longAnswer = List<String>.generate(
+      12,
+      (_) => 'Photosynthesis needs chlorophyll, sunlight, water and CO2.',
+    ).join(' ');
+
+    test('a bare request yields no topic; the subject fallback still works',
+        () {
+      expect(deriveHubQuizTopic('গেম খেলি'), '');
+      expect(deriveHubQuizTopic('🎮 quiz খেলব!'), '');
+      // The quiz chip's sentence names no topic either.
+      expect(
+          deriveHubQuizTopic(
+              hubQuickReplies(bn: true, turnHasQuiz: false).last.prompt),
+          '');
+      expect(
+          deriveHubQuizTopic(
+              hubQuickReplies(bn: false, turnHasQuiz: false).last.prompt),
+          '');
+      expect(deriveHubQuizTopic('গেম খেলি', subject: 'History'), 'History');
+      expect(hubQuizTopicLabel('ভৌতবিজ্ঞান নিয়ে'), 'ভৌতবিজ্ঞান');
+      expect(hubQuizTopicLabel('Physics about'), 'Physics');
+      expect(hubQuizTopicLabel('সাঁতার নিয়ে'), 'সাঁতার');
+    });
+
+    test('asks for a subject only when nothing names one', () {
+      bool needs({
+        String topic = '',
+        String subject = '',
+        bool hasDoc = false,
+        bool hasTaught = false,
+      }) =>
+          hubQuizNeedsSubjectChoice(
+            topic: topic,
+            subject: subject,
+            hasDoc: hasDoc,
+            hasTaughtContext: hasTaught,
+          );
+      expect(needs(), isTrue, reason: 'fresh chat, bare request');
+      expect(needs(topic: 'সাঁতার'), isFalse);
+      expect(needs(subject: 'Physics'), isFalse);
+      expect(needs(hasDoc: true), isFalse);
+      expect(needs(hasTaught: true), isFalse);
+      expect(
+          hubQuizSubjectQuestionText(bn: true), contains('কোন বিষয়ে খেলবে'));
+      expect(hubQuizSubjectQuestionText(bn: false),
+          contains('Which subject shall we play'));
+    });
+
+    test('subject chips read as quiz intents and resolve to a subject', () {
+      for (final bn in <bool>[true, false]) {
+        final label = SubjectCatalog.label('Physical Science', bn);
+        final prompt = hubQuizSubjectPromptText(label, bn: bn);
+        expect(isHubQuizIntent(prompt), isTrue, reason: prompt);
+        final topic = hubQuizTopicLabel(deriveHubQuizTopic(prompt));
+        expect(hubQuizSubjectFromTopic(topic, const <String>[]),
+            'Physical Science',
+            reason: topic);
+      }
+      // The student's own list may use names the catalog does not know.
+      expect(
+        hubQuizSubjectFromTopic(
+            'Environmental Sci', <String>['Environmental Sci']),
+        'Environmental Sci',
+      );
+      expect(hubQuizSubjectFromTopic('সাঁতার', const <String>[]), '');
+      expect(SubjectCatalog.known, contains('Physical Science'));
+    });
+
+    test('taught context is the last real explanation and its question', () {
+      final turns = <HubChatTurn>[
+        HubChatTurn(
+          id: 'q',
+          role: HubTurnRole.user,
+          content: 'সালোকসংশ্লেষ বুঝিয়ে দাও',
+          createdAt: DateTime(2026),
+        ),
+        HubChatTurn(
+          id: 'a',
+          role: HubTurnRole.assistant,
+          content: longAnswer,
+          createdAt: DateTime(2026),
+        ),
+        HubChatTurn(
+          id: 'q2',
+          role: HubTurnRole.user,
+          content: 'সাঁতার নিয়ে গেম খেলি',
+          createdAt: DateTime(2026),
+        ),
+        HubChatTurn(
+          id: 'quiz',
+          role: HubTurnRole.assistant,
+          content: 'চলো খেলি!',
+          apiText: '[Interactive quiz · 5 MCQ]',
+          createdAt: DateTime(2026),
+          quiz: HubQuizState.parseAiResponse(_quizJson, topic: 'সাঁতার'),
+        ),
+        // A one-line acknowledgement is not a lesson and is skipped.
+        HubChatTurn(
+          id: 'ok',
+          role: HubTurnRole.assistant,
+          content: 'ঠিক আছে!',
+          createdAt: DateTime(2026),
+        ),
+        // Neither is Madam's own "কোন বিষয়ে খেলবে?" chip prompt, however long.
+        HubChatTurn(
+          id: 'ask',
+          role: HubTurnRole.assistant,
+          content: hubQuizSubjectQuestionText(bn: true),
+          createdAt: DateTime(2026),
+          replies: <HubQuickReply>[
+            HubQuickReply(
+              label: 'বিজ্ঞান',
+              prompt: hubQuizSubjectPromptText('বিজ্ঞান', bn: true),
+            ),
+          ],
+        ),
+      ];
+      final taught = hubQuizTaughtContext(turns);
+      expect(taught.isEmpty, isFalse);
+      expect(taught.block, contains('Student asked: সালোকসংশ্লেষ বুঝিয়ে দাও'));
+      expect(taught.block, contains('chlorophyll'));
+      expect(taught.block, isNot(contains('Interactive quiz')));
+      expect(taught.block, isNot(contains('কোন বিষয়ে খেলবে')));
+      expect(taught.label, 'সালোকসংশ্লেষ বুঝিয়ে দাও');
+      expect(hubQuizTaughtContext(const <HubChatTurn>[]).isEmpty, isTrue);
+      expect(
+        hubQuizTaughtContext(<HubChatTurn>[
+          HubChatTurn(
+            id: 's',
+            role: HubTurnRole.assistant,
+            content: '',
+            createdAt: DateTime(2026),
+            meta: const HubTurnMeta(streaming: true),
+          ),
+        ]).isEmpty,
+        isTrue,
+      );
+    });
+
+    test('prompt pins chat-lesson quizzes to what was explained', () {
+      final plain = buildHubQuizSystemPrompt(
+        language: 'bn',
+        subject: 'Life Science',
+        studentContext: '',
+        topic: 'সালোকসংশ্লেষ',
+      );
+      expect(plain, isNot(contains('your own explanation')));
+      expect(plain, contains('"topic"'));
+      final chat = buildHubQuizSystemPrompt(
+        language: 'bn',
+        subject: 'Life Science',
+        studentContext: '',
+        topic: 'সালোকসংশ্লেষ',
+        fromChatLesson: true,
+      );
+      expect(chat, contains('your own explanation from this chat'));
+      expect(chat, contains('never wander to other parts of the subject'));
+    });
+
+    test('model may title the quiz; junk titles are ignored', () {
+      final titled = HubQuizState.parseAiResponse(
+        '{"topic":"সালোকসংশ্লেষ","questions":${_quizJson.substring(_quizJson.indexOf('['), _quizJson.lastIndexOf(']') + 1)}}',
+        topic: 'fallback',
+        subject: 'Life Science',
+        source: 'chat',
+      );
+      expect(titled.topic, 'সালোকসংশ্লেষ');
+      expect(titled.subject, 'Life Science');
+      expect(titled.source, 'chat');
+      final junk = HubQuizState.parseAiResponse(
+        _quizJson,
+        topic: 'fallback',
+        subject: 'Life Science',
+        source: 'chat',
+      );
+      expect(junk.topic, 'fallback');
+      final round = HubQuizState.fromJson(junk.answer(1).next().toJson());
+      expect(round.subject, 'Life Science');
+      expect(round.source, 'chat');
+    });
+
+    test('turn replies and auto memories survive the session JSON', () {
+      final turn = HubChatTurn(
+        id: 'ask',
+        role: HubTurnRole.assistant,
+        content: hubQuizSubjectQuestionText(bn: true),
+        createdAt: DateTime(2026),
+        replies: <HubQuickReply>[
+          HubQuickReply(
+            label: 'ভৌতবিজ্ঞান',
+            prompt: hubQuizSubjectPromptText('ভৌতবিজ্ঞান', bn: true),
+          ),
+        ],
+      );
+      final back = HubChatTurn.fromJson(
+        Map<String, dynamic>.from(turn.toJson()),
+      );
+      expect(back.replies.single.label, 'ভৌতবিজ্ঞান');
+      expect(
+          HubChatTurn.fromJson(<String, dynamic>{'id': 'x', 'role': 'user'})
+              .replies,
+          isEmpty);
+      final mem = HubMemoryItem(
+        id: 'auto-quiz-1',
+        content: 'Quiz on "সাঁতার": played 5 questions, score 4/5',
+        category: HubMemoryCategory.activity,
+        auto: true,
+        subject: 'Physical Science',
+        createdAt: DateTime(2026, 12, 2, 14, 30),
+        updatedAt: DateTime(2026, 12, 2, 14, 30),
+      );
+      final memBack = HubMemoryItem.fromJson(
+        Map<String, dynamic>.from(mem.toJson()),
+      );
+      expect(memBack.auto, isTrue);
+      expect(memBack.subject, 'Physical Science');
+      expect(memBack.category, HubMemoryCategory.activity);
+      final manual = HubMemoryItem.fromJson(HubMemoryItem(
+              id: 'm',
+              content: 'c',
+              createdAt: DateTime(2026),
+              updatedAt: DateTime(2026))
+          .toJson());
+      expect(manual.auto, isFalse);
+    });
+
+    test('activity block: newest first, time-stamped, auto entries only', () {
+      final now = DateTime(2026, 12, 2, 14, 30);
+      var quiz = HubQuizState.parseAiResponse(_quizJson, topic: 'সাঁতার');
+      for (final choice in <int>[1, 0, 1, 1, 1]) {
+        quiz = quiz.answer(choice).next();
+      }
+      expect(quiz.resultsShown, isTrue);
+      final block = buildHubRecentActivityBlock(<HubMemoryItem>[
+        HubMemoryItem(
+          id: 'manual',
+          content: 'Prefers short answers',
+          createdAt: now,
+          updatedAt: now,
+        ),
+        HubMemoryItem(
+          id: 'auto-chat-1',
+          content: hubAutoChatMemoryContent(
+            subject: 'Life Science',
+            question: 'সালোকসংশ্লেষ বুঝিয়ে দাও',
+            answer: 'সালোকসংশ্লেষে ক্লোরোফিল সূর্যালোক শোষণ করে।',
+          ),
+          category: HubMemoryCategory.activity,
+          auto: true,
+          subject: 'Life Science',
+          createdAt: now.subtract(const Duration(minutes: 5)),
+          updatedAt: now,
+        ),
+        HubMemoryItem(
+          id: 'auto-quiz-2',
+          content: hubAutoQuizMemoryContent(quiz, subject: 'Physical Science'),
+          category: HubMemoryCategory.activity,
+          auto: true,
+          subject: 'Physical Science',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ]);
+      expect(block, contains('RECENT STUDY ACTIVITY'));
+      expect(block, contains('[2026-12-02 14:30] Quiz · Physical Science'));
+      expect(
+          block,
+          contains('played 5 questions, score 4/5; '
+              'missed "Which gas do plants absorb?"'));
+      expect(block, contains('[2026-12-02 14:25] Chat · Life Science'));
+      expect(block, isNot(contains('Prefers short answers')));
+      expect(block.indexOf('14:30'), lessThan(block.indexOf('14:25')));
+      expect(buildHubRecentActivityBlock(const <HubMemoryItem>[]), '');
+      final system = buildHubEffectiveSystemPrompt(
+        baseSystemPrompt: 'BASE',
+        selectedMemories: const <HubMemoryItem>[],
+        memoryEnabled: true,
+        recentActivityBlock: block,
+      );
+      expect(system, contains('BASE'));
+      expect(system, contains('RECENT STUDY ACTIVITY'));
+      expect(
+        buildHubEffectiveSystemPrompt(
+          baseSystemPrompt: 'BASE',
+          selectedMemories: const <HubMemoryItem>[],
+          memoryEnabled: false,
+          recentActivityBlock: block,
+        ),
+        'BASE',
+      );
     });
   });
 }

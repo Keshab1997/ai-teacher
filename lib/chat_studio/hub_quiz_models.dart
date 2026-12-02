@@ -19,10 +19,22 @@ class HubQuizState {
     this.answers = const <int, int>{},
     this.index = 0,
     this.resultsShown = false,
+    this.source = '',
+    this.subject = '',
   });
 
   /// Short topic label shown in the card header ("সাঁতার", "Photosynthesis").
   final String topic;
+
+  /// What the questions were built from — `chat` (Madam's explanation in this
+  /// conversation), `doc` (the open document) or `topic` (the named topic) —
+  /// kept for the automatic memory line so the model later knows what this
+  /// quiz followed.
+  final String source;
+
+  /// Subject the quiz was set in ('' when unknown); carried on the state so a
+  /// retry or a later bare request in a subject-less session stays on it.
+  final String subject;
   final List<HomeworkQuestion> questions;
 
   /// question id → chosen option index (only answered questions present).
@@ -63,6 +75,8 @@ class HubQuizState {
       questions: questions,
       answers: <int, int>{...answers, q.id: optionIndex},
       index: index,
+      source: source,
+      subject: subject,
     );
   }
 
@@ -81,6 +95,8 @@ class HubQuizState {
         answers: answers,
         index: questions.length - 1,
         resultsShown: true,
+        source: source,
+        subject: subject,
       );
     }
     return HubQuizState(
@@ -88,6 +104,8 @@ class HubQuizState {
       questions: questions,
       answers: answers,
       index: i,
+      source: source,
+      subject: subject,
     );
   }
 
@@ -108,7 +126,12 @@ class HubQuizState {
         explanation: q.explanation,
       ));
     }
-    return HubQuizState(topic: topic, questions: reshuffled);
+    return HubQuizState(
+      topic: topic,
+      questions: reshuffled,
+      source: source,
+      subject: subject,
+    );
   }
 
   /// Compact transcript line the model receives for this turn on later calls.
@@ -171,6 +194,8 @@ class HubQuizState {
         'answers': answers.map((k, v) => MapEntry('$k', v)),
         'index': index,
         if (resultsShown) 'results_shown': true,
+        if (source.isNotEmpty) 'source': source,
+        if (subject.isNotEmpty) 'subject': subject,
       };
 
   factory HubQuizState.fromJson(Map<String, dynamic> json) {
@@ -216,6 +241,8 @@ class HubQuizState {
       answers: answers,
       index: index,
       resultsShown: json['results_shown'] == true,
+      source: json['source'] as String? ?? '',
+      subject: json['subject'] as String? ?? '',
     );
   }
 
@@ -223,7 +250,12 @@ class HubQuizState {
   /// optional ```json fence, 2–4 distinct options per question (the prompt
   /// asks for 4), any id order (renumbered 1..n), and a missing explanation.
   /// Throws [FormatException] when there is nothing usable.
-  static HubQuizState parseAiResponse(String raw, {required String topic}) {
+  static HubQuizState parseAiResponse(
+    String raw, {
+    required String topic,
+    String subject = '',
+    String source = '',
+  }) {
     Map<String, dynamic> decoded;
     try {
       decoded = homeworkJson(raw);
@@ -268,6 +300,19 @@ class HubQuizState {
     if (questions.length < 2) {
       throw const FormatException('Quiz JSON had fewer than 2 usable MCQs');
     }
-    return HubQuizState(topic: topic, questions: questions);
+    // The model may title the quiz (useful when the request named no topic and
+    // the lesson did); anything long or junk-looking is ignored.
+    final rawTitle = decoded['topic'];
+    var title = topic.trim();
+    if (rawTitle is String) {
+      final t = rawTitle.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (t.isNotEmpty && t.length <= 60) title = t;
+    }
+    return HubQuizState(
+      topic: title,
+      questions: questions,
+      subject: subject,
+      source: source,
+    );
   }
 }

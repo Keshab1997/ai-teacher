@@ -63,7 +63,15 @@ Published automatically from `site/` via `.github/workflows/publish-landing.yml`
    grading, explanation after each answer, score card, play-again with
    reshuffled options, "practice my misses", branded WhatsApp score card).
    Every Madam reply gets one-tap follow-ups (simpler / example / exam tip /
-   quiz); long bubbles collapse and open in a full-screen reader.
+   quiz). A quiz is never random: it is set on the topic you typed, else on
+   Madam's explanation just above, else on the open document or the session
+   subject — and in a fresh subject-less chat Madam first asks "কোন বিষয়ে
+   খেলবে?" with subject chips (no credit until you pick). Long bubbles render
+   in full (no "show more"); a ⤢ button opens the same text in a full-screen
+   reader. Every finished explanation and every quiz result is logged locally
+   with its time (listed as "auto log" in Chat Studio's Long-Term Memory
+   sheet) and travels with the next prompt as a "recent activity" block, so
+   Madam recalls what was discussed and when without a manual pin.
 
 ## Run
 

@@ -2,6 +2,7 @@ import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:flutter/material.dart';
 
 import '../services/pdf_import_service.dart';
+import '../services/subject_catalog.dart';
 import '../theme/app_theme.dart';
 import '../widgets/lesson_rich_text.dart';
 import 'hub_chat_controller.dart';
@@ -885,7 +886,9 @@ Future<void> showHubMemorySheet({
                         ),
                       Wrap(
                         spacing: 6,
-                        children: HubMemoryCategory.values.map((c) {
+                        children: HubMemoryCategory.values
+                            .where((c) => c != HubMemoryCategory.activity)
+                            .map((c) {
                           return ChoiceChip(
                             label: Text(
                               c.label(isBangla),
@@ -935,8 +938,8 @@ Future<void> showHubMemorySheet({
                                 padding: const EdgeInsets.all(20),
                                 child: Text(
                                   isBangla
-                                      ? 'এখনো কোনো মেমরি নেই। চ্যাট থেকে পিন করো বা উপরে লেখো।'
-                                      : 'No saved memories yet. Add one above or pin any chat reply.',
+                                      ? 'এখনো কোনো মেমরি নেই। প্রতিটা ব্যাখ্যা ও quiz নিজে থেকে এখানে জমে — চাইলে পিন করো বা উপরে লেখো।'
+                                      : 'No saved memories yet. Every explanation and quiz is logged here automatically; you can also pin a reply or add one above.',
                                   textAlign: TextAlign.center,
                                 ),
                               )
@@ -958,7 +961,11 @@ Future<void> showHubMemorySheet({
                                       style: const TextStyle(fontSize: 13),
                                     ),
                                     subtitle: Text(
-                                      m.category.label(isBangla),
+                                      m.auto
+                                          ? '${isBangla ? 'অটো লগ' : 'Auto log'} · '
+                                              '${hubMemoryTimeStamp(m.createdAt)}'
+                                              '${m.subject.isEmpty ? '' : ' · ${SubjectCatalog.label(m.subject, isBangla)}'}'
+                                          : m.category.label(isBangla),
                                       style: const TextStyle(fontSize: 11),
                                     ),
                                     trailing: IconButton(

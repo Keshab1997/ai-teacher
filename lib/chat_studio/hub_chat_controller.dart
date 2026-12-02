@@ -11,6 +11,7 @@ import '../models/teacher_answer.dart';
 import '../services/ai_teacher_service.dart';
 import '../services/pdf_import_service.dart';
 import '../services/scan_store.dart';
+import '../services/subject_catalog.dart';
 import 'hub_chat_engine.dart';
 import 'hub_chat_models.dart';
 import 'hub_quiz_models.dart';
@@ -23,6 +24,7 @@ class HubChatStudioController extends ChangeNotifier {
     required this.languageResolver,
     required this.isBanglaResolver,
     this.studentContextResolver,
+    this.quizSubjectChoicesResolver,
     this.initialSubject = '',
     int initialContextWindowTurns = 10,
     bool initialEcoMode = false,
@@ -37,6 +39,11 @@ class HubChatStudioController extends ChangeNotifier {
   final String Function() languageResolver;
   final bool Function() isBanglaResolver;
   final String? Function()? studentContextResolver;
+
+  /// Subject names (canonical English) Madam offers as chips when a quiz is
+  /// requested in a chat with no subject and no lesson yet — the student's own
+  /// subjects, else the board's suggestions.
+  final List<String> Function()? quizSubjectChoicesResolver;
   final String initialSubject;
 
   SharedPreferences? _prefs;
@@ -161,10 +168,24 @@ class HubChatStudioController extends ChangeNotifier {
     await p.setString(_sessionsKey, jsonEncode(trimmed));
   }
 
+  static const int _maxAutoMemories = 60;
+
+  /// Hand-written pins are kept (up to 120); the app's own activity log only
+  /// keeps its newest [_maxAutoMemories] entries so it never crowds them out.
+  /// The result is newest first, whatever order the list grew in.
+  List<HubMemoryItem> _trimmedMemories() {
+    final manual = _memories.where((m) => !m.auto).take(120).toList();
+    final auto = _memories.where((m) => m.auto).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return <HubMemoryItem>[...manual, ...auto.take(_maxAutoMemories)]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
   Future<void> _persistMemories() async {
     final p = _prefs;
     if (p == null) return;
-    final trimmed = _memories.take(120).map((m) => m.toJson()).toList();
+    _memories = _trimmedMemories();
+    final trimmed = _memories.map((m) => m.toJson()).toList();
     await p.setString(_memoriesKey, jsonEncode(trimmed));
   }
 
@@ -203,7 +224,7 @@ class HubChatStudioController extends ChangeNotifier {
       ecoMode: _ecoMode,
     );
     final mem = selectRelevantHubMemories(
-      memories: _memories,
+      memories: manualMemories,
       query: draftQuery,
       enabled: _memoryEnabled,
       smartFilterEnabled: _smartMemoryFilter || _ecoMode,
@@ -453,6 +474,71 @@ class HubChatStudioController extends ChangeNotifier {
       category: turn.role == HubTurnRole.user
           ? HubMemoryCategory.profile
           : HubMemoryCategory.general,
+    );
+  }
+
+  /// Hand-written pins only — the automatic activity log travels in its own
+  /// always-on block, so it is excluded from the BM25 selection.
+  List<HubMemoryItem> get manualMemories => <HubMemoryItem>[
+        for (final m in _memories)
+          if (!m.auto) m
+      ];
+
+  /// Writes or refreshes one entry of the automatic activity log (what was
+  /// explained, which quiz was played) — no notice, nothing for the student
+  /// to do. [id] is deterministic (`auto-chat-<turn id>` /
+  /// `auto-quiz-<turn id>`), so replaying a quiz updates its line instead of
+  /// piling up duplicates.
+  void _rememberAuto({
+    required String id,
+    required String subject,
+    required String content,
+  }) {
+    final clean = content.trim();
+    if (clean.isEmpty) return;
+    final now = DateTime.now();
+    final idx = _memories.indexWhere((m) => m.id == id);
+    if (idx >= 0) {
+      _memories = List<HubMemoryItem>.from(_memories)
+        ..[idx] = _memories[idx].copyWith(content: clean, updatedAt: now);
+    } else {
+      _memories = <HubMemoryItem>[
+        HubMemoryItem(
+          id: id,
+          content: clean,
+          category: HubMemoryCategory.activity,
+          enabled: true,
+          createdAt: now,
+          updatedAt: now,
+          auto: true,
+          subject: subject.trim(),
+        ),
+        ..._memories,
+      ];
+    }
+    unawaited(_persistMemories());
+    _safeNotify();
+  }
+
+  /// After a reply lands: log the exchange (question + compact answer) once
+  /// per assistant turn. One-line acknowledgements are not lessons and are
+  /// skipped. Honours the Long-Term Memory switch like everything else.
+  void _autoRememberLastExchange() {
+    if (!_memoryEnabled || _turns.length < 2) return;
+    final answer = _turns.last;
+    final question = _turns[_turns.length - 2];
+    if (answer.role != HubTurnRole.assistant || answer.quiz != null) return;
+    if (question.role != HubTurnRole.user) return;
+    final compact = compactHubAssistantReplyText(answer.content, maxChars: 240);
+    if (compact.length < 40) return;
+    _rememberAuto(
+      id: 'auto-chat-${answer.id}',
+      subject: _activeSubject,
+      content: hubAutoChatMemoryContent(
+        subject: _activeSubject,
+        question: question.content,
+        answer: compact,
+      ),
     );
   }
 
@@ -797,14 +883,59 @@ class HubChatStudioController extends ChangeNotifier {
     final displayPrompt = request.isNotEmpty
         ? request
         : (bn ? '🎮 কুইজ খেলব!' : "🎮 Let's play a quiz!");
+    final base = baseTurns ?? _turns;
+
+    // Where the questions come from, in order: the topic the student typed,
+    // the explanation Madam just gave in this chat, the open document, the
+    // session subject. If none exists (bare "গেম খেলি" in a fresh, subject-less
+    // chat) Madam asks which subject instead of inventing a random quiz — no
+    // model call and no credit until the student picks one.
+    final typedTopic = (topicOverride?.trim().isNotEmpty == true)
+        ? topicOverride!.trim()
+        : hubQuizTopicLabel(deriveHubQuizTopic(request));
+    final taught = hubQuizTaughtContext(base);
+    final hasDoc = _docPages.isNotEmpty;
+    // A subject picked earlier in this chat (chip or typed) still counts.
+    final priorSubject = <String>[
+      _activeSubject.trim(),
+      _lastQuizSubject(base),
+    ].firstWhere((v) => v.isNotEmpty, orElse: () => '');
+    if (hubQuizNeedsSubjectChoice(
+      topic: typedTopic,
+      subject: priorSubject,
+      hasDoc: hasDoc,
+      hasTaughtContext: !taught.isEmpty,
+    )) {
+      _askQuizSubject();
+      return;
+    }
     if (beforeSendGate != null) {
       final allowed = await beforeSendGate();
       if (!allowed) return;
     }
 
-    final topic = (topicOverride?.trim().isNotEmpty == true)
-        ? topicOverride!.trim()
-        : deriveHubQuizTopic(request, subject: _activeSubject);
+    final knownSubjects =
+        quizSubjectChoicesResolver?.call() ?? const <String>[];
+    final topicSubject = hubQuizSubjectFromTopic(typedTopic, knownSubjects);
+    // "ভৌতবিজ্ঞান নিয়ে গেম খেলি" in a subject-less chat names the subject:
+    // adopt it so the session (and every later quiz) stays on it.
+    if (_activeSubject.trim().isEmpty && topicSubject.isNotEmpty) {
+      setSubject(topicSubject);
+    }
+    final subject = <String>[
+      _activeSubject.trim(),
+      topicSubject,
+      _lastQuizSubject(base),
+    ].firstWhere((v) => v.isNotEmpty, orElse: () => '');
+    final topic = typedTopic.isNotEmpty
+        ? typedTopic
+        : (!taught.isEmpty
+            ? taught.label
+            : (subject.isNotEmpty ? subject : (bn ? 'ডকুমেন্ট' : 'Document')));
+    // `chat` = built on Madam's explanation above, `doc` = the open document.
+    final source = typedTopic.isNotEmpty
+        ? 'topic'
+        : (!taught.isEmpty ? 'chat' : (hasDoc ? 'doc' : 'topic'));
     final docPacket = _docPages.isNotEmpty
         ? buildHubDocContextPacket(
             pages: _docPages,
@@ -817,7 +948,7 @@ class HubChatStudioController extends ChangeNotifier {
 
     final sessionIdForSend = _activeSessionId;
     final nextTurns = <HubChatTurn>[
-      ...(baseTurns ?? _turns),
+      ...base,
       HubChatTurn(
         id: ScanStore.newId(),
         role: HubTurnRole.user,
@@ -833,14 +964,23 @@ class HubChatStudioController extends ChangeNotifier {
     unawaited(_commitSession(sessionIdForSend, nextTurns, displayPrompt));
 
     final studentCtx = studentContextResolver?.call()?.trim() ?? '';
+    // An open document wins (page-cited, bigger budget); otherwise the quiz
+    // is set on Madam's own explanation so it tests exactly what was taught.
+    final lessonBlock = hasLesson
+        ? 'LESSON DATA:\n${docPacket!.contextBlock}'
+        : (taught.isEmpty
+            ? ''
+            : 'LESSON DATA (your own explanation from this chat — ask ONLY '
+                'about what it taught):\n${taught.block}');
     final apiMessages = <AiMessage>[
       AiMessage.system(
         buildHubQuizSystemPrompt(
           language: languageResolver(),
-          subject: _activeSubject,
+          subject: subject,
           studentContext: studentCtx,
           topic: topic,
           questionCount: HubQuizState.defaultQuestionCount,
+          fromChatLesson: !hasLesson && !taught.isEmpty,
           missedFocus: <String>[
             for (final q in missed)
               if (q.correctIndex != null && q.correctIndex! < q.options.length)
@@ -849,8 +989,8 @@ class HubChatStudioController extends ChangeNotifier {
         ),
       ),
       AiMessage.user(
-        hasLesson
-            ? 'LESSON DATA:\n${docPacket!.contextBlock}'
+        lessonBlock.isNotEmpty
+            ? '$lessonBlock\n\nTOPIC: $topic'
             : 'TOPIC: $topic\nNo lesson text supplied — build the quiz from '
                 'accurate, class-appropriate knowledge of this topic.',
       ),
@@ -878,6 +1018,8 @@ class HubChatStudioController extends ChangeNotifier {
         topic: topic,
         bn: bn,
         meta: meta,
+        subject: subject,
+        source: source,
       );
       _turns = <HubChatTurn>[...nextTurns, quizTurn];
       await _commitSession(sessionIdForSend, _turns, displayPrompt);
@@ -897,6 +1039,49 @@ class HubChatStudioController extends ChangeNotifier {
     }
   }
 
+  /// Subject of the most recent quiz in [turns], '' when none — keeps a bare
+  /// "আবার খেলি" on the same subject in a chat that never had one.
+  static String _lastQuizSubject(List<HubChatTurn> turns) {
+    for (var i = turns.length - 1; i >= 0; i--) {
+      final q = turns[i].quiz;
+      if (q != null && q.subject.isNotEmpty) return q.subject;
+    }
+    return '';
+  }
+
+  /// Madam asks "কোন বিষয়ে খেলবে?" with the student's subjects as chips —
+  /// purely local: no model call, no credit. Each chip sends a normal quiz
+  /// request for that subject, which then goes through the usual gate.
+  void _askQuizSubject() {
+    final bn = isBanglaResolver();
+    final choices = (quizSubjectChoicesResolver?.call() ?? const <String>[])
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .take(8)
+        .toList();
+    final replies = <HubQuickReply>[
+      for (final s in choices)
+        HubQuickReply(
+          label: SubjectCatalog.label(s, bn),
+          prompt: hubQuizSubjectPromptText(SubjectCatalog.label(s, bn), bn: bn),
+        ),
+    ];
+    _turns = <HubChatTurn>[
+      ..._turns,
+      HubChatTurn(
+        id: ScanStore.newId(),
+        role: HubTurnRole.assistant,
+        content: hubQuizSubjectQuestionText(bn: bn),
+        createdAt: DateTime.now(),
+        replies: replies,
+      ),
+    ];
+    _safeNotify();
+    unawaited(
+      _commitSession(_activeSessionId, _turns, bn ? 'কুইজ খেলব' : 'Play quiz'),
+    );
+  }
+
   /// Parses the JSON-only quiz reply into the assistant turn that carries the
   /// card. When Madam answered in prose instead of JSON the prose is shown as
   /// a normal reply rather than an error — the 🎮 chip is the one-tap retry.
@@ -905,9 +1090,16 @@ class HubChatStudioController extends ChangeNotifier {
     required String topic,
     required bool bn,
     required HubTurnMeta meta,
+    String subject = '',
+    String source = '',
   }) {
     try {
-      final quiz = HubQuizState.parseAiResponse(text, topic: topic);
+      final quiz = HubQuizState.parseAiResponse(
+        text,
+        topic: topic,
+        subject: subject,
+        source: source,
+      );
       return HubChatTurn(
         id: ScanStore.newId(),
         role: HubTurnRole.assistant,
@@ -993,6 +1185,17 @@ class HubChatStudioController extends ChangeNotifier {
       apiText: next.apiSummary(bn: isBanglaResolver()),
     );
     _turns = List<HubChatTurn>.from(_turns)..[idx] = updated;
+    // The scorecard is the moment a quiz becomes "played": log it (score and
+    // misses included) so Madam knows later what was practised and when.
+    if (_memoryEnabled && next.resultsShown && !quiz.resultsShown) {
+      final subject =
+          next.subject.isNotEmpty ? next.subject : _activeSubject.trim();
+      _rememberAuto(
+        id: 'auto-quiz-${updated.id}',
+        subject: subject,
+        content: hubAutoQuizMemoryContent(next, subject: subject),
+      );
+    }
     _safeNotify();
     unawaited(_commitSession(_activeSessionId, _turns, ''));
   }
@@ -1132,7 +1335,7 @@ class HubChatStudioController extends ChangeNotifier {
         : cleanHistory;
 
     final memSel = selectRelevantHubMemories(
-      memories: _memories,
+      memories: manualMemories,
       query: cleanPrompt,
       enabled: _memoryEnabled,
       smartFilterEnabled: _smartMemoryFilter || _ecoMode,
@@ -1147,10 +1350,13 @@ class HubChatStudioController extends ChangeNotifier {
       if (subjLine.isNotEmpty) subjLine.trim(),
     ].join('\n');
 
+    // What was discussed / played and when — always along, newest first,
+    // so Madam can pick up yesterday's lesson without the student pinning it.
     final effectiveSystem = buildHubEffectiveSystemPrompt(
       baseSystemPrompt: baseSystem,
       selectedMemories: memSel.selected,
       memoryEnabled: _memoryEnabled,
+      recentActivityBlock: buildHubRecentActivityBlock(_memories),
     );
 
     final histRes = buildHubOptimizedHistoryMessages(
@@ -1313,6 +1519,7 @@ class HubChatStudioController extends ChangeNotifier {
       if (!_stoppedManually) {
         _sending = false;
         await _commitSession(sessionIdForSend, _turns, cleanPrompt);
+        _autoRememberLastExchange();
         _safeNotify();
       }
       return;
@@ -1348,6 +1555,7 @@ class HubChatStudioController extends ChangeNotifier {
       );
       _turns = <HubChatTurn>[...nextTurns, finalTurn];
       await _commitSession(sessionIdForSend, _turns, cleanPrompt);
+      _autoRememberLastExchange();
     } catch (e) {
       _turns = <HubChatTurn>[
         ...nextTurns,
