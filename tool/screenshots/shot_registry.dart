@@ -262,6 +262,17 @@ final List<Shot> shots = <Shot>[
     },
     build: () => const ChatStudioScreen(),
   ),
+  // The same quiz finished: score card with play-again / practice-my-misses /
+  // share, plus the follow-up chips under the newest reply.
+  Shot(
+    name: 'chat_quiz_result_bangla',
+    dark: false,
+    preferences: <String, Object>{
+      'ai_teacher_hub_sessions_v1':
+          jsonEncode(<Object>[_quizShotSession(results: true).toJson()]),
+    },
+    build: () => const ChatStudioScreen(),
+  ),
   Shot(
     name: 'settings',
     build: () => SettingsScreen(
@@ -315,13 +326,17 @@ const String _shotQuizJson = '{"questions":['
     ']}';
 
 /// A saved Chat Studio session frozen mid-quiz for the `chat_quiz_bangla` shot.
-HubChatSession _quizShotSession() {
+HubChatSession _quizShotSession({bool results = false}) {
   final now = DateTime(2026, 12, 2, 14, 36);
-  final quiz =
-      HubQuizState.parseAiResponse(_shotQuizJson, topic: 'সালোকসংশ্লেষ')
-          .answer(2)
-          .next()
-          .answer(0);
+  var quiz = HubQuizState.parseAiResponse(_shotQuizJson, topic: 'সালোকসংশ্লেষ');
+  if (results) {
+    // 2 right, 3 wrong: every result-card button has something to show.
+    for (final pick in <int>[2, 0, 1, 3, 2]) {
+      quiz = quiz.answer(pick).next();
+    }
+  } else {
+    quiz = quiz.answer(2).next().answer(0);
+  }
   return HubChatSession(
     id: 'shot-quiz',
     title: 'সালোকসংশ্লেষ কুইজ',

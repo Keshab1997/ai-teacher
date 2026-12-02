@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
@@ -24,6 +25,7 @@ import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
 import 'package:smart_onboarding_kit/smart_onboarding_kit.dart';
 import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
+import 'package:smart_share_card/smart_share_card.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 const String kQuizJson = '{"questions":['
@@ -49,6 +51,7 @@ class _QuizTeacher extends AiTeacherService {
   int quizCalls = 0;
   int streamCalls = 0;
   List<AiMessage>? lastStreamMessages;
+  List<AiMessage>? lastQuizMessages;
   String quizReply = kQuizJson;
 
   @override
@@ -62,6 +65,7 @@ class _QuizTeacher extends AiTeacherService {
     AiModelTier modelTier = AiModelTier.fast,
   }) async {
     quizCalls++;
+    lastQuizMessages = messages;
     return AiChatResponse(
       text: quizReply,
       model: 'gemini-test',
@@ -92,6 +96,12 @@ class _QuizTeacher extends AiTeacherService {
       type: AiStreamEventType.delta,
       delta: 'Carbon dioxide is used because',
       accumulatedText: 'Carbon dioxide is used because',
+    ));
+    controller.add(const AiStreamEvent(
+      type: AiStreamEventType.done,
+      accumulatedText: 'Carbon dioxide is used because chlorophyll needs it.',
+      provider: 'google',
+      model: 'gemini-test',
     ));
     unawaited(controller.close());
     return controller.stream;
@@ -168,6 +178,10 @@ void main() {
     var nexts = 0;
     var restarts = 0;
     var explains = 0;
+    var retries = 0;
+    var shares = 0;
+    String? sharedCaption;
+    int? sharedBytes;
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
@@ -188,6 +202,8 @@ void main() {
                   },
                   onRestart: () => restarts++,
                   onExplainMissed: () => explains++,
+                  onRetryMissed: () => retries++,
+                  onShare: () => shares++,
                 ),
               );
             },
@@ -217,6 +233,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(nexts, 1);
     expect(find.text('প্রশ্ন ২/৩'), findsOneWidget);
+
+    // Q2 wrong, Q3 right → scorecard with the miss-driven retry + share.
+    await tester.tap(_option(2, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('hub-quiz-next')));
+    await tester.pumpAndSettle();
+    await tester.tap(_option(3, 1));
+    await tester.pumpAndSettle();
+    expect(find.text('ফলাফল দেখো'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('hub-quiz-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('৩-এর মধ্যে ২'), findsOneWidget);
+    expect(find.text('ভুলগুলো দিয়ে নতুন quiz'), findsOneWidget);
+    expect(find.text('আরেকটা টিপস দাও'), findsNothing);
+    await tester
+        .tap(find.byKey(const ValueKey<String>('hub-quiz-retry-missed')));
+    expect(retries, 1);
+    await tester.tap(find.byKey(const ValueKey<String>('hub-quiz-share')));
+    await tester.pumpAndSettle();
+    expect(shares, 1);
+
+    // Share sheet: branded card preview + both exits; sender is faked so no
+    // plugin is touched.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => TextButton(
+              onPressed: () => showHubQuizShareSheet(
+                ctx,
+                quiz: quiz,
+                isBangla: true,
+                sender: (png, caption) async {
+                  sharedCaption = caption;
+                  sharedBytes = png.length;
+                },
+                capture: (_) async => Uint8List.fromList(<int>[1, 2, 3]),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ScoreShareCard), findsOneWidget);
+    expect(find.text('২/৩'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey<String>('hub-quiz-share-send')));
+    await tester.pumpAndSettle();
+    expect(sharedCaption, contains('২/৩'));
+    expect(sharedCaption, contains('AI Teacher'));
+    expect(sharedBytes, 3);
+    expect(find.byType(ScoreShareCard), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
@@ -309,6 +381,141 @@ void main() {
     expect(sent, isNot(contains('Which gas')));
     expect(
         find.textContaining('Carbon dioxide is used because'), findsOneWidget);
+
+    // Quick replies sit under the newest reply only. Not tapped here: the
+    // free tier allows 2 doubts/day and this test already spent both (quiz +
+    // explanation). Routing is covered by the next test.
+    expect(find.byKey(const ValueKey<String>('studio-quick-replies')),
+        findsOneWidget);
+    expect(find.text('আরও সহজ করো'), findsOneWidget);
+    expect(find.text('🎮 Quiz খেলো'), findsOneWidget);
+  });
+
+  testWidgets(
+      'quick replies under the latest reply: quiz chip → quiz card, others → chat',
+      (WidgetTester tester) async {
+    final ai = _QuizTeacher();
+    final now = DateTime(2026, 12, 2);
+    final session = HubChatSession(
+      id: 's-qr',
+      title: 'Quick replies',
+      createdAt: now,
+      updatedAt: now,
+      messages: <HubChatTurn>[
+        HubChatTurn(
+          id: 'u1',
+          role: HubTurnRole.user,
+          content: 'সালোকসংশ্লেষ কী?',
+          createdAt: now,
+        ),
+        HubChatTurn(
+          id: 'a1',
+          role: HubTurnRole.assistant,
+          content:
+              'সালোকসংশ্লেষ হলো সবুজ উদ্ভিদের আলো থেকে খাদ্য তৈরির প্রক্রিয়া।',
+          createdAt: now,
+          meta: const HubTurnMeta(model: 'gemini-test'),
+        ),
+      ],
+    );
+    final services = await _services(ai);
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'ai_teacher_hub_sessions_v1': jsonEncode(<Object>[session.toJson()]),
+    });
+    await tester.pumpWidget(_app(services));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('studio-quick-replies')),
+        findsOneWidget);
+    for (var i = 0; i < 4; i++) {
+      expect(find.byKey(ValueKey<String>('studio-quick-reply-$i')),
+          findsOneWidget);
+    }
+    expect(find.text('আরও সহজ করো'), findsOneWidget);
+    expect(find.text('উদাহরণ দাও'), findsOneWidget);
+    expect(find.text('পরীক্ষার টিপস'), findsOneWidget);
+
+    // The quiz chip is one JSON call → a card, not a streamed reply.
+    final quizChip = find.text('🎮 Quiz খেলো');
+    await tester.ensureVisible(quizChip);
+    await tester.pumpAndSettle();
+    await tester.tap(quizChip);
+    await tester.pumpAndSettle();
+    expect(ai.quizCalls, 1);
+    expect(ai.streamCalls, 0);
+    expect(find.byKey(const ValueKey<String>('hub-quiz-card')), findsOneWidget);
+    // Now the newest turn is the quiz card: the row stays, minus the quiz
+    // chip (the card has its own buttons).
+    expect(find.text('🎮 Quiz খেলো'), findsNothing);
+    expect(find.text('আরও সহজ করো'), findsOneWidget);
+
+    // A plain chip is a normal chat turn carrying its prompt.
+    final simpler = find.text('আরও সহজ করো');
+    await tester.ensureVisible(simpler);
+    await tester.pumpAndSettle();
+    await tester.tap(simpler);
+    await tester.pumpAndSettle();
+    expect(ai.quizCalls, 1);
+    expect(ai.streamCalls, 1);
+    final sent = ai.lastStreamMessages!
+        .where((m) => m.role == 'user')
+        .map((m) => m.content ?? '')
+        .join('\n');
+    expect(sent, contains('আরও সহজ করে'));
+  });
+
+  testWidgets('result card: "ভুলগুলো দিয়ে নতুন quiz" rebuilds on the misses',
+      (WidgetTester tester) async {
+    final ai = _QuizTeacher();
+    final services = await _services(ai);
+    await tester.pumpWidget(_app(services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('studio-quiz-chip')));
+    await tester.pumpAndSettle();
+
+    // Q1 wrong (0), Q2 + Q3 right.
+    for (final (q, pick) in <(int, int)>[(1, 0), (2, 2), (3, 1)]) {
+      await tester.ensureVisible(_option(q, pick));
+      await tester.pumpAndSettle();
+      await tester.tap(_option(q, pick));
+      await tester.pumpAndSettle();
+      final next = find.byKey(const ValueKey<String>('hub-quiz-next'));
+      await tester.ensureVisible(next);
+      await tester.pumpAndSettle();
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('৩-এর মধ্যে ২'), findsOneWidget);
+    expect(find.text('ভুলগুলো দিয়ে নতুন quiz'), findsOneWidget);
+
+    final retry = find.byKey(const ValueKey<String>('hub-quiz-retry-missed'));
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+
+    expect(ai.quizCalls, 2);
+    expect(ai.streamCalls, 0);
+    final sent = ai.lastQuizMessages!.map((m) => m.content ?? '').join('\n');
+    expect(sent, contains('PREVIOUSLY GOT THESE WRONG'));
+    expect(sent, contains('সাঁতারে কোন চালে'));
+    expect(sent, contains('correct answer: ব্রেস্টস্ট্রোক'));
+    expect(sent, isNot(contains('Which gas do plants absorb')));
+    // The retry's user bubble has scrolled out of the built viewport
+    // (ListView.builder), so read it back from the persisted session.
+    final prefs = await SharedPreferences.getInstance();
+    final stored = (jsonDecode(prefs.getString('ai_teacher_hub_sessions_v1')!)
+            as List<dynamic>)
+        .first as Map<String, dynamic>;
+    final lastUserTurn = ((stored['messages'] as List<dynamic>)
+        .cast<Map<String, dynamic>>()
+        .lastWhere((t) => t['role'] == 'user'))['content'] as String;
+    expect(lastUserTurn, contains('quiz দাও'));
+    // The old card is above the built viewport; the visible one is the new
+    // quiz, back at question 1 with a fresh score of 0.
+    expect(find.byKey(const ValueKey<String>('hub-quiz-card')), findsOneWidget);
+    expect(find.text('প্রশ্ন ১/৩'), findsOneWidget);
+    expect(find.text('⭐ ০'), findsOneWidget);
   });
 
   testWidgets('typing "গেম খেলি" routes to a quiz; a plain doubt does not',

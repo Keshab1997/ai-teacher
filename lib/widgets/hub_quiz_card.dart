@@ -1,10 +1,46 @@
+import 'dart:io';
+
 import 'package:bangla_kit/bangla_kit.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:smart_share_card/smart_share_card.dart';
 
+import '../app_config.dart';
 import '../chat_studio/hub_quiz_models.dart';
 import '../models/homework_task.dart';
 import '../theme/app_theme.dart';
 import 'lesson_rich_text.dart';
+
+/// Hands the rendered PNG + caption to the OS share sheet (WhatsApp, Status,
+/// Telegram…). Swappable so a widget test never touches a plugin.
+typedef HubQuizShareSender = Future<void> Function(
+    Uint8List png, String caption);
+
+/// Rasterises the preview card. Swappable for the same reason (`toImage` needs
+/// a real event loop, which widget tests do not have).
+typedef HubQuizCardCapture = Future<Uint8List?> Function(
+    SmartShareCardController controller);
+
+Future<Uint8List?> captureHubQuizCard(SmartShareCardController controller) =>
+    controller.capturePng(pixelRatio: 3);
+
+Future<void> shareHubQuizPng(Uint8List png, String caption) async {
+  final dir = await getTemporaryDirectory();
+  final file = File(
+    '${dir.path}${Platform.pathSeparator}'
+    'deepa_quiz_score_${DateTime.now().millisecondsSinceEpoch}.png',
+  );
+  await file.writeAsBytes(png, flush: true);
+  await SharePlus.instance.share(
+    ShareParams(
+      files: <XFile>[XFile(file.path, mimeType: 'image/png')],
+      text: caption,
+      title: AppConfig.appName,
+    ),
+  );
+}
 
 /// Tappable MCQ card rendered under Deepa Madam's bubble when a turn carries
 /// a [HubQuizState]. Options are buttons, grading is instant and local, and
@@ -18,6 +54,8 @@ class HubQuizCard extends StatelessWidget {
     required this.onNext,
     required this.onRestart,
     required this.onExplainMissed,
+    required this.onRetryMissed,
+    required this.onShare,
   });
 
   final HubQuizState quiz;
@@ -26,6 +64,8 @@ class HubQuizCard extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onRestart;
   final VoidCallback onExplainMissed;
+  final VoidCallback onRetryMissed;
+  final VoidCallback onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +101,8 @@ class HubQuizCard extends StatelessWidget {
               isBangla: isBangla,
               onRestart: onRestart,
               onExplainMissed: onExplainMissed,
+              onRetryMissed: onRetryMissed,
+              onShare: onShare,
             )
           else
             _Question(
@@ -307,12 +349,16 @@ class _Result extends StatelessWidget {
     required this.isBangla,
     required this.onRestart,
     required this.onExplainMissed,
+    required this.onRetryMissed,
+    required this.onShare,
   });
 
   final HubQuizState quiz;
   final bool isBangla;
   final VoidCallback onRestart;
   final VoidCallback onExplainMissed;
+  final VoidCallback onRetryMissed;
+  final VoidCallback onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -391,6 +437,21 @@ class _Result extends StatelessWidget {
               onPressed: onRestart,
               icon: const Icon(Icons.replay_rounded, size: 17),
               label: Text(isBangla ? 'আবার খেলো' : 'Play again'),
+            ),
+            if (quiz.missed.isNotEmpty)
+              OutlinedButton.icon(
+                key: const ValueKey<String>('hub-quiz-retry-missed'),
+                onPressed: onRetryMissed,
+                icon: const Icon(Icons.track_changes_rounded, size: 17),
+                label: Text(
+                  isBangla ? 'ভুলগুলো দিয়ে নতুন quiz' : 'Practice my misses',
+                ),
+              ),
+            OutlinedButton.icon(
+              key: const ValueKey<String>('hub-quiz-share'),
+              onPressed: onShare,
+              icon: const Icon(Icons.ios_share_rounded, size: 17),
+              label: Text(isBangla ? 'শেয়ার করো' : 'Share score'),
             ),
             FilledButton.icon(
               key: const ValueKey<String>('hub-quiz-explain'),
@@ -521,4 +582,120 @@ class _OptionTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Preview of the branded score card plus the two ways out of it: the OS
+/// share sheet (WhatsApp/Status get the PNG) or the caption on the clipboard.
+Future<void> showHubQuizShareSheet(
+  BuildContext context, {
+  required HubQuizState quiz,
+  required bool isBangla,
+  HubQuizShareSender? sender,
+  HubQuizCardCapture? capture,
+}) {
+  final controller = SmartShareCardController();
+  const playUrl =
+      'https://play.google.com/store/apps/details?id=${AppConfig.packageId}';
+  String n(int v) => isBangla ? BanglaDigits.toBangla(v) : '$v';
+  final total = quiz.questions.length;
+  final score = quiz.score;
+  final scoreText = '${n(score)}/${n(total)}';
+  final accuracy = total == 0 ? 0 : (score * 100 / total).round();
+
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (BuildContext sheetContext) {
+      final caption = ShareCardCaption.score(
+        appName: AppConfig.appName,
+        scoreText: scoreText,
+        quizTitle: quiz.topic,
+        playStoreUrl: playUrl,
+        bangla: isBangla,
+      );
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SmartShareCardCanvas(
+              key: const ValueKey<String>('hub-quiz-share-canvas'),
+              controller: controller,
+              child: ScoreShareCard(
+                brand: ShareCardBrand(
+                  appName: AppConfig.appName,
+                  tagline: isBangla
+                      ? 'দীপা ম্যাডামের সাথে পড়া ও কুইজ খেলা'
+                      : 'Learn & play quizzes with Deepa Madam',
+                  playStoreUrl: playUrl,
+                  gradientColors: const <Color>[
+                    AppColors.indigo,
+                    AppColors.plum
+                  ],
+                  accentColor: AppColors.marigold,
+                  icon: Icons.school_rounded,
+                ),
+                scoreText: scoreText,
+                quizTitle: quiz.topic,
+                badgeText: isBangla ? 'কুইজ স্কোর' : 'QUIZ SCORE',
+                challengeText: isBangla
+                    ? 'তুমি কি আমাকে হারাতে পারবে?'
+                    : 'Can you beat my score?',
+                accuracyText:
+                    isBangla ? '${n(accuracy)}% সঠিক' : '$accuracy% correct',
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              key: const ValueKey<String>('hub-quiz-share-send'),
+              onPressed: () async {
+                final png = await (capture ?? captureHubQuizCard)(controller);
+                if (!sheetContext.mounted) return;
+                if (png == null) {
+                  ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(
+                    content: Text(isBangla
+                        ? 'কার্ড তৈরি করা যায়নি'
+                        : 'Could not render the card'),
+                  ));
+                  return;
+                }
+                try {
+                  await (sender ?? shareHubQuizPng)(png, caption);
+                } catch (_) {
+                  // No share target (desktop/web without Web Share): the
+                  // caption still gets the score out.
+                  await Clipboard.setData(ClipboardData(text: caption));
+                }
+                if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+              },
+              icon: const Icon(Icons.share_rounded, size: 18),
+              label: Text(
+                isBangla
+                    ? 'WhatsApp / Status-এ পাঠাও'
+                    : 'Share to WhatsApp / Status',
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const ValueKey<String>('hub-quiz-share-copy'),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: caption));
+                if (!sheetContext.mounted) return;
+                Navigator.of(sheetContext).pop();
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(isBangla
+                      ? 'শেয়ার ক্যাপশন কপি হয়েছে'
+                      : 'Share caption copied'),
+                ));
+              },
+              icon: const Icon(Icons.copy_rounded, size: 17),
+              label: Text(isBangla ? 'ক্যাপশন কপি' : 'Copy caption'),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }

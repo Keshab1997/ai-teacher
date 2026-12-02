@@ -58,6 +58,12 @@ Published automatically from `site/` via `.github/workflows/publish-landing.yml`
    (`smart_legal_consent_kit`), password-encrypted offline JSON backups
    (`local_vault_backup`), and separate **Keep cache & sign out**, **Remove
    cache**, and permanent **Delete account** (`delete_own_account()`) flows.
+9. **Chat Studio quiz game & follow-ups** — "game খেলি" / the 🎮 chip turns one
+   JSON-only `teacher-ai` call into a tappable 5-MCQ card (instant local
+   grading, explanation after each answer, score card, play-again with
+   reshuffled options, "practice my misses", branded WhatsApp score card).
+   Every Madam reply gets one-tap follow-ups (simpler / example / exam tip /
+   quiz); long bubbles collapse and open in a full-screen reader.
 
 ## Run
 

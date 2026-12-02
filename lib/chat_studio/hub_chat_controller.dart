@@ -6,6 +6,7 @@ import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/homework_task.dart';
 import '../models/teacher_answer.dart';
 import '../services/ai_teacher_service.dart';
 import '../services/pdf_import_service.dart';
@@ -780,13 +781,18 @@ class HubChatStudioController extends ChangeNotifier {
   /// Starts a quiz from [userRequestText] (the student's own words, e.g.
   /// "সাঁতার নিয়ে গেম খেলি") or from the composer chip when null. Doc Vault
   /// pages, when indexed, become the lesson the questions are drawn from.
+  /// [missedQuestions] (from [retryMissedQuiz]) tells Madam what went wrong
+  /// last time so the new questions re-test those concepts.
   Future<void> startQuiz({
     String? userRequestText,
     List<HubChatTurn>? baseTurns,
     Future<bool> Function()? beforeSendGate,
+    List<HomeworkQuestion>? missedQuestions,
+    String? topicOverride,
   }) async {
     if (_sending) return;
     final bn = isBanglaResolver();
+    final missed = missedQuestions ?? const <HomeworkQuestion>[];
     final request = userRequestText?.trim() ?? '';
     final displayPrompt = request.isNotEmpty
         ? request
@@ -796,7 +802,9 @@ class HubChatStudioController extends ChangeNotifier {
       if (!allowed) return;
     }
 
-    final topic = deriveHubQuizTopic(request, subject: _activeSubject);
+    final topic = (topicOverride?.trim().isNotEmpty == true)
+        ? topicOverride!.trim()
+        : deriveHubQuizTopic(request, subject: _activeSubject);
     final docPacket = _docPages.isNotEmpty
         ? buildHubDocContextPacket(
             pages: _docPages,
@@ -833,6 +841,11 @@ class HubChatStudioController extends ChangeNotifier {
           studentContext: studentCtx,
           topic: topic,
           questionCount: HubQuizState.defaultQuestionCount,
+          missedFocus: <String>[
+            for (final q in missed)
+              if (q.correctIndex != null && q.correctIndex! < q.options.length)
+                'Q: ${q.prompt} (correct answer: ${q.options[q.correctIndex!]})',
+          ],
         ),
       ),
       AiMessage.user(
@@ -928,6 +941,24 @@ class HubChatStudioController extends ChangeNotifier {
   /// "Play again": same questions, answers cleared, options reshuffled.
   void restartQuiz(String turnId) {
     _updateQuiz(turnId, (quiz) => quiz.restart());
+  }
+
+  /// "Quiz me again on what I missed": a fresh quiz on the same topic whose
+  /// brief names the misses, so the new questions re-test those concepts.
+  Future<void> retryMissedQuiz(
+    String turnId, {
+    Future<bool> Function()? beforeSendGate,
+  }) async {
+    final idx = _turns.indexWhere((t) => t.id == turnId);
+    if (idx < 0) return;
+    final quiz = _turns[idx].quiz;
+    if (quiz == null || quiz.missed.isEmpty) return;
+    await startQuiz(
+      userRequestText: hubQuizRetryMissesText(bn: isBanglaResolver()),
+      beforeSendGate: beforeSendGate,
+      missedQuestions: quiz.missed,
+      topicOverride: quiz.topic,
+    );
   }
 
   /// Hands the missed questions to Madam as a normal chat turn so she can

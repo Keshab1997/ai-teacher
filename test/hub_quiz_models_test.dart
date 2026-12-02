@@ -198,6 +198,8 @@ void main() {
         'আমাকে প্রশ্ন করে টেস্ট নাও',
         'খেলব তোমার সাথে গেম',
         'play a quiz with me',
+        'quiz খেলব',
+        'ভুলগুলো দিয়ে আবার quiz খেলব',
         "Let's play a game",
         'quiz me on photosynthesis',
         'can you start a quick MCQ game',
@@ -219,6 +221,62 @@ void main() {
         '',
       ]) {
         expect(isHubQuizIntent(s), isFalse, reason: s);
+      }
+    });
+
+    test('quiz prompt names the misses so the retry re-tests them', () {
+      final p = buildHubQuizSystemPrompt(
+        language: 'bn',
+        subject: 'Science',
+        studentContext: '',
+        topic: 'সাঁতার',
+        missedFocus: <String>[
+          'Q: সাঁতারে কোন চালে? (correct answer: ব্রেস্টস্ট্রোক)',
+          '  ',
+        ],
+      );
+      expect(p, contains('PREVIOUSLY GOT THESE WRONG'));
+      expect(p, contains('ব্রেস্টস্ট্রোক'));
+      expect(p, contains('never repeat a listed question verbatim'));
+      final clean = buildHubQuizSystemPrompt(
+        language: 'bn',
+        subject: 'Science',
+        studentContext: '',
+        topic: 'সাঁতার',
+      );
+      expect(clean, isNot(contains('PREVIOUSLY')));
+      expect(hubQuizRetryMissesText(bn: true), contains('quiz দাও'));
+      expect(hubQuizRetryMissesText(bn: false), contains('got wrong'));
+    });
+
+    test(
+        'quick replies: three follow-ups plus a quiz chip unless the turn is a quiz',
+        () {
+      final bn = hubQuickReplies(bn: true, turnHasQuiz: false);
+      expect(
+          bn.map((r) => r.label),
+          containsAll(<String>[
+            'আরও সহজ করো',
+            'উদাহরণ দাও',
+            'পরীক্ষার টিপস',
+            '🎮 Quiz খেলো',
+          ]));
+      expect(isHubQuizIntent(bn.last.prompt), isTrue);
+      final bnQuizTurn = hubQuickReplies(bn: true, turnHasQuiz: true);
+      expect(bnQuizTurn.length, 3);
+      expect(bnQuizTurn.any((r) => r.label.contains('Quiz')), isFalse);
+      final en = hubQuickReplies(bn: false, turnHasQuiz: false);
+      expect(
+          en.map((r) => r.label),
+          containsAll(<String>[
+            'Explain simpler',
+            'Give an example',
+            'Exam tip',
+            '🎮 Quiz me'
+          ]));
+      expect(isHubQuizIntent(en.last.prompt), isTrue);
+      for (final r in <HubQuickReply>[...bn, ...en]) {
+        expect(r.prompt.trim(), isNotEmpty);
       }
     });
 

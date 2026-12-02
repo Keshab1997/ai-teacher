@@ -718,6 +718,9 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
         !streaming && !isError && turn.content.length > _collapseThresholdChars;
     final expanded = _expandedTurnIds.contains(turn.id);
     final quiz = (!isUser && !isError && !streaming) ? turn.quiz : null;
+    // Suggestions live under Madam's newest reply only — older turns are
+    // history, and a chip row under every bubble is noise.
+    final isLastTurn = ctrl.turns.isNotEmpty && ctrl.turns.last.id == turn.id;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -801,6 +804,15 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                   onExplainMissed: () => ctrl.explainQuizMisses(
                     turn.id,
                     beforeSendGate: _checkEntitlementGate,
+                  ),
+                  onRetryMissed: () => ctrl.retryMissedQuiz(
+                    turn.id,
+                    beforeSendGate: _checkEntitlementGate,
+                  ),
+                  onShare: () => showHubQuizShareSheet(
+                    context,
+                    quiz: quiz,
+                    isBangla: bn,
                   ),
                 ),
               if (!isUser && !isError && !streaming)
@@ -924,9 +936,54 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                     ],
                   ),
                 ),
+              if (!isUser &&
+                  !isError &&
+                  !streaming &&
+                  isLastTurn &&
+                  !ctrl.sending)
+                _buildQuickReplies(context, ctrl, bn,
+                    turnHasQuiz: quiz != null),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// "Explain simpler / example / exam tip / quiz" one-tap follow-ups under
+  /// the latest reply; each sends a normal turn (the quiz chip routes to the
+  /// quiz card through the same intent check as typed text).
+  Widget _buildQuickReplies(
+    BuildContext context,
+    HubChatStudioController ctrl,
+    bool bn, {
+    required bool turnHasQuiz,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final replies = hubQuickReplies(bn: bn, turnHasQuiz: turnHasQuiz);
+    return Padding(
+      key: const ValueKey<String>('studio-quick-replies'),
+      padding: const EdgeInsets.only(top: 2, left: 2),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: <Widget>[
+          for (var i = 0; i < replies.length; i++)
+            ActionChip(
+              key: ValueKey<String>('studio-quick-reply-$i'),
+              visualDensity: VisualDensity.compact,
+              avatar: Icon(
+                Icons.auto_awesome_rounded,
+                size: 13,
+                color: scheme.primary,
+              ),
+              label: Text(
+                replies[i].label,
+                style: const TextStyle(fontSize: 11),
+              ),
+              onPressed: () => _send(replies[i].prompt),
+            ),
+        ],
       ),
     );
   }
