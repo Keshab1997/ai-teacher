@@ -1,3 +1,12 @@
+import 'dart:convert';
+
+// ignore: invalid_use_of_visible_for_testing_member
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:ai_teacher/chat_studio/hub_chat_engine.dart';
+import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/chat_studio/hub_quiz_models.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/profile_screen.dart';
 import 'package:ai_teacher/services/student_profile_service.dart';
 import 'package:ai_teacher/models/scan_record.dart';
@@ -64,6 +73,12 @@ final ShotEnv env = ShotEnv(
       home: home,
     ),
   ),
+  // Only a shot that declares preferences reseeds the store; the others keep
+  // the default empty mock so no shot silently inherits another's session.
+  seedPreferences: (values) async {
+    if (values.isEmpty) return;
+    SharedPreferences.setMockInitialValues(values);
+  },
   setUpAll: () async {
     await _shotPulse.init();
     await _shotReview.init();
@@ -234,6 +249,18 @@ final List<Shot> shots = <Shot>[
       logicalSize: const Size(390, 1100),
       build: () => const AdminHomeScreen(initialTabIndex: 8)),
   Shot(name: 'admin_gate', build: () => const AdminGateScreen()),
+  // Chat Studio mid-quiz: one question answered (feedback + explanation
+  // visible), Bangla, light theme — the interactive MCQ card as a student
+  // sees it after tapping an option.
+  Shot(
+    name: 'chat_quiz_bangla',
+    dark: false,
+    preferences: <String, Object>{
+      'ai_teacher_hub_sessions_v1':
+          jsonEncode(<Object>[_quizShotSession().toJson()]),
+    },
+    build: () => const ChatStudioScreen(),
+  ),
   Shot(
     name: 'settings',
     build: () => SettingsScreen(
@@ -275,5 +302,53 @@ Future<TeacherServices> buildShotServices({
     preferences: prefs,
     pulseController: pulseController,
     reviewController: reviewController,
+  );
+}
+
+const String _shotQuizJson = '{"questions":['
+    '{"id":1,"prompt":"সালোকসংশ্লেষণের সময় উদ্ভিদ কোন গ্যাস শোষণ করে?","options":["অক্সিজেন","নাইট্রোজেন","কার্বন ডাই-অক্সাইড","হাইড্রোজেন"],"correct_index":2,"explanation":"সালোকসংশ্লেষণে পাতা বাতাস থেকে কার্বন ডাই-অক্সাইড নেয় এবং অক্সিজেন ছাড়ে।"},'
+    '{"id":2,"prompt":"সালোকসংশ্লেষ কোথায় হয়?","options":["মাইটোকন্ড্রিয়া","ক্লোরোপ্লাস্ট","নিউক্লিয়াস","রাইবোসোম"],"correct_index":1,"explanation":"ক্লোরোপ্লাস্টে থাকা ক্লোরোফিল আলো শোষণ করে।"},'
+    '{"id":3,"prompt":"সালোকসংশ্লেষণে কোন গ্যাস নির্গত হয়?","options":["কার্বন ডাই-অক্সাইড","নাইট্রোজেন","অক্সিজেন","হিলিয়াম"],"correct_index":2,"explanation":"গ্লুকোজ তৈরির পাশাপাশি অক্সিজেন উপজাত হিসেবে বের হয়।"},'
+    '{"id":4,"prompt":"সালোকসংশ্লেষণের জন্য কোনটি অপরিহার্য?","options":["অন্ধকার","সূর্যালোক ও ক্লোরোফিল","শুধু মাটি","শুধু জল"],"correct_index":1,"explanation":"সূর্যালোক ও ক্লোরোফিল ছাড়া সালোকসংশ্লেষ হয় না।"},'
+    '{"id":5,"prompt":"সালোকসংশ্লেষণের প্রধান উৎপাদন কী?","options":["প্রোটিন","গ্লুকোজ","চর্বি","ভিটামিন"],"correct_index":1,"explanation":"জল ও কার্বন ডাই-অক্সাইড থেকে গ্লুকোজ তৈরি হয়।"}'
+    ']}';
+
+/// A saved Chat Studio session frozen mid-quiz for the `chat_quiz_bangla` shot.
+HubChatSession _quizShotSession() {
+  final now = DateTime(2026, 12, 2, 14, 36);
+  final quiz =
+      HubQuizState.parseAiResponse(_shotQuizJson, topic: 'সালোকসংশ্লেষ')
+          .answer(2)
+          .next()
+          .answer(0);
+  return HubChatSession(
+    id: 'shot-quiz',
+    title: 'সালোকসংশ্লেষ কুইজ',
+    subject: 'বিজ্ঞান',
+    createdAt: now,
+    updatedAt: now,
+    messages: <HubChatTurn>[
+      HubChatTurn(
+        id: 'shot-q1',
+        role: HubTurnRole.user,
+        content: 'সালোকসংশ্লেষ নিয়ে গেম খেলি',
+        createdAt: now,
+      ),
+      HubChatTurn(
+        id: 'shot-a1',
+        role: HubTurnRole.assistant,
+        content: hubQuizIntroText(5, bn: true),
+        apiText: quiz.apiSummary(bn: true),
+        createdAt: now,
+        meta: const HubTurnMeta(
+          model: 'gemini-3-flash-preview',
+          ttftMs: 2100,
+          latencyMs: 3400,
+          promptTokens: 640,
+          completionTokens: 210,
+        ),
+        quiz: quiz,
+      ),
+    ],
   );
 }
