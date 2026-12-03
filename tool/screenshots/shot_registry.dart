@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,6 +25,7 @@ import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
 import 'package:app_pulse_kit/app_pulse_kit.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
 
 import 'shot_framework.dart';
@@ -70,6 +72,19 @@ final ShotEnv env = ShotEnv(
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: shot.dark ? AppTheme.dark() : AppTheme.light(),
+      // A phone picks Roboto for Latin and falls back to Noto Sans Bengali
+      // for Bangla. The harness has no system font to pick from, so say so
+      // here — otherwise every glyph comes from the test font: a solid box.
+      builder: (context, child) {
+        final base = Theme.of(context);
+        return Theme(
+          data: base.copyWith(
+            textTheme: _shotFonts(base.textTheme),
+            primaryTextTheme: _shotFonts(base.primaryTextTheme),
+          ),
+          child: child ?? const SizedBox(),
+        );
+      },
       home: home,
     ),
   ),
@@ -82,6 +97,7 @@ final ShotEnv env = ShotEnv(
     SharedPreferences.setMockInitialValues(values);
   },
   setUpAll: () async {
+    await _loadShotFonts();
     await _shotPulse.init();
     await _shotReview.init();
     _services = await buildShotServices(
@@ -216,6 +232,16 @@ final List<Shot> shots = <Shot>[
       build: () => const AppShell(initialIndex: 2)),
   Shot(name: 'home', dark: false, build: () => const AppShell()),
   Shot(name: 'home_returning', dark: false, build: () => const AppShell()),
+  // Home with a returning student: the "আজ কী পড়ব?" card offers the
+  // misses to retry and yesterday's lesson to revise, with the 7-day row.
+  Shot(
+    name: 'home_today_plan_bangla',
+    dark: false,
+    preferences: <String, Object>{
+      'ai_teacher_hub_sessions_v1': jsonEncode(_todayPlanShotSessions()),
+    },
+    build: () => const AppShell(),
+  ),
   Shot(name: 'login', build: () => const AuthScreen(onFinished: null)),
   Shot(
       name: 'login_bangla', build: () => _BanglaLoginShot(prefs: _shotPrefsBn)),
@@ -338,6 +364,142 @@ const String _shotQuizJson = '{"questions":['
     ']}';
 
 /// A saved Chat Studio session frozen mid-quiz for the `chat_quiz_bangla` shot.
+TextTheme _shotFonts(TextTheme t) => t.apply(
+      fontFamily: 'Roboto',
+      fontFamilyFallback: const <String>['NotoSansBengali'],
+    );
+
+/// Real fonts for every shot, because the harness ships none: Roboto for
+/// Latin (Android's default UI font, which the SDK ships next to
+/// MaterialIcons — never a hard-coded install path) and the app's bundled
+/// Noto Sans Bengali for Bangla. Both weights, so bold is bold rather than
+/// smeared. A missing file stops the suite: a shot of boxes is worse than no
+/// shot, it looks like a layout bug.
+Future<void> _loadShotFonts() async {
+  final sdk = _sdkRoot();
+  final fonts = <(String, String)>[
+    ('Roboto', '$sdk/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf'),
+    ('Roboto', '$sdk/bin/cache/artifacts/material_fonts/Roboto-Medium.ttf'),
+    ('Roboto', '$sdk/bin/cache/artifacts/material_fonts/Roboto-Bold.ttf'),
+    (
+      'NotoSansBengali',
+      'assets/fonts/NotoSansBengali-Regular.ttf',
+    ),
+    (
+      'NotoSansBengali',
+      'assets/fonts/NotoSansBengali-Bold.ttf',
+    ),
+  ];
+  for (final (family, path) in fonts) {
+    final file = File(path);
+    if (!file.existsSync()) {
+      throw StateError(
+        'shot fonts: "$family" points at $path, which does not exist. '
+        'Fix _loadShotFonts in shot_registry.dart.',
+      );
+    }
+    final loader = FontLoader(family)
+      ..addFont(
+          Future<ByteData>.value(ByteData.sublistView(file.readAsBytesSync())));
+    await loader.load();
+  }
+}
+
+/// FLUTTER_ROOT when set; otherwise the SDK that runs this test — the test
+/// process lives at <sdk>/bin/cache/dart-sdk/bin/dart, five parents up.
+String _sdkRoot() {
+  for (final root in <String>[
+    Platform.environment['FLUTTER_ROOT'] ?? '',
+    if (Platform.resolvedExecutable.isNotEmpty)
+      File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path,
+  ]) {
+    if (root.isNotEmpty && Directory('$root/bin/cache').existsSync()) {
+      return root;
+    }
+  }
+  throw StateError(
+    'shot fonts: Flutter SDK root not found (FLUTTER_ROOT unset and '
+    '${Platform.resolvedExecutable} is not inside an SDK).',
+  );
+}
+
+/// Two past chats for the home plan shot: a Physical Science lesson two days
+/// ago and a Life Science quiz yesterday with two misses (nothing today, so
+/// the goal line is still open). Dates are relative to the clock because the
+/// card only looks back seven days - a fixed date would age out of the shot.
+List<Map<String, dynamic>> _todayPlanShotSessions() {
+  final now = DateTime.now();
+  final lessonAt = DateTime(now.year, now.month, now.day, 19, 5)
+      .subtract(const Duration(days: 2));
+  final quizAt = DateTime(now.year, now.month, now.day, 7, 40)
+      .subtract(const Duration(days: 1));
+  var quiz = HubQuizState.parseAiResponse(
+    _shotQuizJson,
+    topic: 'সালোকসংশ্লেষ',
+    subject: 'Life Science',
+  );
+  quiz = quiz
+      .answer(2)
+      .next()
+      .answer(0)
+      .next()
+      .answer(1)
+      .next()
+      .answer(1)
+      .next()
+      .answer(1)
+      .next();
+  return <Map<String, dynamic>>[
+    HubChatSession(
+      id: 'shot-plan-1',
+      title: 'সালোকসংশ্লেষ কুইজ',
+      subject: 'Life Science',
+      createdAt: quizAt,
+      updatedAt: quizAt,
+      messages: <HubChatTurn>[
+        HubChatTurn(
+          id: 'sp-u1',
+          role: HubTurnRole.user,
+          content: 'সালোকসংশ্লেষ নিয়ে গেম খেলি',
+          createdAt: quizAt,
+        ),
+        HubChatTurn(
+          id: 'sp-a1',
+          role: HubTurnRole.assistant,
+          content: hubQuizIntroText(5, bn: true),
+          apiText: quiz.apiSummary(bn: true),
+          createdAt: quizAt.add(const Duration(minutes: 1)),
+          quiz: quiz,
+        ),
+      ],
+    ).toJson(),
+    HubChatSession(
+      id: 'shot-plan-2',
+      title: 'আলোর প্রতিফলন',
+      subject: 'Physical Science',
+      createdAt: lessonAt,
+      updatedAt: lessonAt,
+      messages: <HubChatTurn>[
+        HubChatTurn(
+          id: 'sp-u2',
+          role: HubTurnRole.user,
+          content: 'আলোর প্রতিফলন কী?',
+          createdAt: lessonAt,
+        ),
+        HubChatTurn(
+          id: 'sp-a2',
+          role: HubTurnRole.assistant,
+          content:
+              'আলোর প্রতিফলন হলো কোনো তলে আলো পড়ে আগের মাধ্যমে ফিরে আসার ঘটনা। '
+              'দর্পণ বা মসৃণ তলে আলো নিয়ম মেনে ফিরে আসে — আপতন কোণ যত, প্রতিফলন কোণও তত।',
+          createdAt: lessonAt.add(const Duration(minutes: 1)),
+          meta: const HubTurnMeta(model: 'gemini-3-flash-preview'),
+        ),
+      ],
+    ).toJson(),
+  ];
+}
+
 HubChatSession _quizSubjectPickShotSession() {
   final now = DateTime(2026, 12, 2, 14, 36);
   const subjects = <String>[

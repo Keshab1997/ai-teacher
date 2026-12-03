@@ -154,7 +154,10 @@ void main() {
     expect(find.text('Science · Page 4'), findsWidgets);
     await tester.scrollUntilVisible(find.text('Continue learning'), 120,
         scrollable: find.byType(Scrollable).first);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -80));
+    // The day's plan right below it settles a frame later; let the layout
+    // finish, then bring the card fully into view before tapping.
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Continue learning'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue learning'));
     await tester.pumpAndSettle();

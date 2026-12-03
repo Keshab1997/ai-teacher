@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../widgets/clay_icon.dart';
 import '../widgets/madam_art.dart';
 import '../widgets/study_surfaces.dart';
+import '../widgets/today_plan_card.dart';
 import 'explain_screen.dart';
 import 'chat_studio_screen.dart';
 import 'history_screen.dart';
@@ -291,6 +292,22 @@ class HomeScreen extends StatelessWidget {
                       bn: bn,
                       onTap:
                           aiOn ? () => _resume(context, records.first) : null,
+                    ),
+                  ],
+                  // "আজ কী পড়ব?" — the day's plan from what is already on the
+                  // device. It renders nothing for a student with no history,
+                  // so a fresh home is unchanged.
+                  if (aiOn) ...<Widget>[
+                    const SizedBox(height: 14),
+                    TodayPlanCard(
+                      services: services,
+                      onPick: (step) => _open(
+                        context,
+                        ChatStudioScreen(
+                          initialSubject: step.subject,
+                          initialDraft: step.prompt,
+                        ),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 16),

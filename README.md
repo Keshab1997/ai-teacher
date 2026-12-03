@@ -72,6 +72,14 @@ Published automatically from `site/` via `.github/workflows/publish-landing.yml`
    with its time (listed as "auto log" in Chat Studio's Long-Term Memory
    sheet) and travels with the next prompt as a "recent activity" block, so
    Madam recalls what was discussed and when without a manual pin.
+10. **"আজ কী পড়ব?" home plan** — a card on the home screen turns what is
+   already on the device into a ~10-minute plan: retry the topic with the most
+   quiz misses (last 14 days), revise the last explained lesson, or open a
+   profile subject not touched this week; each tile opens Chat Studio with the
+   request waiting in the composer (nothing is sent, no credit, until the
+   student presses send). Below it: a seven-day activity row and the week's
+   subjects / questions / accuracy. Streak and "today's goal ✓" come from the
+   streak kit, so the card agrees with the 🔥 chip in the header.
 
 ## Run
 

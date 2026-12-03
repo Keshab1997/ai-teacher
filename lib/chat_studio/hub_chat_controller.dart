@@ -122,21 +122,34 @@ class HubChatStudioController extends ChangeNotifier {
   int get validMessagePairs =>
       _turns.where((t) => t.role == HubTurnRole.user).length;
 
+  /// Sessions persisted on this device — what the home screen's "today plan"
+  /// reads to see what was studied and when, without a live controller.
+  static List<HubChatSession> loadSessions(SharedPreferences prefs) {
+    // Always a growable list: the controller appends to what it loads.
+    final sessions = <HubChatSession>[];
+    final raw = prefs.getString(_sessionsKey);
+    if (raw == null || raw.isEmpty) return sessions;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        sessions.addAll(
+          decoded
+              .whereType<Map<String, dynamic>>()
+              .map(HubChatSession.fromJson),
+        );
+      }
+    } catch (_) {
+      // Corrupted storage reads as "no sessions yet", never a crash.
+    }
+    return sessions;
+  }
+
   Future<void> init() async {
     if (_initialized) return;
     try {
       _prefs = await SharedPreferences.getInstance();
-      final rawSessions = _prefs?.getString(_sessionsKey);
-      if (rawSessions != null && rawSessions.isNotEmpty) {
-        final decoded = jsonDecode(rawSessions);
-        if (decoded is List) {
-          _sessions = decoded
-              .whereType<Map<String, dynamic>>()
-              .map(HubChatSession.fromJson)
-              .toList();
-          _sortSessions();
-        }
-      }
+      _sessions = loadSessions(_prefs!);
+      _sortSessions();
       final rawMemories = _prefs?.getString(_memoriesKey);
       if (rawMemories != null && rawMemories.isNotEmpty) {
         final decoded = jsonDecode(rawMemories);

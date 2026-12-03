@@ -30,10 +30,16 @@ class ChatStudioScreen extends StatefulWidget {
   const ChatStudioScreen({
     super.key,
     this.initialSubject = '',
+    this.initialDraft = '',
     this.picker,
   });
 
   final String initialSubject;
+
+  /// Text placed in the composer on open (the home "today plan" hands over a
+  /// ready request); the student still presses send, so a credit is never
+  /// spent without that tap.
+  final String initialDraft;
   final ImagePicker? picker;
 
   @override
@@ -62,6 +68,9 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
   void initState() {
     super.initState();
     _scrollCtrl.addListener(_onScroll);
+    if (widget.initialDraft.trim().isNotEmpty) {
+      _inputCtrl.text = widget.initialDraft.trim();
+    }
   }
 
   void _onScroll() {
