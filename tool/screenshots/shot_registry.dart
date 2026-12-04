@@ -75,16 +75,10 @@ final ShotEnv env = ShotEnv(
       // A phone picks Roboto for Latin and falls back to Noto Sans Bengali
       // for Bangla. The harness has no system font to pick from, so say so
       // here — otherwise every glyph comes from the test font: a solid box.
-      builder: (context, child) {
-        final base = Theme.of(context);
-        return Theme(
-          data: base.copyWith(
-            textTheme: _shotFonts(base.textTheme),
-            primaryTextTheme: _shotFonts(base.primaryTextTheme),
-          ),
-          child: child ?? const SizedBox(),
-        );
-      },
+      builder: (context, child) => Theme(
+        data: _shotTheme(Theme.of(context)),
+        child: child ?? const SizedBox(),
+      ),
       home: home,
     ),
   ),
@@ -364,10 +358,54 @@ const String _shotQuizJson = '{"questions":['
     ']}';
 
 /// A saved Chat Studio session frozen mid-quiz for the `chat_quiz_bangla` shot.
-TextTheme _shotFonts(TextTheme t) => t.apply(
-      fontFamily: 'Roboto',
-      fontFamilyFallback: const <String>['NotoSansBengali'],
-    );
+/// The app's theme says "no family" (the phone's default) plus a Bangla
+/// fallback everywhere it writes a TextStyle. The harness has no default
+/// font, so every style that names none gets Roboto here — text themes and
+/// the component themes the app styles by hand (app bar, chips, buttons,
+/// nav bar, dialogs). Styles that inherit from these pick it up too.
+ThemeData _shotTheme(ThemeData base) {
+  TextStyle? fonted(TextStyle? s) => s?.copyWith(
+        fontFamily: 'Roboto',
+        fontFamilyFallback: const <String>['NotoSansBengali'],
+      );
+  WidgetStateProperty<TextStyle?>? fontedProperty(
+          WidgetStateProperty<TextStyle?>? p) =>
+      p == null
+          ? null
+          : WidgetStateProperty.resolveWith<TextStyle?>(
+              (states) => fonted(p.resolve(states)));
+  TextTheme fonts(TextTheme t) => t.apply(
+        fontFamily: 'Roboto',
+        fontFamilyFallback: const <String>['NotoSansBengali'],
+      );
+  final chip = base.chipTheme;
+  final nav = base.navigationBarTheme;
+  final dialog = base.dialogTheme;
+  return base.copyWith(
+    textTheme: fonts(base.textTheme),
+    primaryTextTheme: fonts(base.primaryTextTheme),
+    appBarTheme: base.appBarTheme
+        .copyWith(titleTextStyle: fonted(base.appBarTheme.titleTextStyle)),
+    chipTheme: chip.copyWith(labelStyle: fonted(chip.labelStyle)),
+    filledButtonTheme: FilledButtonThemeData(
+      style: (base.filledButtonTheme.style ?? const ButtonStyle()).copyWith(
+          textStyle: fontedProperty(base.filledButtonTheme.style?.textStyle)),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: (base.outlinedButtonTheme.style ?? const ButtonStyle()).copyWith(
+          textStyle: fontedProperty(base.outlinedButtonTheme.style?.textStyle)),
+    ),
+    navigationBarTheme: nav.copyWith(
+      labelTextStyle: fontedProperty(nav.labelTextStyle),
+    ),
+    dialogTheme: dialog.copyWith(
+      titleTextStyle: fonted(dialog.titleTextStyle),
+      contentTextStyle: fonted(dialog.contentTextStyle),
+    ),
+    snackBarTheme: base.snackBarTheme.copyWith(
+        contentTextStyle: fonted(base.snackBarTheme.contentTextStyle)),
+  );
+}
 
 /// Real fonts for every shot, because the harness ships none: Roboto for
 /// Latin (Android's default UI font, which the SDK ships next to
