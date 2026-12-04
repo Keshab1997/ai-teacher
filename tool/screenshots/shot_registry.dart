@@ -305,6 +305,29 @@ final List<Shot> shots = <Shot>[
     },
     build: () => const ChatStudioScreen(),
   ),
+  // A fresh chat for a returning student: the empty state knows what was
+  // last studied (three days ago) and offers to continue it, plus subject
+  // starters and a few ideas — no developer bars, one slim context row.
+  Shot(
+    name: 'chat_home_bangla',
+    dark: false,
+    preferences: <String, Object>{
+      'ai_teacher_hub_sessions_v1':
+          jsonEncode(_chatHomeShotSessions().map((s) => s.toJson()).toList()),
+    },
+    build: () => const ChatStudioScreen(),
+  ),
+  // "New chat" after a gap: Madam opens with a recall prompt for the last
+  // lesson and two chips (quiz on it / explain again) — written locally.
+  Shot(
+    name: 'chat_revision_bangla',
+    dark: false,
+    preferences: <String, Object>{
+      'ai_teacher_hub_sessions_v1':
+          jsonEncode(<Object>[_chatRevisionShotSession().toJson()]),
+    },
+    build: () => const ChatStudioScreen(),
+  ),
   Shot(
     name: 'settings',
     build: () => SettingsScreen(
@@ -536,6 +559,71 @@ List<Map<String, dynamic>> _todayPlanShotSessions() {
       ],
     ).toJson(),
   ];
+}
+
+/// The newest session is still empty (a student who tapped "new chat" and
+/// left); the one before it holds a Science lesson from three days ago, so
+/// the empty state has something real to resume.
+List<HubChatSession> _chatHomeShotSessions() {
+  final now = DateTime(2026, 12, 5, 9, 10);
+  final then = DateTime(2026, 12, 2, 16, 5);
+  return <HubChatSession>[
+    HubChatSession(
+      id: 'shot-fresh',
+      title: '',
+      createdAt: now,
+      updatedAt: now,
+      messages: const <HubChatTurn>[],
+    ),
+    HubChatSession(
+      id: 'shot-old-lesson',
+      title: 'সালোকসংশ্লেষ কী?',
+      subject: 'Science',
+      createdAt: then,
+      updatedAt: then,
+      messages: <HubChatTurn>[
+        HubChatTurn(
+          id: 'shot-old-q',
+          role: HubTurnRole.user,
+          content: 'সালোকসংশ্লেষ কী?',
+          createdAt: then,
+        ),
+        HubChatTurn(
+          id: 'shot-old-a',
+          role: HubTurnRole.assistant,
+          content:
+              'সালোকসংশ্লেষ হলো সবুজ উদ্ভিদের আলোর উপস্থিতিতে নিজেদের খাদ্য তৈরি করার প্রক্রিয়া।',
+          createdAt: then.add(const Duration(minutes: 1)),
+        ),
+      ],
+    ),
+  ];
+}
+
+/// Exactly what `newChat()` writes when the last lesson is a few days old.
+HubChatSession _chatRevisionShotSession() {
+  final now = DateTime(2026, 12, 5, 9, 12);
+  return HubChatSession(
+    id: 'shot-revision',
+    title: 'রিভিশন',
+    subject: 'Science',
+    createdAt: now,
+    updatedAt: now,
+    messages: <HubChatTurn>[
+      HubChatTurn(
+        id: 'shot-revision-a',
+        role: HubTurnRole.assistant,
+        content: hubRevisionGreetingText(
+          bn: true,
+          question: 'সালোকসংশ্লেষ কী?',
+          subject: 'বিজ্ঞান',
+          daysAgo: 3,
+        ),
+        createdAt: now,
+        replies: hubRevisionReplies(bn: true, topic: 'সালোকসংশ্লেষ কী?'),
+      ),
+    ],
+  );
 }
 
 HubChatSession _quizSubjectPickShotSession() {

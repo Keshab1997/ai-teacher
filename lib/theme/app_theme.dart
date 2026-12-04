@@ -241,6 +241,8 @@ class AppTheme {
         labelStyle: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
+          letterSpacing: 0,
+          fontFamilyFallback: fontFallback,
           color: scheme.onSurface,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

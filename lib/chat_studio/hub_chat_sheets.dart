@@ -263,196 +263,6 @@ class _StatusPill extends StatelessWidget {
 }
 
 /// Collapsible Local Document Vault dock (`0 vision tokens` + Unicode BM25 RAG).
-class HubDocumentVaultBar extends StatefulWidget {
-  const HubDocumentVaultBar({
-    super.key,
-    required this.controller,
-    required this.isBangla,
-    required this.currentDraft,
-    required this.onRunStudyPreset,
-    required this.onOpenVaultSheet,
-  });
-
-  final HubChatStudioController controller;
-  final bool isBangla;
-  final String currentDraft;
-  final void Function(HubDocStudyPreset preset) onRunStudyPreset;
-  final VoidCallback onOpenVaultSheet;
-
-  @override
-  State<HubDocumentVaultBar> createState() => _HubDocumentVaultBarState();
-}
-
-class _HubDocumentVaultBarState extends State<HubDocumentVaultBar> {
-  bool _expanded = true;
-
-  @override
-  Widget build(BuildContext context) {
-    final ctrl = widget.controller;
-    final packet = ctrl.liveDocPacket(widget.currentDraft);
-    if (ctrl.docPages.isEmpty || packet == null) {
-      return const SizedBox.shrink();
-    }
-    final bn = widget.isBangla;
-    final scheme = Theme.of(context).colorScheme;
-    final selectedCount = ctrl.docPages.where((p) => p.selected).length;
-
-    return Container(
-      key: const ValueKey<String>('hub-doc-vault-bar'),
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.primary.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          InkWell(
-            onTap: () => setState(() => _expanded = !_expanded),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              child: Row(
-                children: <Widget>[
-                  Icon(Icons.menu_book_rounded,
-                      size: 16, color: scheme.primary),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      bn
-                          ? 'ডক ভল্ট · $selectedCount/${ctrl.docPages.length} পাতা · ~${packet.usedTokens} tok'
-                          : 'Doc Vault · $selectedCount/${ctrl.docPages.length} pages · ~${packet.usedTokens} tok',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                  if (packet.savingsPercent > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.mint.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Text(
-                        '-${packet.savingsPercent}%',
-                        style: const TextStyle(
-                          color: AppColors.mint,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.tune_rounded,
-                        size: 16, color: scheme.primary),
-                    onPressed: widget.onOpenVaultSheet,
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    onPressed: ctrl.clearDocVault,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (_expanded) ...<Widget>[
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: <Widget>[
-                        ...HubDocContextMode.values.map((m) {
-                          final active = ctrl.docMode == m;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text(
-                                m.label(bn),
-                                style: const TextStyle(fontSize: 10.5),
-                              ),
-                              selected: active,
-                              visualDensity: VisualDensity.compact,
-                              onSelected: (_) => ctrl.setDocMode(m),
-                            ),
-                          );
-                        }),
-                        ...[1000, 2000, 4000].map((budget) {
-                          final active = ctrl.docTokenBudget == budget;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: ChoiceChip(
-                              label: Text(
-                                '${budget ~/ 1000}k',
-                                style: const TextStyle(fontSize: 10.5),
-                              ),
-                              selected: active,
-                              visualDensity: VisualDensity.compact,
-                              onSelected: (_) => ctrl.setDocTokenBudget(budget),
-                            ),
-                          );
-                        }),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: defaultHubStudyPresets.map((preset) {
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ActionChip(
-                            avatar: Icon(
-                              Icons.auto_awesome_rounded,
-                              size: 13,
-                              color: scheme.primary,
-                            ),
-                            label: Text(
-                              preset.label(bn),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: ctrl.sending
-                                ? null
-                                : () => widget.onRunStudyPreset(preset),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Bottom sheet to import multi-page PDFs, paste study notes, and pick page ranges.
 Future<void> showHubDocumentVaultSheet({
   required BuildContext context,
   required HubChatStudioController controller,
@@ -648,6 +458,8 @@ Future<void> showHubOptionsSheet({
   required ValueChanged<bool>? onSmartMemoryChanged,
   required ValueChanged<AiModelTier> onTierChanged,
   required ValueChanged<int> onContextWindowChanged,
+  Key? ecoKey,
+  VoidCallback? onCopyTranscript,
 }) async {
   await showModalBottomSheet<void>(
     context: context,
@@ -704,7 +516,27 @@ Future<void> showHubOptionsSheet({
                     }).toList(),
                   ),
                   const SizedBox(height: 8),
+                  if (onCopyTranscript != null)
+                    ListTile(
+                      key: const ValueKey<String>('studio-export-btn'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.ios_share_rounded, size: 20),
+                      title: Text(
+                        isBangla
+                            ? 'চ্যাট কপি করো (Markdown)'
+                            : 'Copy transcript (Markdown)',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        onCopyTranscript();
+                      },
+                    ),
                   SwitchListTile.adaptive(
+                    key: ecoKey,
                     contentPadding: EdgeInsets.zero,
                     value: curEco,
                     title: Text(

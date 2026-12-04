@@ -286,8 +286,16 @@ void main() {
       expect(find.byType(ChatStudioScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Toggle Eco Mode ON
+      // Toggle Eco Mode ON (it lives behind the context bar's settings button)
+      await tester
+          .tap(find.byKey(const ValueKey<String>('studio-options-btn')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+          find.byKey(const ValueKey<String>('studio-eco-toggle')));
       await tester.tap(find.byKey(const ValueKey<String>('studio-eco-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Eco Mode'), findsOneWidget);
+      Navigator.of(tester.element(find.textContaining('Eco Mode'))).pop();
       await tester.pumpAndSettle();
 
       // Open Document Vault and paste textbook notes

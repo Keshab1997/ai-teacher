@@ -692,5 +692,58 @@ void main() {
         'BASE',
       );
     });
+
+    test('activity block asks Madam to clear up a missed quiz on this topic',
+        () {
+      final block = buildHubRecentActivityBlock(<HubMemoryItem>[
+        HubMemoryItem(
+          id: 'auto-quiz-1',
+          content: 'Quiz · Life Science — played 3 questions, score 1/3',
+          category: HubMemoryCategory.activity,
+          auto: true,
+          subject: 'Life Science',
+          createdAt: DateTime(2026, 12, 2),
+          updatedAt: DateTime(2026, 12, 2),
+        ),
+      ]);
+      expect(block, contains('If a quiz was missed on the topic'));
+      expect(block, contains('clear it up before moving on'));
+    });
+  });
+
+  group('welcome-back revision (hub_chat_engine)', () {
+    test('greeting names the days, the question and asks for a recall', () {
+      final bn = hubRevisionGreetingText(
+          bn: true,
+          question: 'সালোকসংশ্লেষ কী?',
+          subject: 'জীবনবিজ্ঞান',
+          daysAgo: 3);
+      expect(bn, contains('আবার স্বাগতম'));
+      expect(bn, contains('৩ দিন আগে'));
+      expect(bn, contains('“সালোকসংশ্লেষ কী?”'));
+      expect(bn, contains('(জীবনবিজ্ঞান)'));
+      expect(bn, contains('মনে আছে?'));
+      final en = hubRevisionGreetingText(
+          bn: false,
+          question: 'What is photosynthesis?',
+          subject: '',
+          daysAgo: 2);
+      expect(en, contains('Welcome back'));
+      expect(en, contains('2 day(s) ago'));
+      expect(en, isNot(contains('()')));
+    });
+
+    test('replies: a quiz on that topic (a real quiz intent) and a re-read',
+        () {
+      final bn = hubRevisionReplies(bn: true, topic: 'সালোকসংশ্লেষ');
+      expect(bn.length, 2);
+      expect(bn.first.label, '“সালোকসংশ্লেষ” নিয়ে quiz খেলি');
+      expect(isHubQuizIntent(bn.first.prompt), isTrue);
+      expect(bn.last.label, 'আবার বুঝিয়ে দাও');
+      final en = hubRevisionReplies(bn: false, topic: 'Photosynthesis');
+      expect(en.first.label, 'Quiz me on “Photosynthesis”');
+      expect(isHubQuizIntent(en.first.prompt), isTrue);
+      expect(en.last.label, 'Explain it again');
+    });
   });
 }

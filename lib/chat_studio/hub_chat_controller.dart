@@ -11,6 +11,7 @@ import '../models/teacher_answer.dart';
 import '../services/ai_teacher_service.dart';
 import '../services/pdf_import_service.dart';
 import '../services/scan_store.dart';
+import '../services/study_progress.dart';
 import '../services/subject_catalog.dart';
 import 'hub_chat_engine.dart';
 import 'hub_chat_models.dart';
@@ -334,6 +335,41 @@ class HubChatStudioController extends ChangeNotifier {
     _turns = <HubChatTurn>[];
     _attachment = null;
     _safeNotify();
+    maybeGreetWithRevision();
+  }
+
+  /// Madam's welcome-back for a new chat: when the last lesson on this
+  /// device is two or more days old she opens with a recall prompt for it —
+  /// written locally, no model call, no credit. Nothing to recall, nothing
+  /// said: a brand-new student sees the plain empty state.
+  void maybeGreetWithRevision() {
+    if (_turns.isNotEmpty) return;
+    final bn = isBanglaResolver();
+    final now = DateTime.now();
+    final snap = computeStudyProgress(sessions: _sessions, now: now, bn: bn);
+    final question = snap.lastTopic;
+    if (question == null || question.trim().isEmpty) return;
+    final days = snap.daysSinceLastTopic(now);
+    if (days < 2) return;
+    _turns = <HubChatTurn>[
+      ..._turns,
+      HubChatTurn(
+        id: ScanStore.newId(),
+        role: HubTurnRole.assistant,
+        content: hubRevisionGreetingText(
+          bn: bn,
+          question: question,
+          subject: snap.lastTopicSubject,
+          daysAgo: days,
+        ),
+        createdAt: now,
+        replies: hubRevisionReplies(bn: bn, topic: question),
+      ),
+    ];
+    _safeNotify();
+    unawaited(
+      _commitSession(_activeSessionId, _turns, bn ? 'রিভিশন' : 'Revision'),
+    );
   }
 
   void selectSession(String id) {

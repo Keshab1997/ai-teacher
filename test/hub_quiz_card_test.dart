@@ -613,9 +613,13 @@ void main() {
         reason: 'the last line of a long answer must be rendered');
     expect(tester.takeException(), isNull);
 
-    final expand = find.byKey(const ValueKey<String>('studio-expand-long'));
-    await tester.ensureVisible(expand);
+    // The reader sits in the answer's ⋯ menu.
+    final menu = find.byKey(const ValueKey<String>('studio-turn-menu-long'));
+    await tester.ensureVisible(menu);
     await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    final expand = find.byKey(const ValueKey<String>('studio-expand-long'));
     await tester.tap(expand);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('studio-reader-close')),

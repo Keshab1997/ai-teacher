@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bangla_kit/bangla_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,8 +12,9 @@ import '../chat_studio/hub_chat_controller.dart';
 import '../chat_studio/hub_chat_engine.dart';
 import '../chat_studio/hub_chat_models.dart';
 import '../chat_studio/hub_chat_sheets.dart';
-import '../models/ai_language.dart';
+import '../chat_studio/hub_context_bar.dart';
 import '../services/entitlement_service.dart';
+import '../services/study_progress.dart';
 import '../services/subject_catalog.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
@@ -153,6 +155,23 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
   /// Subjects Madam offers when a quiz is requested but nothing names one:
   /// the student's own subjects, else the board's suggestions, else the
   /// catalog's common subjects.
+  /// Subjects offered on the empty state: the student's own when the profile
+  /// has them, else the board's, else the core three every Bangla-medium
+  /// student studies — never the first entries of the catalogue by alphabet.
+  static List<String> _emptyStateSubjects(TeacherServices services) {
+    final profile = services.studentProfile.profile;
+    final own = (profile?.subjects ?? const <String>[])
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (own.isNotEmpty) return own;
+    final suggested = SubjectCatalog.suggestions(
+        profile?.board ?? '', profile?.classLevel ?? '');
+    if (suggested.isNotEmpty) return suggested;
+    const core = <String>['Bengali', 'English', 'Science'];
+    return core.where(SubjectCatalog.known.contains).toList();
+  }
+
   static List<String> _quizSubjectChoices(TeacherServices services) {
     final profile = services.studentProfile.profile;
     final own = (profile?.subjects ?? const <String>[])
@@ -271,7 +290,6 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
       builder: (context, _) {
         final bn = services.isBangla;
         final isWide = MediaQuery.sizeOf(context).width >= 880;
-        final preview = ctrl.liveSaverPreview(_inputCtrl.text);
         final legalStrings =
             bn ? const LegalStrings.bn() : const LegalStrings();
 
@@ -314,7 +332,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        bn ? 'দীপা AI চ্যাট স্টুডিও' : 'Deepa AI Chat Studio',
+                        bn ? 'দীপা ম্যাডাম' : 'Deepa Madam',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -323,9 +341,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                         ),
                       ),
                       Text(
-                        bn
-                            ? 'SSE স্ট্রিম · ডক ভল্ট RAG · মেমরি'
-                            : 'SSE Live · Doc Vault RAG · Memory',
+                        _headerSubtitle(ctrl, bn),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -375,14 +391,6 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                   isBangla: bn,
                 ),
               ),
-              if (ctrl.turns.isNotEmpty)
-                IconButton(
-                  key: const ValueKey<String>('studio-export-btn'),
-                  visualDensity: VisualDensity.compact,
-                  tooltip: bn ? 'চ্যাট কপি করো' : 'Copy Transcript',
-                  icon: const Icon(Icons.download_rounded, size: 19),
-                  onPressed: _copyTranscript,
-                ),
               IconButton(
                 key: const ValueKey<String>('studio-new-chat-btn'),
                 visualDensity: VisualDensity.compact,
@@ -418,24 +426,16 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                   Expanded(
                     child: Column(
                       children: <Widget>[
-                        HubStatusAndEcoBar(
-                          ecoKey: const ValueKey<String>('studio-eco-toggle'),
+                        HubContextBar(
+                          controller: ctrl,
+                          isBangla: bn,
+                          subjectKey:
+                              const ValueKey<String>('studio-subject-chip'),
+                          vaultKey:
+                              const ValueKey<String>('studio-open-vault-chip'),
+                          quizKey: const ValueKey<String>('studio-quiz-chip'),
                           optionsKey:
                               const ValueKey<String>('studio-options-btn'),
-                          summarizeKey:
-                              const ValueKey<String>('studio-summarize-reset'),
-                          isBangla: bn,
-                          streamEnabled: ctrl.streamEnabled,
-                          ecoMode: ctrl.ecoMode,
-                          modelTier: ctrl.modelTier,
-                          validPairs: ctrl.validMessagePairs,
-                          contextWindowTurns: ctrl.contextWindowTurns,
-                          savedTokensPreview: preview.totalSavedTokens,
-                          sending: ctrl.sending,
-                          summarizing: ctrl.summarizing,
-                          notice: ctrl.notice,
-                          onToggleEco: ctrl.toggleEcoMode,
-                          onSummarizeAndReset: ctrl.summarizeAndResetHistory,
                           onOpenOptions: () => showHubOptionsSheet(
                             context: context,
                             isBangla: bn,
@@ -451,6 +451,19 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                             onSmartMemoryChanged: ctrl.setSmartMemoryFilter,
                             onTierChanged: ctrl.setModelTier,
                             onContextWindowChanged: ctrl.setContextWindowTurns,
+                            ecoKey: const ValueKey<String>('studio-eco-toggle'),
+                            onCopyTranscript:
+                                ctrl.turns.isEmpty ? null : _copyTranscript,
+                          ),
+                          onOpenVault: () => showHubDocumentVaultSheet(
+                            context: context,
+                            controller: ctrl,
+                            pdfService: services.pdf,
+                            isBangla: bn,
+                          ),
+                          onPickSubject: () => _pickSubject(ctrl, bn),
+                          onStartQuiz: () => ctrl.startQuiz(
+                            beforeSendGate: _checkEntitlementGate,
                           ),
                         ),
                         Expanded(
@@ -460,35 +473,8 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                                 child: ctrl.turns.isEmpty
                                     ? _buildEmptyState(
                                         context, bn, legalStrings)
-                                    : ListView.builder(
-                                        controller: _scrollCtrl,
-                                        padding: const EdgeInsets.fromLTRB(
-                                            16, 10, 16, 14),
-                                        itemCount: ctrl.turns.length + 1,
-                                        itemBuilder: (context, index) {
-                                          if (index == 0) {
-                                            return Padding(
-                                              padding: const EdgeInsets.only(
-                                                  bottom: 10),
-                                              child: DomainDisclaimerBanner(
-                                                domain: LegalDomain.aiGenerated,
-                                                strings: legalStrings,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 10,
-                                                  vertical: 6,
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                          return _buildTurnBubble(
-                                            context,
-                                            ctrl,
-                                            ctrl.turns[index - 1],
-                                            bn,
-                                          );
-                                        },
-                                      ),
+                                    : _buildTimeline(
+                                        context, ctrl, bn, legalStrings),
                               ),
                               if (_showJumpToLatest)
                                 Positioned(
@@ -525,19 +511,6 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                             ],
                           ),
                         ),
-                        HubDocumentVaultBar(
-                          controller: ctrl,
-                          isBangla: bn,
-                          currentDraft: _inputCtrl.text,
-                          onRunStudyPreset: (preset) =>
-                              _send(preset.prompt(bn), preset.mode),
-                          onOpenVaultSheet: () => showHubDocumentVaultSheet(
-                            context: context,
-                            controller: ctrl,
-                            pdfService: services.pdf,
-                            isBangla: bn,
-                          ),
-                        ),
                         if (ctrl.attachment != null)
                           _buildAttachmentDock(context, ctrl, bn),
                         _buildVoiceStatusStrip(context, services, bn),
@@ -560,116 +533,209 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     LegalStrings legalStrings,
   ) {
     final scheme = Theme.of(context).colorScheme;
+    final services = _services;
+    final ctrl = _ctrl;
     final starters = bn
         ? const <(String, String)>[
             (
               'বিজ্ঞান তুলনা ছক',
-              'সালোকসংশ্লেষ এবং শ্বসনের মধ্যে পার্থক্য একটি সুন্দর Markdown টেবিলে সহজ বাংলায় বুঝিয়ে দাও।'
+              'সালোকসংশ্লেষ এবং শ্বসনের মধ্যে পার্থক্য একটি সুন্দর Markdown ছকে দেখাও।',
             ),
             (
               'ইতিহাস কুইজ (MCQ)',
-              'ভারতের ইতিহাস থেকে ৫টি গুরুত্বপূর্ণ MCQ প্রশ্ন ও উত্তরসহ সংক্ষিপ্ত ব্যাখ্যা দাও।'
+              'ভারতের ইতিহাস থেকে ৫টি গুরুত্বপূর্ণ MCQ প্রশ্ন ও উত্তর সংক্ষিপ্ত ব্যাখ্যাসহ দাও।',
             ),
             (
               'ভৌতবিজ্ঞান সূত্র',
-              'ওহমের সূত্রটি সহজ উদাহরণ ও ধাপে ধাপে ব্যাখ্যা করো।'
+              'ওহমের সূত্রটি সহজ উদাহরণ ও ধাপে ধাপে ব্যাখ্যা করো।',
             ),
             (
               'ইংরেজি গ্রামার',
-              'Active থেকে Passive Voice করার সহজ নিয়মগুলো উদাহরণসহ বাংলায় বোঝাও।'
+              'Active থেকে Passive Voice করার সহজ নিয়মগুলো উদাহরণসহ বাংলায় বোঝাও।',
             ),
           ]
         : const <(String, String)>[
             (
               'Science Comparison Table',
-              'Explain the difference between Photosynthesis and Respiration in a clean Markdown table.'
+              'Explain the difference between Photosynthesis and Respiration in a clean Markdown table.',
             ),
             (
               'History Practice MCQs',
-              'Give me 5 important History MCQ questions with options and short explanations.'
+              'Give me 5 important History MCQ questions with options and short explanations.',
             ),
             (
               'Physics Formula Step-by-Step',
-              "Explain Ohm's Law step by step with a simple everyday example."
+              "Explain Ohm's Law step by step with a simple everyday example.",
             ),
             (
               'English Grammar Guide',
-              'Explain Active to Passive Voice rules with clear, student-friendly examples.'
+              'Explain Active to Passive Voice rules with clear, student-friendly examples.',
             ),
           ];
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-      children: <Widget>[
-        DomainDisclaimerBanner(
-          domain: LegalDomain.aiGenerated,
-          strings: legalStrings,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        ),
-        const SizedBox(height: 14),
-        StudySurfaceCard(
-          accentColor: AppColors.indigo,
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            children: <Widget>[
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: <Color>[AppColors.indigo, AppColors.plum],
+    // What this student was last doing, from the device's own log — the same
+    // snapshot the home plan reads. Nothing yet → the generic starters only.
+    StudyProgressSnapshot? snap;
+    if (ctrl != null) {
+      snap = computeStudyProgress(
+        sessions: ctrl.sessions,
+        scans: services.scans.records,
+        homework: services.homework.records,
+        memories: services.memory.records,
+        profileSubjects:
+            services.studentProfile.profile?.subjects ?? const <String>[],
+        bn: bn,
+      );
+    }
+    final lastTopic = (snap?.lastTopic ?? '').trim();
+    final lastAgo = snap?.daysSinceLastTopic(DateTime.now()) ?? 0;
+    final ownSubjects =
+        (services.studentProfile.profile?.subjects ?? const <String>[])
+            .where((s) => s.trim().isNotEmpty)
+            .toList();
+    final mySubjects = _emptyStateSubjects(services).take(3).toList();
+    final headingStyle = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w700,
+      color: scheme.onSurfaceVariant,
+    );
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const DomainDisclaimerBanner(
+            domain: LegalDomain.aiGenerated,
+            strings: LegalStrings(),
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          ),
+          const SizedBox(height: 18),
+          Center(
+            child: Container(
+              width: 62,
+              height: 62,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  colors: <Color>[AppColors.indigo, AppColors.plum],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: AppColors.indigo.withValues(alpha: 0.28),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
                   ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(
-                  Icons.auto_awesome_rounded,
-                  color: Colors.white,
-                  size: 26,
-                ),
+                ],
               ),
-              const SizedBox(height: 12),
-              Text(
+              child: const Icon(
+                Icons.auto_awesome_rounded,
+                color: Colors.white,
+                size: 26,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            bn
+                ? 'যেকোনো অধ্যায় বা প্রশ্ন নিয়ে দীপা ম্যাডামের সাথে কথা বলো — উত্তর আসে সাথে সাথে।'
+                : 'Talk to Deepa Madam about any chapter or question — answers arrive as she writes.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 16,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            bn
+                ? 'নিচের + থেকে বইয়ের PDF বা নোট যোগ করলে প্রশ্ন করবে সেই পাতা দেখে উত্তর দেবেন।'
+                : 'Add a book PDF or notes with + below and she answers from those pages.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          if (lastTopic.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 16),
+            _ResumeCard(
+              key: const ValueKey<String>('studio-resume-card'),
+              topic: lastTopic,
+              subjectLabel: SubjectCatalog.label(snap!.lastTopicSubject, bn),
+              agoLabel: lastAgo <= 0
+                  ? (bn ? 'আজ' : 'today')
+                  : bn
+                      ? '${BanglaDigits.toBangla(lastAgo)} দিন আগে'
+                      : '$lastAgo day(s) ago',
+              bn: bn,
+              onTap: () => _send(
                 bn
-                    ? 'যেকোনো অধ্যায় বা প্রশ্ন নিয়ে দীপা ম্যাডামের সাথে চ্যাট করো'
-                    : 'Ask Deepa Madam anything — live streaming & study RAG',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                ),
+                    ? '“$lastTopic” নিয়ে আরও পড়াই — পরের অংশ সহজ করে বুঝিয়ে দাও।'
+                    : 'Continue from “$lastTopic” — explain the next part simply.',
               ),
-              const SizedBox(height: 6),
-              Text(
-                bn
-                    ? 'নিচের বই আইকন থেকে পুরো PDF বা নোট যোগ করে ০ ভিশন টোকেনে প্রশ্ন করতে পারো।'
-                    : 'Tap the book icon below to index PDFs or notes locally at 0 vision tokens.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: starters.map((item) {
-                  return ActionChip(
+            ),
+          ],
+          if (mySubjects.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 14),
+            Text(
+                ownSubjects.isNotEmpty
+                    ? (bn
+                        ? 'তোমার বিষয় থেকে শুরু করো'
+                        : 'Start from one of your subjects')
+                    : (bn
+                        ? 'একটা বিষয় বেছে নিয়ে শুরু করো'
+                        : 'Pick a subject to begin'),
+                style: headingStyle),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (final subject in mySubjects)
+                  ActionChip(
+                    key: ValueKey<String>('studio-subject-starter-$subject'),
                     avatar: Icon(
-                      Icons.bolt_rounded,
+                      Icons.auto_stories_rounded,
                       size: 15,
                       color: scheme.primary,
                     ),
-                    label: Text(item.$1),
-                    onPressed: () => _send(item.$2),
-                  );
-                }).toList(),
-              ),
-            ],
+                    label: Text(
+                      bn
+                          ? '${SubjectCatalog.label(subject, bn)} পড়ো'
+                          : 'Start ${SubjectCatalog.label(subject, bn)}',
+                    ),
+                    onPressed: () => _send(
+                      bn
+                          ? '${SubjectCatalog.label(subject, bn)} থেকে আমার ক্লাসের জন্য একটা গুরুত্বপূর্ণ টপিক বেছে নিয়ে সহজ করে ধাপে ধাপে বুঝিয়ে দাও।'
+                          : 'Pick one important ${SubjectCatalog.label(subject, bn)} topic for my class and explain it step by step.',
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          Text(bn ? 'আরও কিছু ধারণা' : 'More ideas', style: headingStyle),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: starters.map((item) {
+              return ActionChip(
+                avatar: Icon(
+                  Icons.bolt_rounded,
+                  size: 15,
+                  color: scheme.primary,
+                ),
+                label: Text(item.$1),
+                onPressed: () => _send(item.$2),
+              );
+            }).toList(),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -712,16 +778,10 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                 ? Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: 8),
+                      _TypingDots(color: scheme.primary),
+                      const SizedBox(width: 10),
                       Text(
-                        bn
-                            ? 'দীপা ম্যাডাম লিখছেন…'
-                            : 'Deepa Madam is streaming…',
+                        bn ? 'দীপা ম্যাডাম লিখছেন…' : 'Deepa Madam is typing…',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: scheme.onSurfaceVariant,
@@ -797,6 +857,17 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                 ),
                 child: body,
               ),
+              if (isUser)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3, right: 4),
+                  child: Text(
+                    _timeLabel(turn.createdAt, bn),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               if (quiz != null)
                 HubQuizCard(
                   quiz: quiz,
@@ -819,125 +890,34 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                   ),
                 ),
               if (!isUser && !isError && !streaming)
-                Padding(
-                  padding: const EdgeInsets.only(top: 5, left: 2),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[
-                      if (meta?.model != null && meta!.model!.isNotEmpty)
-                        _metaTag(scheme.onSurfaceVariant, meta.model!),
-                      if (meta?.ttftMs != null)
-                        _metaTag(scheme.primary, 'TTFT ${meta!.ttftMs}ms'),
-                      if (meta?.promptTokens != null ||
-                          meta?.completionTokens != null)
-                        _metaTag(
-                          scheme.onSurfaceVariant,
-                          '${meta?.promptTokens ?? 0}→${meta?.completionTokens ?? 0} tok',
-                        ),
-                      if (meta?.savingsLabel != null)
-                        _metaTag(AppColors.mint, meta!.savingsLabel!),
-                      if (meta?.aborted == true)
-                        _metaTag(
-                          AppColors.coral,
-                          bn ? 'থামানো হয়েছে' : 'Stopped',
-                        ),
-                      if (turn.content.length > 300)
-                        IconButton(
-                          key: ValueKey<String>('studio-expand-${turn.id}'),
-                          visualDensity: VisualDensity.compact,
-                          constraints:
-                              const BoxConstraints(minWidth: 28, minHeight: 28),
-                          padding: EdgeInsets.zero,
-                          tooltip: bn ? 'পুরো উত্তর পড়ো' : 'Read full answer',
-                          icon: Icon(
-                            Icons.open_in_full_rounded,
-                            size: 15,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          onPressed: () => showHubAnswerReaderSheet(
-                            context: context,
-                            title: bn
-                                ? 'দীপা ম্যাডামের উত্তর'
-                                : 'Deepa Madam\'s answer',
-                            content: turn.content,
-                            isBangla: bn,
-                            onReadAloud: () =>
-                                _speakTurn(turn.id, turn.content),
-                          ),
-                        ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        constraints:
-                            const BoxConstraints(minWidth: 28, minHeight: 28),
-                        padding: EdgeInsets.zero,
-                        tooltip: isSpeaking
-                            ? (bn ? 'থামাও' : 'Stop voice')
-                            : (bn ? 'পড়ে শোনাও' : 'Read aloud'),
-                        icon: Icon(
-                          isSpeaking
-                              ? Icons.stop_circle_rounded
-                              : Icons.volume_up_rounded,
-                          size: 16,
-                          color: isSpeaking ? AppColors.coral : scheme.primary,
-                        ),
-                        onPressed: () => isSpeaking
-                            ? _stopSpeak()
-                            : _speakTurn(turn.id, turn.content),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        constraints:
-                            const BoxConstraints(minWidth: 28, minHeight: 28),
-                        padding: EdgeInsets.zero,
-                        tooltip: bn ? 'কপি করো' : 'Copy',
-                        icon: Icon(
-                          Icons.copy_rounded,
-                          size: 15,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        onPressed: () async {
-                          await Clipboard.setData(
-                            ClipboardData(text: turn.content),
-                          );
-                          ctrl.showNotice(
-                            bn ? 'উত্তর কপি হয়েছে' : 'Reply copied',
-                          );
-                        },
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        constraints:
-                            const BoxConstraints(minWidth: 28, minHeight: 28),
-                        padding: EdgeInsets.zero,
-                        tooltip: bn ? 'আবার তৈরি করো' : 'Regenerate',
-                        icon: Icon(
-                          Icons.refresh_rounded,
-                          size: 16,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        onPressed: () => ctrl.regenerateFromAssistantTurn(
-                          turn.id,
-                          beforeSendGate: _checkEntitlementGate,
-                        ),
-                      ),
-                      IconButton(
-                        key: ValueKey<String>('studio-pin-mem-${turn.id}'),
-                        visualDensity: VisualDensity.compact,
-                        constraints:
-                            const BoxConstraints(minWidth: 28, minHeight: 28),
-                        padding: EdgeInsets.zero,
-                        tooltip: bn ? 'মেমরিতে রাখো' : 'Pin to Memory',
-                        icon: Icon(
-                          Icons.psychology_alt_rounded,
-                          size: 16,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        onPressed: () => ctrl.pinTurnToMemory(turn),
-                      ),
-                    ],
+                _TurnActions(
+                  turn: turn,
+                  bn: bn,
+                  isSpeaking: isSpeaking,
+                  onSpeak: () => _speakTurn(turn.id, turn.content),
+                  onStopSpeak: _stopSpeak,
+                  onExpand: () => showHubAnswerReaderSheet(
+                    context: context,
+                    title:
+                        bn ? 'দীপা ম্যাডামের উত্তর' : 'Deepa Madam\'s answer',
+                    content: turn.content,
+                    isBangla: bn,
+                    onReadAloud: () => _speakTurn(turn.id, turn.content),
                   ),
+                  onCopy: () async {
+                    await Clipboard.setData(
+                      ClipboardData(text: turn.content),
+                    );
+                    ctrl.showNotice(bn ? 'উত্তর কপি হয়েছে' : 'Reply copied');
+                  },
+                  onRegenerate: () => ctrl.regenerateFromAssistantTurn(
+                    turn.id,
+                    beforeSendGate: _checkEntitlementGate,
+                  ),
+                  onPin: () => ctrl.pinTurnToMemory(turn),
+                  onDetails: meta == null
+                      ? null
+                      : () => _showTurnDetails(context, meta, bn),
                 ),
               if (!isUser &&
                   !isError &&
@@ -976,46 +956,339 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     return Padding(
       key: const ValueKey<String>('studio-quick-replies'),
       padding: const EdgeInsets.only(top: 2, left: 2),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        children: <Widget>[
-          for (var i = 0; i < replies.length; i++)
-            ActionChip(
-              key: ValueKey<String>('studio-quick-reply-$i'),
-              visualDensity: VisualDensity.compact,
-              avatar: Icon(
-                Icons.auto_awesome_rounded,
-                size: 13,
-                color: scheme.primary,
-              ),
-              label: Text(
-                replies[i].label,
-                style: const TextStyle(fontSize: 11),
-              ),
-              onPressed: () => _send(replies[i].prompt),
+      child: SizedBox(
+        height: 34,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: replies.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 6),
+          itemBuilder: (context, i) => ActionChip(
+            key: ValueKey<String>('studio-quick-reply-$i'),
+            visualDensity: VisualDensity.compact,
+            avatar: Icon(
+              Icons.auto_awesome_rounded,
+              size: 13,
+              color: scheme.primary,
             ),
+            label: Text(
+              replies[i].label,
+              style: const TextStyle(fontSize: 11),
+            ),
+            onPressed: () => _send(replies[i].prompt),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _timeLabel(DateTime at, bool bn) {
+    String two(int v) => v < 10 ? '0$v' : '$v';
+    final t = '${two(at.hour)}:${two(at.minute)}';
+    return bn ? BanglaDigits.toBangla(t) : t;
+  }
+
+  /// Model, time-to-first-token and token counts — useful when something
+  /// feels slow or expensive, noise for everyone else, so they sit one tap
+  /// away instead of under every answer.
+  void _showTurnDetails(BuildContext context, HubTurnMeta meta, bool bn) {
+    final rows = <(String, String)>[
+      if (meta.model != null && meta.model!.isNotEmpty)
+        (bn ? 'মডেল' : 'Model', meta.model!),
+      if (meta.ttftMs != null)
+        (bn ? 'প্রথম অক্ষরে সময়' : 'Time to first token', '${meta.ttftMs} ms'),
+      if (meta.promptTokens != null || meta.completionTokens != null)
+        (
+          bn ? 'টোকেন (প্রশ্ন → উত্তর)' : 'Tokens (prompt → answer)',
+          '${meta.promptTokens ?? 0} → ${meta.completionTokens ?? 0}',
+        ),
+      if (meta.savingsLabel != null)
+        (bn ? 'সাশ্রয়' : 'Savings', meta.savingsLabel!),
+    ];
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(bn ? 'উত্তরের তথ্য' : 'Answer details'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (final r in rows)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        r.$1,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        r.$2,
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(bn ? 'ঠিক আছে' : 'OK'),
+          ),
         ],
       ),
     );
   }
 
-  Widget _metaTag(Color color, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          color: color,
+  /// "Which subject?" — the student's own subjects when the profile has
+  /// them, else the board's, else the common ones; picking sets the context
+  /// for the next answers without a turn being spent.
+  Future<void> _pickSubject(HubChatStudioController ctrl, bool bn) async {
+    final choices = _quizSubjectChoices(_services);
+    if (choices.isEmpty) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Text(
+                bn
+                    ? 'কোন বিষয় নিয়ে কথা বলব?'
+                    : 'Which subject are we talking about?',
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            for (final subject in choices)
+              ListTile(
+                key: ValueKey<String>('studio-subject-pick-$subject'),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                leading: const Icon(Icons.auto_stories_rounded, size: 20),
+                title: Text(SubjectCatalog.label(subject, bn)),
+                onTap: () {
+                  ctrl.setSubject(subject);
+                  Navigator.of(ctx).pop();
+                },
+              ),
+          ],
         ),
       ),
     );
+  }
+
+  /// The "+" beside the composer: everything that is not typing — a photo,
+  /// a book or notes, the study presets for an indexed book, and the
+  /// language Madam answers in.
+  Future<void> _openPlusSheet(
+    HubChatStudioController ctrl,
+    TeacherServices services,
+    bool bn,
+  ) async {
+    final presets = ctrl.docPages.isEmpty
+        ? const <HubDocStudyPreset>[]
+        : defaultHubStudyPresets;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          children: <Widget>[
+            ListTile(
+              key: const ValueKey<String>('studio-attach-image-chip'),
+              leading: const Icon(Icons.add_photo_alternate_outlined),
+              title: Text(bn ? 'ছবি যুক্ত করো' : 'Attach a photo'),
+              subtitle: Text(
+                bn
+                    ? 'পাতার ছবি — প্রশ্ন করলে দেখে উত্তর দেবেন'
+                    : 'A page photo she reads when you ask',
+                style: const TextStyle(fontSize: 12),
+              ),
+              onTap: ctrl.sending
+                  ? null
+                  : () {
+                      Navigator.of(ctx).pop();
+                      _pickImage();
+                    },
+            ),
+            ListTile(
+              key: const ValueKey<String>('studio-open-vault-item'),
+              leading: const Icon(Icons.menu_book_rounded),
+              title:
+                  Text(bn ? 'বই / নোট (ডক ভল্ট)' : 'Book / notes (doc vault)'),
+              subtitle: Text(
+                ctrl.docPages.isEmpty
+                    ? (bn
+                        ? 'PDF বা নোট যোগ করো — প্রশ্নের উত্তর সেই পাতা থেকে আসে'
+                        : 'Add a PDF or notes — answers come from those pages')
+                    : (bn
+                        ? '${ctrl.docPages.length} পাতা আছে — কোনগুলো পড়বে বাছো'
+                        : '${ctrl.docPages.length} pages — choose which to use'),
+                style: const TextStyle(fontSize: 12),
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                showHubDocumentVaultSheet(
+                  context: context,
+                  controller: ctrl,
+                  pdfService: services.pdf,
+                  isBangla: bn,
+                );
+              },
+            ),
+            for (final preset in presets)
+              ListTile(
+                leading: const Icon(Icons.bolt_rounded),
+                title: Text(preset.label(bn)),
+                onTap: ctrl.sending
+                    ? null
+                    : () {
+                        Navigator.of(ctx).pop();
+                        _send(preset.prompt(bn), preset.mode);
+                      },
+              ),
+            ListTile(
+              key: const ValueKey<String>('studio-language-toggle'),
+              leading: const Icon(Icons.translate_rounded),
+              title: Text(
+                bn
+                    ? 'English-এ লিখো, English-এ উত্তর দাও'
+                    : 'বাংলায় লিখো, বাংলায় উত্তর দাও',
+              ),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                final next = bn ? 'en' : 'bn';
+                await services.preferences.setAiLanguage(next);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _headerSubtitle(HubChatStudioController ctrl, bool bn) {
+    final subject = ctrl.activeSubject.trim();
+    final subjectLabel =
+        subject.isEmpty ? null : SubjectCatalog.label(subject, bn);
+    final status = ctrl.sending
+        ? (bn ? 'লিখছেন…' : 'typing…')
+        : (bn ? 'অনলাইন' : 'online');
+    if (subjectLabel == null) {
+      return bn
+          ? 'তোমার পড়ার সঙ্গী · $status'
+          : 'Your study companion · $status';
+    }
+    return '$subjectLabel · $status';
+  }
+
+  /// The conversation, newest at the bottom, with a quiet marker wherever
+  /// the day changes — history reads like a diary then, not one grey stream.
+  Widget _buildTimeline(
+    BuildContext context,
+    HubChatStudioController ctrl,
+    bool bn,
+    LegalStrings legalStrings,
+  ) {
+    final turns = ctrl.turns;
+    // (turn index, or -1 for the disclaimer; label = a day marker above it)
+    final rows = <(int, String?)>[(-1, null)];
+    DateTime? lastDay;
+    for (var i = 0; i < turns.length; i++) {
+      final day = studyDayOnly(turns[i].createdAt);
+      final marker = lastDay == null || !sameStudyDay(day, lastDay)
+          ? _dayLabel(day, bn)
+          : null;
+      rows.add((i, marker));
+      lastDay = day;
+    }
+    return ListView.builder(
+      controller: _scrollCtrl,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      itemCount: rows.length,
+      itemBuilder: (context, index) {
+        final (ti, label) = rows[index];
+        if (ti < 0) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: DomainDisclaimerBanner(
+              domain: LegalDomain.aiGenerated,
+              strings: legalStrings,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            ),
+          );
+        }
+        final bubble = _buildTurnBubble(context, ctrl, turns[ti], bn);
+        if (label == null) return bubble;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _DayMarker(label: label),
+            bubble,
+          ],
+        );
+      },
+    );
+  }
+
+  static String _dayLabel(DateTime day, bool bn) {
+    final today = studyDayOnly(DateTime.now());
+    if (sameStudyDay(day, today)) return bn ? 'আজ' : 'Today';
+    if (sameStudyDay(day, today.subtract(const Duration(days: 1)))) {
+      return bn ? 'গতকাল' : 'Yesterday';
+    }
+    const bnMonths = <String>[
+      'জানুয়ারি',
+      'ফেব্রুয়ারি',
+      'মার্চ',
+      'এপ্রিল',
+      'মে',
+      'জুন',
+      'জুলাই',
+      'আগস্ট',
+      'সেপ্টেম্বর',
+      'অক্টোবর',
+      'নভেম্বর',
+      'ডিসেম্বর',
+    ];
+    const enMonths = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final m = (bn ? bnMonths : enMonths)[day.month - 1];
+    final d = bn ? BanglaDigits.toBangla(day.day) : '${day.day}';
+    return '$m $d';
   }
 
   Widget _buildAttachmentDock(
@@ -1161,157 +1434,394 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
   ) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
       decoration: BoxDecoration(
         color: scheme.surface,
         border: Border(top: BorderSide(color: scheme.outlineVariant)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: <Widget>[
-                ActionChip(
-                  key: const ValueKey<String>('studio-open-vault-chip'),
-                  visualDensity: VisualDensity.compact,
-                  avatar: Icon(
-                    Icons.menu_book_rounded,
-                    size: 15,
-                    color: scheme.primary,
-                  ),
-                  label: Text(
-                    ctrl.docPages.isEmpty
-                        ? (bn ? 'ডক ভল্ট (PDF/নোট)' : 'Doc Vault (PDF/Notes)')
-                        : (bn
-                            ? 'ডক ভল্ট (${ctrl.docPages.length})'
-                            : 'Doc Vault (${ctrl.docPages.length})'),
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                  onPressed: () => showHubDocumentVaultSheet(
-                    context: context,
-                    controller: ctrl,
-                    pdfService: services.pdf,
-                    isBangla: bn,
-                  ),
+          IconButton(
+            key: const ValueKey<String>('studio-plus-btn'),
+            tooltip:
+                bn ? 'ছবি, বই বা নোট যোগ করো' : 'Add a photo, book or notes',
+            onPressed: () => _openPlusSheet(ctrl, services, bn),
+            icon: Icon(Icons.add_circle_outline_rounded, color: scheme.primary),
+          ),
+          Expanded(
+            child: TextField(
+              key: const ValueKey<String>('studio-composer-input'),
+              controller: _inputCtrl,
+              minLines: 1,
+              maxLines: 4,
+              textInputAction: TextInputAction.send,
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) {
+                if (!ctrl.sending) unawaited(_send());
+              },
+              decoration: InputDecoration(
+                hintText: ctrl.docPages.isNotEmpty
+                    ? (bn
+                        ? 'ইনডেক্স করা বই/নোট থেকে প্রশ্ন করো…'
+                        : 'Ask about your indexed book or notes…')
+                    : (bn
+                        ? 'যেকোনো প্রশ্ন লেখো (বাংলা বা English)…'
+                        : 'Ask anything (Bangla or English)…'),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
                 ),
-                const SizedBox(width: 6),
-                const SizedBox(width: 6),
-                ActionChip(
-                  key: const ValueKey<String>('studio-quiz-chip'),
-                  visualDensity: VisualDensity.compact,
-                  avatar: Icon(
-                    Icons.sports_esports_rounded,
-                    size: 15,
-                    color: scheme.primary,
-                  ),
-                  label: Text(
-                    bn ? 'কুইজ খেলো' : 'Play quiz',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                  onPressed: ctrl.sending
-                      ? null
-                      : () => ctrl.startQuiz(
-                            beforeSendGate: _checkEntitlementGate,
-                          ),
-                ),
-                ActionChip(
-                  key: const ValueKey<String>('studio-attach-image-chip'),
-                  visualDensity: VisualDensity.compact,
-                  avatar: Icon(
-                    Icons.add_photo_alternate_outlined,
-                    size: 15,
-                    color: scheme.primary,
-                  ),
-                  label: Text(
-                    bn ? 'ছবি যুক্ত করো' : 'Attach photo',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                  onPressed: ctrl.sending ? null : _pickImage,
-                ),
-                const SizedBox(width: 6),
-                ActionChip(
-                  visualDensity: VisualDensity.compact,
-                  avatar: Icon(
-                    Icons.translate_rounded,
-                    size: 14,
-                    color: scheme.primary,
-                  ),
-                  label: Text(
-                    AiLanguages.byCode(services.languageCode).nativeName,
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                  onPressed: () async {
-                    final next = bn ? 'en' : 'bn';
-                    await services.preferences.setAiLanguage(next);
-                  },
-                ),
-              ],
+              ),
             ),
           ),
-          const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              IconButton(
-                tooltip: services.strings.askDoubt,
-                onPressed: ctrl.sending ? null : _listenVoice,
-                icon: Icon(Icons.mic_none_rounded, color: scheme.primary),
+          IconButton(
+            key: const ValueKey<String>('studio-mic-btn'),
+            tooltip: services.strings.askDoubt,
+            onPressed: ctrl.sending ? null : _listenVoice,
+            icon: Icon(Icons.mic_none_rounded, color: scheme.primary),
+          ),
+          const SizedBox(width: 2),
+          if (ctrl.sending)
+            FilledButton(
+              key: const ValueKey<String>('studio-stop-btn'),
+              onPressed: ctrl.stopGenerating,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.coral,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.all(11),
               ),
-              Expanded(
-                child: TextField(
-                  key: const ValueKey<String>('studio-composer-input'),
-                  controller: _inputCtrl,
-                  minLines: 1,
-                  maxLines: 4,
-                  textInputAction: TextInputAction.send,
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) {
-                    if (!ctrl.sending) unawaited(_send());
-                  },
-                  decoration: InputDecoration(
-                    hintText: ctrl.docPages.isNotEmpty
-                        ? (bn
-                            ? 'ইনডেক্স করা বই/নোট থেকে প্রশ্ন করো…'
-                            : 'Ask anything about your indexed document…')
-                        : (bn
-                            ? 'যেকোনো প্রশ্ন লেখো (বাংলা বা English)…'
-                            : 'Ask anything (Science, History, English, Notes)…'),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                  ),
+              child: const Icon(Icons.stop_rounded, size: 20),
+            )
+          else
+            FilledButton(
+              key: const ValueKey<String>('studio-send-btn'),
+              onPressed: () => unawaited(_send()),
+              style: FilledButton.styleFrom(
+                backgroundColor: scheme.primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.all(11),
+              ),
+              child: const Icon(Icons.send_rounded, size: 19),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What a student can do with one of Madam's answers: listen to it, and a
+/// menu for the rest. One visible action instead of a toolbar — the answer
+/// is the point, not the buttons around it.
+class _TurnActions extends StatelessWidget {
+  const _TurnActions({
+    required this.turn,
+    required this.bn,
+    required this.isSpeaking,
+    required this.onSpeak,
+    required this.onStopSpeak,
+    required this.onExpand,
+    required this.onCopy,
+    required this.onRegenerate,
+    required this.onPin,
+    required this.onDetails,
+  });
+
+  final HubChatTurn turn;
+  final bool bn;
+  final bool isSpeaking;
+  final VoidCallback onSpeak;
+  final VoidCallback onStopSpeak;
+  final VoidCallback onExpand;
+  final VoidCallback onCopy;
+  final VoidCallback onRegenerate;
+  final VoidCallback onPin;
+  final VoidCallback? onDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final meta = turn.meta;
+    String two(int v) => v < 10 ? '0$v' : '$v';
+    final stamp = '${two(turn.createdAt.hour)}:${two(turn.createdAt.minute)}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 2, left: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          IconButton(
+            key: ValueKey<String>('studio-speak-${turn.id}'),
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+            padding: EdgeInsets.zero,
+            tooltip: isSpeaking
+                ? (bn ? 'থামাও' : 'Stop voice')
+                : (bn ? 'পড়ে শোনাও' : 'Read aloud'),
+            icon: Icon(
+              isSpeaking ? Icons.stop_circle_rounded : Icons.volume_up_rounded,
+              size: 18,
+              color: isSpeaking ? AppColors.coral : scheme.primary,
+            ),
+            onPressed: isSpeaking ? onStopSpeak : onSpeak,
+          ),
+          PopupMenuButton<String>(
+            key: ValueKey<String>('studio-turn-menu-${turn.id}'),
+            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+            padding: EdgeInsets.zero,
+            tooltip: bn ? 'আরও' : 'More',
+            icon: Icon(
+              Icons.more_horiz_rounded,
+              size: 18,
+              color: scheme.onSurfaceVariant,
+            ),
+            onSelected: (value) {
+              switch (value) {
+                case 'expand':
+                  onExpand();
+                case 'copy':
+                  onCopy();
+                case 'regen':
+                  onRegenerate();
+                case 'pin':
+                  onPin();
+                case 'details':
+                  onDetails?.call();
+              }
+            },
+            itemBuilder: (_) => <PopupMenuEntry<String>>[
+              if (turn.content.length > 300)
+                PopupMenuItem<String>(
+                  key: ValueKey<String>('studio-expand-${turn.id}'),
+                  value: 'expand',
+                  child: Text(bn ? 'পুরো উত্তর পড়ো' : 'Read full answer'),
                 ),
+              PopupMenuItem<String>(
+                value: 'copy',
+                child: Text(bn ? 'কপি করো' : 'Copy'),
               ),
-              const SizedBox(width: 8),
-              if (ctrl.sending)
-                FilledButton(
-                  key: const ValueKey<String>('studio-stop-btn'),
-                  onPressed: ctrl.stopGenerating,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.coral,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(44, 44),
-                    padding: const EdgeInsets.all(11),
-                  ),
-                  child: const Icon(Icons.stop_rounded, size: 20),
-                )
-              else
-                FilledButton(
-                  key: const ValueKey<String>('studio-send-btn'),
-                  onPressed: () => unawaited(_send()),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: scheme.primary,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(44, 44),
-                    padding: const EdgeInsets.all(11),
-                  ),
-                  child: const Icon(Icons.send_rounded, size: 19),
+              PopupMenuItem<String>(
+                value: 'regen',
+                child: Text(bn ? 'আবার তৈরি করো' : 'Regenerate'),
+              ),
+              PopupMenuItem<String>(
+                key: ValueKey<String>('studio-pin-mem-${turn.id}'),
+                value: 'pin',
+                child: Text(bn ? 'মেমরিতে রাখো' : 'Pin to Memory'),
+              ),
+              if (onDetails != null)
+                PopupMenuItem<String>(
+                  value: 'details',
+                  child: Text(bn ? 'টেকনিক্যাল তথ্য' : 'Technical details'),
                 ),
             ],
           ),
+          const SizedBox(width: 4),
+          if (meta?.aborted == true)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Text(
+                bn ? 'থামানো হয়েছে' : 'Stopped',
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.coral,
+                ),
+              ),
+            ),
+          Text(
+            bn ? BanglaDigits.toBangla(stamp) : stamp,
+            style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "You were here last on …" — the one card a returning student needs before
+/// any example.
+class _ResumeCard extends StatelessWidget {
+  const _ResumeCard({
+    super.key,
+    required this.topic,
+    required this.subjectLabel,
+    required this.agoLabel,
+    required this.bn,
+    required this.onTap,
+  });
+
+  final String topic;
+  final String subjectLabel;
+  final String agoLabel;
+  final bool bn;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: AppColors.mint.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: AppColors.mint.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.history_rounded,
+                  size: 19,
+                  color: AppColors.indigo,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      bn
+                          ? 'শেষবার পড়েছিলে · $agoLabel'
+                          : 'Last studied · $agoLabel',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '“$topic”',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (subjectLabel.isNotEmpty)
+                      Text(
+                        subjectLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                bn ? 'চালিয়ে যাও' : 'Continue',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.indigo,
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 18, color: AppColors.indigo),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DayMarker extends StatelessWidget {
+  const _DayMarker({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 10),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+            color: scheme.onSurfaceVariant.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Three dots breathing in turn while Madam finds her first words.
+class _TypingDots extends StatefulWidget {
+  const _TypingDots({required this.color});
+
+  final Color color;
+
+  @override
+  State<_TypingDots> createState() => _TypingDotsState();
+}
+
+class _TypingDotsState extends State<_TypingDots>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  double _pulse(double t, int i) {
+    final phase = (t - i * 0.2) % 1.0;
+    return phase < 0.5 ? phase * 2 : (1 - phase) * 2;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _anim,
+      builder: (context, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (var i = 0; i < 3; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 1.5),
+              child: Opacity(
+                opacity: 0.25 + 0.75 * _pulse(_anim.value, i),
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: widget.color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
