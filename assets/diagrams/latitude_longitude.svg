@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">অক্ষাংশ ও দ্রাঘিমাংশ</text>
+<circle cx="105.0" cy="125.0" r="78.0" fill="#E3F2FD" stroke="#1565C0" stroke-width="2"/>
+<ellipse cx="105.0" cy="125.0" rx="39.0" ry="78.0" fill="none" stroke="#90A4AE" stroke-width="1"/>
+<ellipse cx="105.0" cy="125.0" rx="67.5" ry="78.0" fill="none" stroke="#90A4AE" stroke-width="1"/>
+<line x1="105.0" y1="47.0" x2="105.0" y2="203.0" stroke="#90A4AE" stroke-width="1"/>
+<ellipse cx="105.0" cy="93.9" rx="71.5" ry="7" fill="none" stroke="#EF6C00" stroke-width="1.2"/>
+<ellipse cx="105.0" cy="53.5" rx="31.1" ry="7" fill="none" stroke="#78909C" stroke-width="1.2" stroke-dasharray="4,3"/>
+<ellipse cx="105.0" cy="156.1" rx="71.5" ry="7" fill="none" stroke="#EF6C00" stroke-width="1.2"/>
+<ellipse cx="105.0" cy="196.5" rx="31.1" ry="7" fill="none" stroke="#78909C" stroke-width="1.2" stroke-dasharray="4,3"/>
+<ellipse cx="105.0" cy="125.0" rx="78.0" ry="7" fill="none" stroke="#C62828" stroke-width="2"/>
+<line x1="105.0" y1="37.0" x2="105.0" y2="213.0" stroke="#546E7A" stroke-width="1.5" stroke-dasharray="5,3"/>
+<text x="111" y="43" font-size="11" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto">N</text>
+<text x="111" y="215" font-size="11" font-weight="bold" fill="#1565C0" font-family="NotoSansBengali, Roboto">S</text>
+<text x="36" y="90" font-size="8" font-weight="bold" fill="#EF6C00" font-family="NotoSansBengali, Roboto">কর্কট রেখা</text>
+<text x="36" y="166" font-size="8" font-weight="bold" fill="#EF6C00" font-family="NotoSansBengali, Roboto">মকর রেখা</text>
+<text x="36" y="120" font-size="8" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto">ভূমধ্যরেখা</text>
+<line x1="232" y1="46" x2="176" y2="94" stroke="#78909C" stroke-width="1"/><circle cx="176" cy="94" r="2" fill="#78909C"/><text x="236" y="50" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">অক্ষাংশ</text><text x="236" y="61" font-size="9.5" fill="#607D8B" font-family="Roboto">Latitude - the horizontal circles</text>
+<line x1="232" y1="76" x2="183" y2="125" stroke="#78909C" stroke-width="1"/><circle cx="183" cy="125" r="2" fill="#78909C"/><text x="236" y="80" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ভূমধ্যরেখা (০°)</text><text x="236" y="91" font-size="9.5" fill="#607D8B" font-family="Roboto">Equator - 0°, the widest circle</text>
+<line x1="232" y1="106" x2="172" y2="125" stroke="#78909C" stroke-width="1"/><circle cx="172" cy="125" r="2" fill="#78909C"/><text x="236" y="110" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">দ্রাঘিমাংশ</text><text x="236" y="121" font-size="9.5" fill="#607D8B" font-family="Roboto">Longitude - the vertical arcs</text>
+<line x1="232" y1="136" x2="110" y2="50" stroke="#78909C" stroke-width="1"/><circle cx="110" cy="50" r="2" fill="#78909C"/><text x="236" y="140" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">উত্তর মেরু</text><text x="236" y="151" font-size="9.5" fill="#607D8B" font-family="Roboto">North Pole - 90° N</text>
+<text x="236" y="166" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">অক্ষাংশ ০° থেকে ৯০° (উত্তর/দক্ষিণ),</text>
+<text x="236" y="180" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">দ্রাঘিমাংশ ০° থেকে ১৮০° (পূর্ব/পশ্চিম)</text>
+<text x="236" y="194" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">অক্ষাংশ বলে দেয় গরম-ঠান্ডা, দ্রাঘিমাংশ সময়</text>
+<text x="236" y="208" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">প্রতি ১৫° দ্রাঘিমাংশ = ১ ঘণ্টা</text>
+<text x="236" y="222" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">বাংলাদেশ: ২০°-২৭° উত্তর, ৮৮°-৯৩° পূর্ব</text>
+<text x="236" y="236" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">কর্কট ২৩.৫° উ, মকর ২৩.৫° দক্ষিণ</text>
+</svg>

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+
+
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মৌসুমি বায়ু: গ্রীষ্মে বৃষ্টি, শীতে শুষ্ক</text>
+<text x="8" y="36" font-size="10.5" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto">গ্রীষ্মকাল</text>
+<rect x="10" y="90" width="100" height="45" fill="#90CAF9"/>
+<path d="M20,112 q 7,-5 14,0 q 7,5 14,0" fill="none" stroke="#42A5F5" stroke-width="1.2"/>
+<path d="M50,112 q 7,-5 14,0 q 7,5 14,0" fill="none" stroke="#42A5F5" stroke-width="1.2"/>
+<path d="M80,112 q 7,-5 14,0 q 7,5 14,0" fill="none" stroke="#42A5F5" stroke-width="1.2"/>
+<path d="M110,135 L110,100 Q 140,80 170,95 Q 200,70 225,90 L225,135 Z" fill="#A5D6A7" stroke="#2E7D32" stroke-width="1.5"/>
+<line x1="6" y1="135" x2="226" y2="135" stroke="#3E2723" stroke-width="2"/>
+<circle cx="22" cy="54" r="11" fill="#FFB300" stroke="#F57F17" stroke-width="1.2"/>
+<g fill="#B0BEC5"><ellipse cx="160" cy="64" rx="14" ry="9"/><ellipse cx="176" cy="60" rx="16" ry="11"/><ellipse cx="190" cy="65" rx="12" ry="8"/></g>
+<line x1="164" y1="76" x2="161" y2="86" stroke="#42A5F5" stroke-width="1.5"/>
+<line x1="172" y1="76" x2="169" y2="86" stroke="#42A5F5" stroke-width="1.5"/>
+<line x1="180" y1="76" x2="177" y2="86" stroke="#42A5F5" stroke-width="1.5"/>
+<line x1="188" y1="76" x2="185" y2="86" stroke="#42A5F5" stroke-width="1.5"/>
+<path d="M44,76 Q 84,52 128,66" fill="none" stroke="#1565C0" stroke-width="1.6"/><polygon points="128.0,66.0 120.3,67.2 122.4,60.5" fill="#1565C0"/>
+<path d="M36,90 Q 76,68 122,80" fill="none" stroke="#1565C0" stroke-width="1.6"/><polygon points="122.0,80.0 114.3,81.6 116.1,74.8" fill="#1565C0"/>
+<text x="168" y="102" font-size="9.5" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto" text-anchor="middle">কম চাপ</text>
+<text x="60" y="116" font-size="9.5" font-weight="bold" fill="#FFFFFF" font-family="NotoSansBengali, Roboto" text-anchor="middle">বেশি চাপ</text>
+<text x="8" y="134" font-size="10.5" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto">শীতকাল</text>
+<rect x="10" y="188" width="100" height="45" fill="#90CAF9"/>
+<path d="M20,210 q 7,-5 14,0 q 7,5 14,0" fill="none" stroke="#42A5F5" stroke-width="1.2"/>
+<path d="M50,210 q 7,-5 14,0 q 7,5 14,0" fill="none" stroke="#42A5F5" stroke-width="1.2"/>
+<path d="M80,210 q 7,-5 14,0 q 7,5 14,0" fill="none" stroke="#42A5F5" stroke-width="1.2"/>
+<path d="M110,233 L110,198 Q 140,178 170,193 Q 200,168 225,188 L225,233 Z" fill="#A5D6A7" stroke="#2E7D32" stroke-width="1.5"/>
+<line x1="6" y1="233" x2="226" y2="233" stroke="#3E2723" stroke-width="2"/>
+<circle cx="22" cy="152" r="8" fill="#FFB300" stroke="#F57F17" stroke-width="1.2"/>
+<path d="M150,174 Q 110,150 66,164" fill="none" stroke="#8D6E63" stroke-width="1.6"/><polygon points="66.0,164.0 71.6,158.5 73.7,165.2" fill="#8D6E63"/>
+<path d="M140,188 Q 100,166 54,178" fill="none" stroke="#8D6E63" stroke-width="1.6"/><polygon points="54.0,178.0 59.9,172.8 61.7,179.6" fill="#8D6E63"/>
+<text x="168" y="200" font-size="9.5" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto" text-anchor="middle">বেশি চাপ</text>
+<text x="60" y="214" font-size="9.5" font-weight="bold" fill="#FFFFFF" font-family="NotoSansBengali, Roboto" text-anchor="middle">কম চাপ</text>
+<line x1="232" y1="56" x2="126" y2="66" stroke="#78909C" stroke-width="1"/><circle cx="126" cy="66" r="2" fill="#78909C"/><text x="236" y="60" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">দক্ষিণ-পশ্চিম মৌসুমি বায়ু</text><text x="236" y="71" font-size="9.5" fill="#607D8B" font-family="Roboto">SW monsoon, June to September - wet</text>
+<line x1="232" y1="146" x2="100" y2="174" stroke="#78909C" stroke-width="1"/><circle cx="100" cy="174" r="2" fill="#78909C"/><text x="236" y="150" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">উত্তর-পূর্ব মৌসুমি বায়ু</text><text x="236" y="161" font-size="9.5" fill="#607D8B" font-family="Roboto">NE monsoon, October to March - dry</text>
+<text x="236" y="84" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">গ্রীষ্মে স্থল দ্রুত গরম, চাপ কমে; সমুদ্র</text>
+<text x="236" y="98" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">থেকে আর্দ্র বাতাস আসে - বৃষ্টি হয়।</text>
+<text x="236" y="150" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">শীতে স্থল দ্রুত ঠান্ডা, চাপ বাড়ে; শুষ্ক</text>
+<text x="236" y="164" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">বাতাস স্থল থেকে সমুদ্রে যায়।</text>
+<text x="236" y="178" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">কারণ: স্থল ও সমুদ্রের অসম উত্তপ্তি</text>
+<text x="236" y="192" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">বাংলাদেশের কৃষি এই বৃষ্টির ওপর চলে</text>
+</svg>

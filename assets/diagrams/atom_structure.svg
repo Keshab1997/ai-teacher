@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">পরমাণুর বোর মডেল (সোডিয়াম)</text>
+<circle cx="112.0" cy="122.0" r="32" fill="none" stroke="#90CAF9" stroke-width="1.2"/>
+<circle cx="112.0" cy="122.0" r="58" fill="none" stroke="#90CAF9" stroke-width="1.2"/>
+<circle cx="112.0" cy="122.0" r="84" fill="none" stroke="#90CAF9" stroke-width="1.2"/>
+<text x="90" y="117" font-size="8.5" fill="#607D8B" font-family="NotoSansBengali, Roboto">K</text>
+<text x="66" y="108" font-size="8.5" fill="#607D8B" font-family="NotoSansBengali, Roboto">L</text>
+<text x="42" y="99" font-size="8.5" fill="#607D8B" font-family="NotoSansBengali, Roboto">M</text>
+<circle cx="112.0" cy="122.0" r="5.5" fill="#E53935" stroke="#263238" stroke-width="0.8"/>
+<circle cx="103.0" cy="118.0" r="5.5" fill="#1E88E5" stroke="#263238" stroke-width="0.8"/>
+<circle cx="121.0" cy="118.0" r="5.5" fill="#E53935" stroke="#263238" stroke-width="0.8"/>
+<circle cx="103.0" cy="127.0" r="5.5" fill="#1E88E5" stroke="#263238" stroke-width="0.8"/>
+<circle cx="121.0" cy="127.0" r="5.5" fill="#1E88E5" stroke="#263238" stroke-width="0.8"/>
+<circle cx="112.0" cy="113.0" r="5.5" fill="#E53935" stroke="#263238" stroke-width="0.8"/>
+<circle cx="112.0" cy="131.0" r="5.5" fill="#E53935" stroke="#263238" stroke-width="0.8"/>
+<circle cx="112.0" cy="90.0" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>
+<circle cx="112.0" cy="154.0" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>
+<circle cx="165.6" cy="99.8" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>
+<circle cx="134.2" cy="68.4" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>
+<circle cx="89.8" cy="68.4" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>
+<circle cx="58.4" cy="99.8" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>
+<circle cx="58.4" cy="144.2" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>
+<circle cx="89.8" cy="175.6" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>
+<circle cx="134.2" cy="175.6" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>
+<circle cx="165.6" cy="144.2" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>
+<circle cx="184.7" cy="80.0" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>
+<line x1="232" y1="46" x2="184" y2="78" stroke="#78909C" stroke-width="1"/><circle cx="184" cy="78" r="2" fill="#78909C"/><text x="236" y="50" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ইলেকট্রন (-)</text><text x="236" y="61" font-size="9.5" fill="#607D8B" font-family="Roboto">Electron - negative, in shells</text>
+<line x1="232" y1="76" x2="128" y2="149" stroke="#78909C" stroke-width="1"/><circle cx="128" cy="149" r="2" fill="#78909C"/><text x="236" y="80" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কক্ষপথ K, L, M</text><text x="236" y="91" font-size="9.5" fill="#607D8B" font-family="Roboto">Shells - K is nearest the nucleus</text>
+<line x1="232" y1="106" x2="124" y2="116" stroke="#78909C" stroke-width="1"/><circle cx="124" cy="116" r="2" fill="#78909C"/><text x="236" y="110" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">নিউক্লিয়াস</text><text x="236" y="121" font-size="9.5" fill="#607D8B" font-family="Roboto">Nucleus - protons + neutrons</text>
+<line x1="232" y1="132" x2="117" y2="117" stroke="#78909C" stroke-width="1"/><circle cx="117" cy="117" r="2" fill="#78909C"/><text x="236" y="136" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">প্রোটন (+)</text><text x="236" y="147" font-size="9.5" fill="#607D8B" font-family="Roboto">Proton - positive</text>
+<line x1="232" y1="154" x2="103" y2="118" stroke="#78909C" stroke-width="1"/><circle cx="103" cy="118" r="2" fill="#78909C"/><text x="236" y="158" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">নিউট্রন</text><text x="236" y="169" font-size="9.5" fill="#607D8B" font-family="Roboto">Neutron - no charge</text>
+<text x="236" y="186" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">পরমাণু নিরপেক্ষ: প্রোটন = ইলেকট্রন</text>
+<text x="236" y="200" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">K = ২, L = ৮, M = ১ (মোট ১১)</text>
+<text x="236" y="214" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">মূলতন্ত্র ইলেকট্রন = শেষ কক্ষপথের ইলেকট্রন</text>
+<text x="236" y="228" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">মৌলের রাসায়নিক ধর্ম এর ওপর নির্ভর করে</text>
+</svg>

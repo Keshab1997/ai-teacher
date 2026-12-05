@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কানের গঠন</text>
+<path d="M54,96 C 26,66 4,96 18,126 C 26,144 44,146 50,132 C 44,130 36,122 38,110 C 40,100 46,96 54,96 Z" fill="#FFCCBC" stroke="#8D6E63" stroke-width="2"/>
+<rect x="48" y="100" width="52" height="12" fill="#FFCCBC" stroke="#8D6E63" stroke-width="1.5"/>
+<ellipse cx="128" cy="106" rx="26" ry="14" fill="#FFF3E0" stroke="#D7CCC8" stroke-width="1"/>
+<line x1="100" y1="92" x2="100" y2="120" stroke="#6D4C41" stroke-width="3"/>
+<polyline points="104,106 112,112 124,104 134,110" fill="none" stroke="#5D4037" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="112" cy="112" r="2.5" fill="#8D6E63"/>
+<circle cx="124" cy="104" r="2.5" fill="#8D6E63"/>
+<line x1="138" y1="100" x2="138" y2="112" stroke="#6D4C41" stroke-width="2"/>
+<path d="M150,106 C 150,86 190,82 200,100 C 206,114 190,128 174,124 C 162,120 160,106 172,102 C 180,99 186,108 180,112" fill="#FFE0B2" stroke="#8D6E63" stroke-width="2"/>
+<circle cx="166" cy="78" r="9" fill="none" stroke="#8D6E63" stroke-width="2"/>
+<circle cx="180" cy="76" r="8" fill="none" stroke="#8D6E63" stroke-width="2"/>
+<circle cx="173" cy="68" r="7" fill="none" stroke="#8D6E63" stroke-width="2"/>
+<line x1="200" y1="106" x2="222" y2="106" stroke="#F9A825" stroke-width="3"/>
+<path d="M114,118 C 104,132 92,146 76,158" fill="none" stroke="#A1887F" stroke-width="5" stroke-linecap="round"/>
+<path d="M114,118 C 104,132 92,146 76,158" fill="none" stroke="#D7CCC8" stroke-width="2" stroke-linecap="round"/>
+<text x="30" y="182" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">কানের লতি</text>
+<text x="30" y="193" font-size="8.5" fill="#607D8B" font-family="NotoSansBengali, Roboto" text-anchor="middle">Pinna</text>
+<text x="74" y="92" font-size="9.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">কর্ণনালী</text>
+<line x1="232" y1="46" x2="188" y2="74" stroke="#78909C" stroke-width="1"/><circle cx="188" cy="74" r="2" fill="#78909C"/><text x="236" y="50" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">অর্ধবৃত্তাকার নালী</text><text x="236" y="61" font-size="9.5" fill="#607D8B" font-family="Roboto">Semicircular canals - balance</text>
+<line x1="232" y1="76" x2="198" y2="104" stroke="#78909C" stroke-width="1"/><circle cx="198" cy="104" r="2" fill="#78909C"/><text x="236" y="80" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কক্লিয়া (শামুক)</text><text x="236" y="91" font-size="9.5" fill="#607D8B" font-family="Roboto">Cochlea - hearing starts here</text>
+<line x1="232" y1="106" x2="216" y2="106" stroke="#78909C" stroke-width="1"/><circle cx="216" cy="106" r="2" fill="#78909C"/><text x="236" y="110" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">শ্রবণ স্নায়ু</text><text x="236" y="121" font-size="9.5" fill="#607D8B" font-family="Roboto">Auditory nerve to the brain</text>
+<line x1="232" y1="146" x2="101" y2="118" stroke="#78909C" stroke-width="1"/><circle cx="101" cy="118" r="2" fill="#78909C"/><text x="236" y="150" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কর্ণপটহ (ইয়ারড্রাম)</text><text x="236" y="161" font-size="9.5" fill="#607D8B" font-family="Roboto">Eardrum - vibrates with sound</text>
+<line x1="232" y1="176" x2="96" y2="142" stroke="#78909C" stroke-width="1"/><circle cx="96" cy="142" r="2" fill="#78909C"/><text x="236" y="180" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ইউস্টেচিয়ান নালী</text><text x="236" y="191" font-size="9.5" fill="#607D8B" font-family="Roboto">Eustachian tube - equalises air</text>
+<line x1="232" y1="206" x2="118" y2="110" stroke="#78909C" stroke-width="1"/><circle cx="118" cy="110" r="2" fill="#78909C"/><text x="236" y="210" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">তিনটি ছোট হাড়</text><text x="236" y="221" font-size="9.5" fill="#607D8B" font-family="Roboto">Ossicles - malleus, incus, stapes</text>
+<text x="8" y="232" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">শব্দের কম্পন কর্ণপটহে লেগে শ্রবণ স্নায়ু দিয়ে মস্তিষ্কে যায়</text>
+</svg>

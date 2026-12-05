@@ -365,6 +365,333 @@ class HubDiagramLibrary {
       ],
       aliases: <String>['river', 'rivercourse'],
     ),
+    HubDiagramLibraryEntry(
+      id: 'eclipse',
+      titleBn: 'সূর্যগ্রহণ ও চন্দ্রগ্রহণ',
+      titleEn: 'Solar and lunar eclipse',
+      keywords: <String>[
+        'সূর্যগ্রহণ',
+        'চন্দ্রগ্রহণ',
+        'solar eclipse',
+        'lunar eclipse',
+        'eclipse'
+      ],
+      aliases: <String>['eclipse', 'solar_eclipse', 'lunar_eclipse'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'moon_phases',
+      titleBn: 'চাঁদের কলা',
+      titleEn: 'Phases of the moon',
+      keywords: <String>[
+        'চাঁদের কলা',
+        'পূর্ণিমা',
+        'অমাবস্যা',
+        'moon phases',
+        'phases of the moon'
+      ],
+      aliases: <String>['moon', 'moonphase'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'earth_seasons',
+      titleBn: 'ঋতুপরিবর্তন',
+      titleEn: 'Seasons',
+      keywords: <String>[
+        'ঋতুপরিবর্তন',
+        'ঋতু পরিবর্তন',
+        'বার্ষিক গতি',
+        'seasons',
+        'revolution of the earth'
+      ],
+      aliases: <String>['season', 'seasons'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'atom_structure',
+      titleBn: 'পরমাণুর বোর মডেল',
+      titleEn: 'Bohr model of the atom',
+      keywords: <String>[
+        'পরমাণুর গঠন',
+        'পরমাণুর মডেল',
+        'বোর মডেল',
+        'atom',
+        'bohr model',
+        'atomic structure'
+      ],
+      aliases: <String>['atom', 'bohr'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'states_of_matter',
+      titleBn: 'পদার্থের তিন অবস্থা',
+      titleEn: 'States of matter',
+      keywords: <String>[
+        'পদার্থের অবস্থা',
+        'তিন অবস্থা',
+        'states of matter',
+        'solid liquid gas',
+        'কঠিন তরল'
+      ],
+      aliases: <String>['states', 'statesofmatter'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'chemical_bond',
+      titleBn: 'রাসায়নিক বন্ধন',
+      titleEn: 'Chemical bonds',
+      keywords: <String>[
+        'রাসায়নিক বন্ধন',
+        'আয়নিক বন্ধন',
+        'সমযোজী বন্ধন',
+        'chemical bond',
+        'ionic bond',
+        'covalent bond'
+      ],
+      aliases: <String>['bond', 'chemicalbond'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'ph_scale',
+      titleBn: 'pH স্কেল',
+      titleEn: 'pH scale',
+      keywords: <String>[
+        'ph স্কেল',
+        'ph scale',
+        'এসিড ক্ষার',
+        'এসিড-ক্ষার',
+        'acid base',
+        'নির্দেশক'
+      ],
+      aliases: <String>['ph', 'phscale'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'blast_furnace',
+      titleBn: 'ব্লাস্ট ফার্নেস',
+      titleEn: 'Blast furnace',
+      keywords: <String>[
+        'ব্লাস্ট ফার্নেস',
+        'blast furnace',
+        'লোহা নিষ্কাশন',
+        'লোহা নিষ্কাশণ',
+        'iron extraction'
+      ],
+      aliases: <String>['furnace', 'blastfurnace'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'fractional_distillation',
+      titleBn: 'ভগ্নাংশন পরিশোধন',
+      titleEn: 'Fractional distillation',
+      keywords: <String>[
+        'ভগ্নাংশন',
+        'পেট্রোলিয়াম',
+        'fractional distillation',
+        'petroleum',
+        'শোধনাগার',
+        'অপরিশোধিত'
+      ],
+      aliases: <String>['distillation', 'petroleum'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'concave_mirror',
+      titleBn: 'গোলীয় দর্পণে আলোক চিত্র',
+      titleEn: 'Concave mirror ray diagram',
+      keywords: <String>[
+        'গোলীয় দর্পণ',
+        'অবতল দর্পণ',
+        'আলোক চিত্র',
+        'concave mirror',
+        'spherical mirror'
+      ],
+      aliases: <String>['concavemirror', 'concave'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'electromagnet',
+      titleBn: 'ইলেকট্রোম্যাগনেট',
+      titleEn: 'Electromagnet',
+      keywords: <String>[
+        'ইলেকট্রোম্যাগনেট',
+        'সোলেনয়েড',
+        'তড়িৎ চুম্বক',
+        'electromagnet',
+        'solenoid'
+      ],
+      aliases: <String>['electromagnet', 'solenoid'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'human_skeleton',
+      titleBn: 'মানব কঙ্কাল',
+      titleEn: 'Human skeleton',
+      keywords: <String>[
+        'কঙ্কাল',
+        'হাড়ের',
+        'হাড়',
+        'skeleton',
+        'bones',
+        'করোটিকা'
+      ],
+      aliases: <String>['skeleton', 'bones'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'kidney_nephron',
+      titleBn: 'বৃক্ক ও নেফ্রন',
+      titleEn: 'Kidney and nephron',
+      keywords: <String>[
+        'বৃক্ক',
+        'নেফ্রন',
+        'কিডনি',
+        'মূত্র',
+        'kidney',
+        'nephron',
+        'নিষ্কাশন',
+        'প্রস্রাব'
+      ],
+      aliases: <String>['kidney', 'nephron'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'human_brain',
+      titleBn: 'মস্তিষ্কের গঠন',
+      titleEn: 'Human brain',
+      keywords: <String>[
+        'মস্তিষ্ক',
+        'ব্রেন',
+        'brain',
+        'সেরিব্রাম',
+        'সেরিবেলাম',
+        'মেডুলা'
+      ],
+      aliases: <String>['brain'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'human_ear',
+      titleBn: 'কানের গঠন',
+      titleEn: 'Human ear',
+      keywords: <String>[
+        'কানের গঠন',
+        'কর্ণপটহ',
+        'কক্লিয়া',
+        'human ear',
+        'ear canal',
+        'hearing',
+        'শ্রবণ',
+        'কানে'
+      ],
+      aliases: <String>['ear'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'cell_division',
+      titleBn: 'কোষ বিভাজন',
+      titleEn: 'Cell division (mitosis)',
+      keywords: <String>[
+        'কোষ বিভাজন',
+        'মাইটোসিস',
+        'মিয়োসিস',
+        'cell division',
+        'mitosis',
+        'meiosis'
+      ],
+      aliases: <String>['mitosis', 'celldivision'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'microorganisms',
+      titleBn: 'অণুজীব',
+      titleEn: 'Microorganisms',
+      keywords: <String>[
+        'অণুজীব',
+        'ব্যাকটেরিয়া',
+        'ভাইরাস',
+        'ব্যাকটেরিওফাজ',
+        'bacteria',
+        'virus',
+        'microorganism',
+        'জীবাণু'
+      ],
+      aliases: <String>['bacteria', 'virus'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'trigonometry_ratios',
+      titleBn: 'ত্রিকোণমিতিক অনুপাত',
+      titleEn: 'Trigonometric ratios',
+      keywords: <String>[
+        'ত্রিকোণমিতি',
+        'trigonometry',
+        'trigonometric',
+        'sin cos'
+      ],
+      aliases: <String>['trig', 'trigonometry'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'angle_types',
+      titleBn: 'কোণের প্রকার',
+      titleEn: 'Types of angles',
+      keywords: <String>[
+        'কোণের প্রকার',
+        'সূক্ষ্মকোণ',
+        'স্থূলকোণ',
+        'সমকোণ',
+        'সরলকোণ',
+        'পূরক কোণ',
+        'সম্পূরক কোণ',
+        'types of angles',
+        'acute angle',
+        'obtuse angle',
+        'right angle'
+      ],
+      aliases: <String>['angles'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'circle_theorems',
+      titleBn: 'বৃত্তের উপপাদ্য',
+      titleEn: 'Circle theorems',
+      keywords: <String>[
+        'বৃত্তের উপপাদ্য',
+        'পরিধিস্থ কোণ',
+        'কেন্দ্রের কোণ',
+        'circle theorems',
+        'tangent'
+      ],
+      aliases: <String>['theorems', 'circletheorems'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'latitude_longitude',
+      titleBn: 'অক্ষাংশ ও দ্রাঘিমাংশ',
+      titleEn: 'Latitude and longitude',
+      keywords: <String>[
+        'অক্ষাংশ',
+        'দ্রাঘিমাংশ',
+        'ভূমধ্যরেখা',
+        'latitude',
+        'longitude',
+        'equator'
+      ],
+      aliases: <String>['latlong', 'globe'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'monsoon_winds',
+      titleBn: 'মৌসুমি বায়ু',
+      titleEn: 'Monsoon winds',
+      keywords: <String>['মৌসুমি বায়ু', 'monsoon', 'বর্ষা'],
+      aliases: <String>['monsoon'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'tides',
+      titleBn: 'জোয়ার ও ভাটা',
+      titleEn: 'Tides',
+      keywords: <String>['জোয়ার', 'ভাটা', 'tide', 'tides'],
+      aliases: <String>['tide', 'tides'],
+    ),
+    HubDiagramLibraryEntry(
+      id: 'solid_shapes',
+      titleBn: 'ঘন-বেলন-শঙ্কু-গোলক',
+      titleEn: 'Cube cylinder cone sphere',
+      keywords: <String>[
+        'ঘনক',
+        'ঘনাকৃতি',
+        'বেলন',
+        'শঙ্কু',
+        'গোলক',
+        'আয়তন',
+        'cube',
+        'cylinder',
+        'cone',
+        'sphere'
+      ],
+      aliases: <String>['cube', 'cylinder', 'cone', 'sphere'],
+    ),
   ];
 
   static HubDiagramLibraryEntry? byId(String id) {

@@ -6,6 +6,7 @@ leader line to the part. Output: assets/diagrams/<id>.svg
 """
 from __future__ import annotations
 
+import math
 import os
 import sys
 
@@ -1102,6 +1103,888 @@ def river_course() -> str:
     b.append(text("ভারী পলি নিচে নদীর তল ভরাট করে", 236, 227, 9.5, fill="#546E7A"))
     return wrap("\n".join(b))
 
+# ------------------------------------------- batch 3: space, chemistry, physics
+def eclipse() -> str:
+    b = [text("সূর্যগ্রহণ ও চন্দ্রগ্রহণ", 8, 22, 13)]
+    b.append(text("সূর্যগ্রহণ", 8, 44, 10.5, fill="#C62828"))
+    b.append(text("সূর্য", 55, 56, 9, anchor="middle", fill="#EF6C00"))
+    b.append('<circle cx="55" cy="80" r="20" fill="#FFB300" stroke="#F57F17" stroke-width="1.5"/>')
+    for y1, y2 in ((72, 77), (80, 80), (88, 83)):
+        b.append(f'<line x1="75" y1="{y1}" x2="126" y2="{y2}" stroke="#F9A825" stroke-width="1"/>')
+    b.append('<polygon points="144,74 221,62 221,98 144,86" fill="#B0BEC5" opacity="0.5"/>')
+    b.append('<circle cx="205" cy="80" r="16" fill="#42A5F5" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<polygon points="144,74 205,77 205,83 144,86" fill="#37474F" opacity="0.8"/>')
+    b.append('<circle cx="135" cy="80" r="9" fill="#78909C" stroke="#455A64" stroke-width="1.2"/>')
+    b.append(text("চন্দ্রগ্রহণ", 8, 136, 10.5, fill="#C62828"))
+    b.append(text("সূর্য", 55, 148, 9, anchor="middle", fill="#EF6C00"))
+    b.append('<circle cx="55" cy="172" r="20" fill="#FFB300" stroke="#F57F17" stroke-width="1.5"/>')
+    for y1, y2 in ((164, 168), (172, 172), (180, 176)):
+        b.append(f'<line x1="75" y1="{y1}" x2="106" y2="{y2}" stroke="#F9A825" stroke-width="1"/>')
+    b.append('<polygon points="134,158 225,166 225,178 134,186" fill="#37474F" opacity="0.7"/>')
+    b.append('<circle cx="120" cy="172" r="14" fill="#42A5F5" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<circle cx="200" cy="172" r="9" fill="#78909C" stroke="#B0BEC5" stroke-width="1.2"/>')
+    labels = [
+        ("চাঁদ - মাঝখানে", "Moon in between", 236, 60, 135, 70),
+        ("পৃথিবী", "Earth", 236, 92, 221, 82),
+        ("ছায়া (umbra)", "the dark shadow", 236, 124, 160, 172),
+        ("চাঁদ ছায়ায়", "Moon in Earth's shadow", 236, 150, 196, 165),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("সূর্যগ্রহণ: পৃথিবীতে পড়ে চাঁদের ছায়া", 236, 186, 9.5, weight="", fill="#546E7A"))
+    b.append(text("চন্দ্রগ্রহণ: চাঁদ পৃথিবীর ছায়ায় ঢাকে", 236, 199, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def _moon(cx, cy, r, phase):
+    dark, lit = "#37474F", "#FFF176"
+    parts = [f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{dark}" stroke="#263238" stroke-width="1"/>']
+
+    def arc(sweep_outer, sweep_inner, rx):
+        return (f'<path d="M{cx},{cy - r} A{r},{r} 0 0 {sweep_outer} {cx},{cy + r} '
+                f'A{rx:.1f},{r} 0 0 {sweep_inner} {cx},{cy - r} Z" fill="{lit}"/>')
+
+    if phase == "full":
+        parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{lit}"/>')
+    elif phase == "wc":
+        parts.append(arc(1, 0, r * 0.55))
+    elif phase == "fq":
+        parts.append(f'<path d="M{cx},{cy - r} A{r},{r} 0 0 1 {cx},{cy + r} Z" fill="{lit}"/>')
+    elif phase == "wg":
+        parts.append(arc(1, 1, r * 0.5))
+    elif phase == "lq":
+        parts.append(f'<path d="M{cx},{cy - r} A{r},{r} 0 0 0 {cx},{cy + r} Z" fill="{lit}"/>')
+    elif phase == "wgl":
+        parts.append(arc(0, 0, r * 0.5))
+    elif phase == "wcl":
+        parts.append(arc(0, 1, r * 0.55))
+    return "".join(parts)
+
+
+def moon_phases() -> str:
+    b = [text("চাঁদের কলা", 8, 22, 13)]
+    b.append('<circle cx="24" cy="110" r="11" fill="#FFB300" stroke="#F57F17" stroke-width="1.2"/>')
+    for k in range(8):
+        a = k * math.pi / 4
+        b.append(f'<line x1="{24 + 14 * math.cos(a):.1f}" y1="{110 - 14 * math.sin(a):.1f}" '
+                 f'x2="{24 + 20 * math.cos(a):.1f}" y2="{110 - 20 * math.sin(a):.1f}" stroke="#F9A825" stroke-width="1.5"/>')
+    b.append(text("সূর্যের আলো", 24, 142, 8.5, weight="", fill="#EF6C00", anchor="middle"))
+    phases = ["new", "wc", "fq", "wg", "full", "wgl", "lq", "wcl"]
+    for i, ph in enumerate(phases):
+        cx = 62 + (i % 4) * 44
+        cy = 66 if i < 4 else 150
+        b.append(_moon(cx, cy, 15, ph))
+        b.append(text("১২৩৪৫৬৭৮"[i], cx, cy + 30, 10, fill="#1565C0", anchor="middle"))
+    names = ["অমাবস্যা", "বাড়ন্ত ক্রেসেন্ট", "প্রথম পাদ (অর্ধচন্দ্র)", "বাড়ন্ত গিবাস",
+             "পূর্ণিমা", "ক্ষয়িষ্ণু গিবাস", "শেষ পাদ (অর্ধচন্দ্র)", "ক্ষয়িষ্ণু ক্রেসেন্ট"]
+    for i, n in enumerate(names):
+        b.append(text(f"{'১২৩৪৫৬৭৮'[i]}. {n}", 236, 50 + i * 14, 9.5, weight="bold" if i in (0, 4) else ""))
+    b.append(text("আলো সবসময় চাঁদের অর্ধেক আলোকিত করে;", 236, 180, 9.5, weight="", fill="#546E7A"))
+    b.append(text("আমরা যে অংশ দেখি, সেটাই তার কলা।", 236, 193, 9.5, weight="", fill="#546E7A"))
+    b.append(text("Phases of the moon", 236, 34, 9.5, weight="", fill="#607D8B"))
+    return wrap("\n".join(b))
+
+
+def earth_seasons() -> str:
+    cx, cy, rx, ry = 120.0, 125.0, 92.0, 62.0
+    b = [text("ঋতুপরিবর্তন কেন হয়", 8, 22, 13)]
+    b.append(f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="none" stroke="#90A4AE" stroke-width="1" stroke-dasharray="4,3"/>')
+    b.append('<circle cx="120" cy="125" r="20" fill="#FFB300" stroke="#F57F17" stroke-width="1.5"/>')
+    for k in range(12):
+        a = k * math.pi / 6
+        b.append(f'<line x1="{120 + 24 * math.cos(a):.1f}" y1="{125 - 24 * math.sin(a):.1f}" '
+                 f'x2="{120 + 30 * math.cos(a):.1f}" y2="{125 - 30 * math.sin(a):.1f}" stroke="#F9A825" stroke-width="1.5"/>')
+    tilt = math.radians(23.5)
+    for (px, py, date, ax, anch) in ((28, 125, "২১ জুন", 28, "middle"), (212, 125, "২২ ডিসেম্বর", 224, "end"),
+                                     (120, 63, "২৩ সেপ্টেম্বর", 120, "middle"), (120, 187, "২১ মার্চ", 120, "middle")):
+        b.append(f'<line x1="{px + 14 * math.sin(tilt):.1f}" y1="{py - 14 * math.cos(tilt):.1f}" '
+                 f'x2="{px - 14 * math.sin(tilt):.1f}" y2="{py + 14 * math.cos(tilt):.1f}" stroke="#546E7A" stroke-width="1.2" stroke-dasharray="3,2"/>')
+        b.append(f'<circle cx="{px}" cy="{py}" r="10" fill="#42A5F5" stroke="#1565C0" stroke-width="1.2"/>')
+        dx, dy = 120 - px, 125 - py
+        n = math.hypot(dx, dy) or 1.0
+        ux, uy = dx / n, dy / n
+        p1 = (px + 10 * -uy, py + 10 * ux)
+        p2 = (px - 10 * -uy, py - 10 * ux)
+        c = (px + 2 * 10 * ux, py + 2 * 10 * uy)
+        b.append(f'<path d="M{p1[0]:.1f},{p1[1]:.1f} Q{c[0]:.1f},{c[1]:.1f} {p2[0]:.1f},{p2[1]:.1f} Z" fill="#FFF59D"/>')
+        b.append(text(date, ax, (104 if py == 125 else (44 if py < 125 else 210)), 9.5, anchor=anch))
+    b.append(text("অক্ষ ২৩.৫° হেলানো থাকায় সূর্যের আলো পড়ার কোণ বদলায় - তাই ঋতু।", 8, 230, 9.5, weight="", fill="#546E7A"))
+    labels = [
+        ("সূর্য", "Sun - at the centre", 236, 50, 140, 113),
+        ("অক্ষ সবসময় একই দিকে হেলানো", "Axis tilted 23.5°, same direction", 236, 84, 217, 112),
+        ("কক্ষপথ", "Orbit - one round = 1 year", 236, 118, 185, 81),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("২১ জুন: উত্তর গোলার্ধে গ্রীষ্ম", 236, 150, 10))
+    b.append(text("২২ ডিসেম্বর: উত্তরে শীত", 236, 166, 10))
+    b.append(text("মার্চ ও সেপ্টেম্বরে: দিন-রাত সমান", 236, 182, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def atom_structure() -> str:
+    cx, cy = 112.0, 122.0
+    b = [text("পরমাণুর বোর মডেল (সোডিয়াম)", 8, 22, 13)]
+    for r in (32, 58, 84):
+        b.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="#90CAF9" stroke-width="1.2"/>')
+    for r, name in ((32, "K"), (58, "L"), (84, "M")):
+        a = math.radians(160)
+        b.append(text(name, cx + (r - 9) * math.cos(a), cy - (r - 9) * math.sin(a) + 3, 8.5, weight="", fill="#607D8B"))
+    for (dx, dy, kind) in ((0, 0, "p"), (-9, -4, "n"), (9, -4, "p"), (-9, 5, "n"), (9, 5, "n"), (0, -9, "p"), (0, 9, "p")):
+        col = "#E53935" if kind == "p" else "#1E88E5"
+        b.append(f'<circle cx="{cx + dx}" cy="{cy + dy}" r="5.5" fill="{col}" stroke="#263238" stroke-width="0.8"/>')
+    electrons = [(32, 90), (32, 270)] + [(58, 22.5 + 45 * k) for k in range(8)] + [(84, 30)]
+    for r, deg in electrons:
+        a = math.radians(deg)
+        b.append(f'<circle cx="{cx + r * math.cos(a):.1f}" cy="{cy - r * math.sin(a):.1f}" r="4" fill="#FFEB3B" stroke="#F9A825" stroke-width="1"/>')
+    labels = [
+        ("ইলেকট্রন (-)", "Electron - negative, in shells", 236, 50, 184, 78),
+        ("কক্ষপথ K, L, M", "Shells - K is nearest the nucleus", 236, 80, 128, 149),
+        ("নিউক্লিয়াস", "Nucleus - protons + neutrons", 236, 110, 124, 116),
+        ("প্রোটন (+)", "Proton - positive", 236, 136, 117, 117),
+        ("নিউট্রন", "Neutron - no charge", 236, 158, 103, 118),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("পরমাণু নিরপেক্ষ: প্রোটন = ইলেকট্রন", 236, 186, 9.5, weight="", fill="#546E7A"))
+    b.append(text("K = ২, L = ৮, M = ১ (মোট ১১)", 236, 200, 9.5, weight="", fill="#546E7A"))
+    b.append(text("মূলতন্ত্র ইলেকট্রন = শেষ কক্ষপথের ইলেকট্রন", 236, 214, 9.5, weight="", fill="#546E7A"))
+    b.append(text("মৌলের রাসায়নিক ধর্ম এর ওপর নির্ভর করে", 236, 228, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def states_of_matter() -> str:
+    b = [text("পদার্থের তিন অবস্থা", 8, 22, 13)]
+    for x, bn_, en, fill, stroke in ((12, "কঠিন", "Solid", "#C8E6C9", "#2E7D32"),
+                                      (84, "তরল", "Liquid", "#BBDEFB", "#1565C0"),
+                                      (156, "গ্যাস", "Gas", "#FFECB3", "#EF6C00")):
+        b.append(f'<rect x="{x}" y="62" width="58" height="60" rx="6" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/>')
+        b.append(text(bn_, x + 29, 138, 11, anchor="middle"))
+        b.append(text(en, x + 29, 150, 9, weight="", fill="#607D8B", anchor="middle"))
+    for i in range(5):
+        for j in range(5):
+            b.append(f'<circle cx="{20 + i * 10.5:.1f}" cy="{70 + j * 10.5:.1f}" r="3.8" fill="#43A047"/>')
+    for (x, y) in ((92, 70), (104, 68), (118, 72), (134, 69), (96, 82), (112, 84), (128, 80), (140, 90),
+                   (90, 96), (108, 98), (124, 100), (138, 104), (94, 112), (110, 114), (130, 114), (100, 88),
+                   (120, 90), (136, 118), (92, 118), (116, 108)):
+        b.append(f'<circle cx="{x}" cy="{y}" r="3.8" fill="#1E88E5"/>')
+    for (x, y) in ((166, 72), (190, 68), (206, 80), (172, 94), (198, 100), (164, 112), (210, 114)):
+        b.append(f'<circle cx="{x}" cy="{y}" r="3.8" fill="#EF6C00"/>')
+    for (x1, x2) in ((41, 113), (113, 185)):
+        b.append(f'<line x1="{x1 + 7}" y1="54" x2="{x2 - 7}" y2="54" stroke="#546E7A" stroke-width="1.2"/>'
+                 + _head(x1, 54, -1, 0, "#546E7A") + _head(x2, 54, 1, 0, "#546E7A"))
+    b.append(text("গলন / জমন", 77, 44, 8.5, anchor="middle"))
+    b.append(text("বাষ্পীভবন", 149, 36, 8.5, anchor="middle"))
+    b.append(text("ঘনীভবন", 149, 46, 8.5, anchor="middle"))
+    labels = [
+        ("কঠিন", "Solid - fixed shape and volume", 236, 56, 66, 66),
+        ("তরল", "Liquid - fixed volume, no shape", 236, 86, 138, 66),
+        ("গ্যাস", "Gas - no fixed shape or volume", 236, 116, 210, 66),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["কণার বিন্যাস: কঠিনে ঘন ও নিয়মিত,", "তরলে কম ঘন, গ্যাসে খুব দূরে দূরে।",
+             "আকর্ষণ বল: কঠিন > তরল > গ্যাস", "গলনাঙ্কে কঠিন তরল হয়, স্ফুটনাঙ্কে",
+             "তরল গ্যাস হয়।", "ঊর্ধ্বপাতন: কঠিন সরাসরি গ্যাস"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 150 + i * 14, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def chemical_bond() -> str:
+    b = [arrow_defs("arrE", "#F57F17"), text("রাসায়নিক বন্ধন: আয়নিক ও সমযোজী", 8, 22, 13)]
+    b.append(text("আয়নিক বন্ধন", 14, 44, 11, fill="#C62828"))
+    b.append(text("সমযোজী বন্ধন", 128, 44, 11, fill="#1565C0"))
+    b.append('<circle cx="42" cy="90" r="17" fill="#CFD8DC" stroke="#546E7A" stroke-width="1.5"/>')
+    b.append(text("Na", 42, 95, 12, anchor="middle"))
+    b.append('<circle cx="42" cy="67" r="3" fill="#F57F17"/>')
+    b.append('<circle cx="100" cy="90" r="17" fill="#A5D6A7" stroke="#2E7D32" stroke-width="1.5"/>')
+    b.append(text("Cl", 100, 95, 12, anchor="middle"))
+    for k in range(8):
+        if k == 4:
+            continue
+        a = math.radians(k * 45)
+        b.append(f'<circle cx="{100 + 22 * math.cos(a):.1f}" cy="{90 - 22 * math.sin(a):.1f}" r="3" fill="#F57F17"/>')
+    b.append('<path d="M52,70 Q 66,56 80,76" fill="none" stroke="#F57F17" stroke-width="1.3" marker-end="url(#arrE)"/>')
+    b.append('<circle cx="42" cy="170" r="15" fill="#CFD8DC" stroke="#546E7A" stroke-width="1.5"/>')
+    b.append(text("Na", 42, 175, 11, anchor="middle"))
+    b.append('<circle cx="57" cy="156" r="6.5" fill="#E53935"/>')
+    b.append(text("+", 57, 160, 10, fill="#FFFFFF", anchor="middle"))
+    b.append('<circle cx="100" cy="170" r="15" fill="#A5D6A7" stroke="#2E7D32" stroke-width="1.5"/>')
+    b.append(text("Cl", 100, 175, 11, anchor="middle"))
+    b.append('<circle cx="85" cy="156" r="6.5" fill="#1E88E5"/>')
+    b.append(text("-", 85, 160, 10, fill="#FFFFFF", anchor="middle"))
+    b.append(f'<line x1="60" y1="170" x2="82" y2="170" stroke="#C62828" stroke-width="1.2"/>'
+             + _head(60, 170, -1, 0, "#C62828") + _head(82, 170, 1, 0, "#C62828"))
+    b.append(text("আকর্ষণ", 71, 200, 9, anchor="middle", fill="#C62828"))
+    b.append('<circle cx="160" cy="90" r="17" fill="#BBDEFB" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<circle cx="192" cy="90" r="17" fill="#BBDEFB" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append(text("H", 151, 95, 12, anchor="middle"))
+    b.append(text("H", 201, 95, 12, anchor="middle"))
+    b.append('<circle cx="176" cy="85" r="3" fill="#F57F17"/><circle cx="176" cy="95" r="3" fill="#F57F17"/>')
+    b.append(text("H + H = H2", 176, 132, 10.5, anchor="middle"))
+    b.append(text("অণু (molecule)", 176, 146, 8.5, weight="", fill="#607D8B", anchor="middle"))
+    b.append(text("সমযোজী বন্ধনে ইলেকট্রন জোড়া হয়ে ভাগ হয়", 128, 176, 9.5, weight="", fill="#546E7A"))
+    b.append(text("যেমন H2, O2, Cl2, H2O, CH4", 128, 190, 9.5, weight="", fill="#546E7A"))
+    labels = [
+        ("আয়নিক বন্ধন", "Ionic - electron given and taken", 236, 56, 112, 78),
+        ("সমযোজী বন্ধন", "Covalent - electrons shared", 236, 86, 206, 86),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["আয়নিক: ধাতু + অধাতু (NaCl, MgO)", "সমযোজী: অধাতু + অধাতু (H2, H2O)",
+             "বন্ধন হয় বহিঃস্থ ইলেকট্রন", "সাজানোর জন্য - অষ্টক পূরণ করতে।",
+             "আয়নিক যৌগ: জলে দ্রবণীয়,", "দ্রবণে বিদ্যুৎ পরিবহন করে।",
+             "সমযোজী যৌগ: সাধারণত গলনাঙ্ক কম"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 118 + i * 14 + (14 if i >= 4 else 0), 9.5, weight="bold" if i in (0, 1) else "", fill=INK if i < 2 else "#546E7A"))
+    return wrap("\n".join(b))
+
+
+def ph_scale() -> str:
+    b = [text("pH স্কেল: এসিড, নিরপেক্ষ ও ক্ষার", 8, 22, 13)]
+    x0, segw, y = 20.0, 13.0, 108
+    cols = ["#C62828", "#D32F2F", "#E53935", "#F4511E", "#FB8C00", "#FFA000", "#FFC107", "#9CCC65",
+            "#66BB6A", "#43A047", "#26A69A", "#00ACC1", "#1E88E5", "#3949AB", "#5E35B1"]
+    for i, c in enumerate(cols):
+        b.append(f'<rect x="{x0 + i * segw:.0f}" y="{y}" width="{segw:.0f}" height="24" fill="{c}"/>')
+        b.append(f'<text x="{x0 + i * segw + segw / 2:.0f}" y="{y + 40}" font-size="9" {FONT_EN} fill="#37474F" text-anchor="middle">{i}</text>')
+    b.append(f'<rect x="{x0:.0f}" y="{y}" width="{segw * 15:.0f}" height="24" fill="none" stroke="#37474F" stroke-width="1"/>')
+    b.append(text("এসিড", 50, 172, 11, fill="#C62828"))
+    b.append(text("Acid, pH under 7", 50, 184, 9, weight="", fill="#607D8B"))
+    b.append(text("নিরপেক্ষ", 118, 172, 11, anchor="middle", fill="#2E7D32"))
+    b.append(text("Neutral, pH 7", 118, 184, 9, weight="", fill="#607D8B", anchor="middle"))
+    b.append(text("ক্ষার", 200, 172, 11, anchor="end", fill="#4527A0"))
+    b.append(text("Base, pH over 7", 200, 184, 9, weight="", fill="#607D8B", anchor="end"))
+    for ph, name, ly in ((2, "লেবুর রস", 78), (4, "ভিনেগার", 62), (7, "বিশুদ্ধ পানি", 78), (11, "সাবান", 78), (13, "ধোয়ার সোডা", 62)):
+        x = x0 + (ph + 0.5) * segw
+        b.append(f'<line x1="{x:.0f}" y1="{y - 2}" x2="{x:.0f}" y2="{ly + 4}" stroke="#78909C" stroke-width="1"/>')
+        b.append(text(name, x, ly, 9, anchor="middle", fill="#37474F"))
+    labels = [
+        ("এসিড", "Acid - sour, litmus turns red", 236, 56, 46, 120),
+        ("নিরপেক্ষ", "Neutral - pure water, pH 7", 236, 86, 118, 120),
+        ("ক্ষার", "Base - bitter, slippery, pH > 7", 236, 116, 196, 120),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["লিটমাস: এসিডে লাল, ক্ষারে নীল", "মিথাইল অরেঞ্জ: এসিডে লাল, ক্ষারে হলুদ",
+             "ফেনফথ্যালিন: ক্ষারে গোলাপি", "pH কম = H+ বেশি; pH বেশি = OH- বেশি",
+             "প্রতি ১ একক pH = H+ ১০ গুণ কম বা বেশি", "রক্তের pH প্রায় ৭.৪"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 146 + i * 14, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def blast_furnace() -> str:
+    b = [arrow_defs("arrA", "#C62828"), arrow_defs("arrG", "#78909C"), text("ব্লাস্ট ফার্নেস", 8, 22, 13)]
+    b.append('<path d="M98,42 L122,42 L144,120 L136,165 L136,195 L84,195 L84,165 L76,120 Z" fill="#ECEFF1" stroke="#546E7A" stroke-width="2"/>')
+    b.append('<path d="M100,50 L120,50 L140,118 L80,118 Z" fill="#B0BEC5" opacity="0.5"/>')
+    b.append('<path d="M80,118 L140,118 L134,162 L86,162 Z" fill="#FFAB91" opacity="0.8"/>')
+    b.append('<rect x="86" y="164" width="48" height="30" fill="#FFD54F"/>')
+    b.append(text("১৫০০°", 110, 150, 9, fill="#BF360C", anchor="middle"))
+    b.append(text("গলিত লোহা", 110, 184, 8.5, fill="#3E2723", anchor="middle"))
+    b.append('<polygon points="96,30 124,30 122,42 98,42" fill="#90A4AE" stroke="#546E7A" stroke-width="1"/>')
+    b.append('<line x1="60" y1="150" x2="84" y2="150" stroke="#C62828" stroke-width="2" marker-end="url(#arrA)"/>')
+    b.append(text("গরম বাতাস", 30, 166, 8.5, anchor="middle", fill="#C62828"))
+    b.append('<line x1="136" y1="172" x2="172" y2="172" stroke="#78909C" stroke-width="3"/>')
+    b.append('<line x1="136" y1="190" x2="172" y2="190" stroke="#F57F17" stroke-width="3"/>')
+    b.append('<path d="M130,42 Q 136,32 150,30" fill="none" stroke="#78909C" stroke-width="1.3" marker-end="url(#arrG)"/>')
+    b.append(text("গ্যাস", 154, 32, 9, fill="#546E7A"))
+    labels = [
+        ("আকরিক, কোক্স, চুনাপাথর", "Iron ore, coke, limestone", 236, 50, 122, 46),
+        ("গরম বাতাস প্রবেশ", "Hot air blast (tuyeres)", 236, 80, 86, 150),
+        ("স্ল্যাগ", "Slag - floats on the iron", 236, 110, 150, 172),
+        ("গলিত লোহা", "Molten iron (pig iron)", 236, 140, 150, 190),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["Fe2O3 + 3CO = 2Fe + 3CO2", "কোক্স জ্বলে CO তৈরি করে, CO আকরিকের",
+             "অক্সিজেন নিয়ে লোহা ছাড়ায়।", "চুনাপাথর ময়লা গলে স্ল্যাগ হয়",
+             "ঢালাই লোহা (pig iron) এভাবে পাওয়া যায়"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 168 + i * 14, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def fractional_distillation() -> str:
+    b = [arrow_defs("arrO", "#6D4C41"), text("ভগ্নাংশন পরিশোধন কলাম", 8, 22, 13)]
+    x, w = 96.0, 30.0
+    for c, y0, y1 in (("#BBDEFB", 40, 70), ("#B2DFDB", 70, 100), ("#FFF9C4", 100, 130), ("#FFE0B2", 130, 160), ("#FFCCBC", 160, 190)):
+        b.append(f'<rect x="{x:.0f}" y="{y0}" width="{w:.0f}" height="{y1 - y0}" fill="{c}" stroke="#78909C" stroke-width="1"/>')
+    b.append('<rect x="86" y="192" width="50" height="14" rx="3" fill="#FF8A65" stroke="#BF360C" stroke-width="1"/>')
+    b.append(text("চুল্লি", 111, 202, 8, fill="#FFFFFF", anchor="middle"))
+    b.append('<line x1="30" y1="170" x2="92" y2="170" stroke="#6D4C41" stroke-width="2.5" marker-end="url(#arrO)"/>')
+    b.append(text("অপরিশোধিত তেল", 30, 160, 8.5, fill="#5D4037"))
+    for y in (55, 85, 115, 145, 175):
+        b.append(f'<line x1="{x + w:.0f}" y1="{y}" x2="150" y2="{y}" stroke="#546E7A" stroke-width="2"/>')
+        b.append(f'<circle cx="150" cy="{y}" r="2.5" fill="#546E7A"/>')
+    b.append(text("ঠান্ডা", 60, 52, 9, fill="#1565C0") + text("২০°", 60, 64, 9, fill="#1565C0"))
+    b.append(text("গরম", 60, 182, 9, fill="#C62828") + text("৪০০°", 60, 194, 9, fill="#C62828"))
+    labels = [
+        ("পেট্রোলিয়াম গ্যাস, গ্যাসোলিন", "Gas, gasoline - under 40°C", 236, 50, 150, 55),
+        ("কেরোসিন", "Kerosene - jet fuel, 170°C", 236, 80, 150, 85),
+        ("ডিজেল", "Diesel - 270°C", 236, 110, 150, 115),
+        ("লুব্রিকেটিং তেল, মোম", "Lubricating oil, wax", 236, 140, 150, 145),
+        ("রিডিম তেল, বিটুমেন", "Residue: bitumen for roads", 236, 170, 150, 175),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["তাপমাত্রা কমলে ভারী অংশ তরল হয়ে নিচে", "নামে, হালকা অংশ ওপরে উঠে জমা হয়।",
+             "এটি পদার্থের তাপীয় পৃথকীকরণ"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 200 + i * 14, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def concave_mirror() -> str:
+    y0 = 120.0
+    b = [text("গোলীয় দর্পণে আলোক চিত্র", 8, 22, 13)]
+    b.append(f'<line x1="14" y1="{y0}" x2="214" y2="{y0}" stroke="#37474F" stroke-width="1"/>')
+    b.append('<line x1="150" y1="78" x2="150" y2="162" stroke="#1565C0" stroke-width="3"/>')
+    for yy in range(80, 162, 8):
+        b.append(f'<line x1="150" y1="{yy}" x2="156" y2="{yy + 5}" stroke="#1565C0" stroke-width="1"/>')
+    for x, name in ((90, "C"), (120, "F")):
+        b.append(f'<circle cx="{x}" cy="{y0}" r="2.5" fill="#263238"/>' + text(name, x, 114, 11, anchor="middle"))
+    b.append(text("P", 156, 172, 11))
+    b.append(f'<line x1="60" y1="{y0}" x2="60" y2="90" stroke="#C62828" stroke-width="2.5"/>' + _head(60, 88, 0, -1, "#C62828"))
+    b.append(text("বস্তু", 60, 80, 10, anchor="middle", fill="#C62828"))
+    b.append(f'<line x1="105" y1="{y0}" x2="105" y2="134" stroke="#6A1B9A" stroke-width="2.5"/>' + _head(105, 136, 0, 1, "#6A1B9A"))
+    b.append(text("প্রতিবিম্ব", 105, 160, 10, anchor="middle", fill="#6A1B9A"))
+    b.append('<polyline points="60,88 150,88 90,152" fill="none" stroke="#F9A825" stroke-width="1.3"/>')
+    b.append('<polyline points="60,88 120,120 150,136 90,136" fill="none" stroke="#F9A825" stroke-width="1.3"/>')
+    labels = [
+        ("গোলীয় দর্পণ (অবতল)", "Concave mirror", 236, 50, 153, 100),
+        ("বক্রতা কেন্দ্র C", "Centre of curvature, C", 236, 80, 90, 120),
+        ("ফোকাস F", "Principal focus, F = CP/2", 236, 110, 120, 120),
+        ("প্রতিবিম্ব: বাস্তব, উল্টো, ছোট", "Image: real, inverted, diminished", 236, 146, 108, 134),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["বস্তু C-এর বাইরে: প্রতিবিম্ব F ও C-এর মাঝে,", "বাস্তব, উল্টো, ছোট।",
+             "দর্পণ সূত্র: 1/v + 1/u = 1/f, f = R/2", "উত্তল দর্পণে সবসময় ছোট, সোজা, আভাস প্রতিবিম্ব"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 172 + i * 14 + (14 if i >= 2 else 0), 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def electromagnet() -> str:
+    b = [arrow_defs("arrF", "#C62828"), text("ইলেকট্রোম্যাগনেট (সোলেনয়েড)", 8, 22, 13)]
+    b.append('<rect x="44" y="96" width="150" height="36" rx="6" fill="#B0BEC5" stroke="#546E7A" stroke-width="1.5"/>')
+    for i in range(10):
+        x = 56 + i * 14
+        b.append(f'<path d="M{x},96 A 7,22 0 0 0 {x},132" fill="none" stroke="#8D2F0F" stroke-width="1.5" stroke-dasharray="3,3"/>')
+    for i in range(10):
+        x = 56 + i * 14
+        b.append(f'<path d="M{x},96 A 7,22 0 0 1 {x},132" fill="none" stroke="#D84315" stroke-width="3"/>')
+    b.append('<line x1="50" y1="114" x2="188" y2="114" stroke="#C62828" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrF)"/>')
+    b.append(text("N", 40, 90, 12, fill="#C62828"))
+    b.append(text("S", 196, 90, 12, fill="#1565C0"))
+    for (x1, y1, x2, y2) in ((44, 104, 24, 100), (44, 114, 20, 114), (44, 124, 24, 128)):
+        b.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#78909C" stroke-width="3" stroke-linecap="round"/>')
+    b.append('<polyline points="194,132 194,186 116,186" fill="none" stroke="#C62828" stroke-width="1.8"/>')
+    b.append('<line x1="116" y1="176" x2="116" y2="196" stroke="#37474F" stroke-width="2"/>')
+    b.append('<line x1="104" y1="172" x2="104" y2="200" stroke="#37474F" stroke-width="4"/>')
+    b.append('<polyline points="104,186 78,186 66,176" fill="none" stroke="#C62828" stroke-width="1.8"/>')
+    b.append('<line x1="66" y1="186" x2="44" y2="186" stroke="#C62828" stroke-width="1.8"/>')
+    b.append('<line x1="44" y1="186" x2="44" y2="132" stroke="#C62828" stroke-width="1.8"/>')
+    b.append('<circle cx="78" cy="186" r="2.5" fill="#37474F"/><circle cx="66" cy="186" r="2.5" fill="#37474F"/>')
+    b.append(_head(194, 160, 0, 1, "#C62828") + _head(90, 186, -1, 0, "#C62828"))
+    b.append(text("+", 100, 170, 10, fill="#C62828", anchor="middle"))
+    b.append(text("-", 120, 170, 10, fill="#1565C0", anchor="middle"))
+    b.append(text("ব্যাটারি", 110, 214, 9, anchor="middle"))
+    b.append(text("সুইচ", 72, 200, 8.5, anchor="middle"))
+    labels = [
+        ("সোলেনয়েড", "Solenoid - wire wound in a coil", 236, 50, 160, 98),
+        ("মোচাকৃত লোহার কোর", "Soft iron core - stronger magnet", 236, 80, 120, 114),
+        ("N ও S মেরু", "Current direction sets the poles", 236, 110, 196, 92),
+        ("তড়িৎ প্রবাহ", "Current from the battery", 236, 140, 194, 160),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["তড়িৎ বন্ধ করলে চুম্বকত্ব হারায়;", "দিক বদলালে মেরু বদলায়।",
+             "কয়েল বেশি ও কারেন্ট বেশি = শক্তিশালী", "ব্যবহার: ক্রেন, বৈদ্যুতিক ঘণ্টা, রিলে, MRI"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 170 + i * 14 + (14 if i >= 2 else 0), 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def human_skeleton() -> str:
+    bone, edge = "#F5F5F5", "#455A64"
+
+    def line(x1, y1, x2, y2, w=5, c=bone):
+        return f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{c}" stroke-width="{w}" stroke-linecap="round"/>'
+
+    def bone_line(x1, y1, x2, y2):
+        return line(x1, y1, x2, y2, 7, edge) + line(x1, y1, x2, y2, 5)
+
+    cx = 118
+    b = [text("মানব কঙ্কাল", 8, 22, 13)]
+    b.append(f'<circle cx="{cx}" cy="52" r="15" fill="{bone}" stroke="{edge}" stroke-width="1.5"/>')
+    b.append(f'<path d="M{cx - 9},62 L{cx - 7},74 L{cx + 7},74 L{cx + 9},62" fill="{bone}" stroke="{edge}" stroke-width="1.5"/>')
+    b.append(f'<circle cx="{cx - 5}" cy="50" r="1.8" fill="{edge}"/><circle cx="{cx + 5}" cy="50" r="1.8" fill="{edge}"/>')
+    for k in range(7):
+        b.append(f'<rect x="{cx - 3.5}" y="{78 + k * 8}" width="7" height="6" rx="1.5" fill="{bone}" stroke="{edge}" stroke-width="1"/>')
+    for s in (-1, 1):
+        b.append(bone_line(cx + s * 4, 80, cx + s * 28, 84))
+        for k in range(5):
+            y = 88 + k * 9
+            b.append(f'<path d="M{cx},{y} Q {cx + s * 22},{y + 4} {cx + s * 26},{y + 12}" fill="none" stroke="{edge}" stroke-width="4" stroke-linecap="round"/>')
+            b.append(f'<path d="M{cx},{y} Q {cx + s * 22},{y + 4} {cx + s * 26},{y + 12}" fill="none" stroke="{bone}" stroke-width="2.2" stroke-linecap="round"/>')
+        hx = cx + s * 44
+        b.append(bone_line(cx + s * 28, 86, hx, 124))
+        b.append(bone_line(hx, 126, hx + s * 6, 160))
+        b.append(f'<circle cx="{hx + s * 6}" cy="167" r="5.5" fill="{bone}" stroke="{edge}" stroke-width="1.2"/>')
+    b.append(f'<path d="M{cx - 20},132 Q {cx},126 {cx + 20},132 L {cx + 15},152 Q {cx},146 {cx - 15},152 Z" fill="{bone}" stroke="{edge}" stroke-width="1.5"/>')
+    for s in (-1, 1):
+        b.append(bone_line(cx + s * 9, 150, cx + s * 12, 192))
+        b.append(f'<circle cx="{cx + s * 12}" cy="194" r="4" fill="{bone}" stroke="{edge}" stroke-width="1.2"/>')
+        b.append(bone_line(cx + s * 12, 198, cx + s * 13, 226))
+        b.append(line(cx + s * 13, 228, cx + s * 13 + s * 14, 230, 4))
+    b.append(label_end("করোটিকা (খুলি)", "Skull", 98, 46, 106, 50))
+    b.append(label_end("হাতের হাড়", "Arm bones", 60, 124, 74, 124))
+    labels = [
+        ("কাঁধের হাড়", "Collar bone (clavicle)", 236, 60, 142, 83),
+        ("পাঞ্জরাস্থি", "Ribs - guard heart and lungs", 236, 90, 143, 100),
+        ("মেরুদণ্ড", "Spine (back bone)", 236, 120, 121, 112),
+        ("শ্রোণিচক্র", "Pelvis (hip bone)", 236, 150, 134, 142),
+        ("উরুর হাড় (ফিমার)", "Femur - the longest bone", 236, 180, 128, 176),
+        ("পায়ের হাড়", "Tibia, fibula", 236, 210, 130, 214),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("মোট হাড় ২০৬টি (প্রাপ্তবয়স্ক)", 236, 232, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def kidney_nephron() -> str:
+    b = [text("বৃক্ক ও নেফ্রন", 8, 22, 13)]
+    b.append('<path d="M70,34 C 100,36 108,70 102,98 C 96,124 70,134 50,128 C 32,122 28,104 36,92 C 42,82 34,72 36,60 C 38,42 52,33 70,34 Z" fill="#EF9A9A" stroke="#C62828" stroke-width="1.5"/>')
+    b.append('<path d="M42,78 C 50,70 56,72 58,82 C 60,92 52,100 44,96 C 38,92 38,84 42,78 Z" fill="#FFCDD2" stroke="#E53935" stroke-width="1"/>')
+    b.append(f'<line x1="12" y1="66" x2="40" y2="76" stroke="#D32F2F" stroke-width="3"/>' + _head(40, 76, 28, 10, "#D32F2F"))
+    b.append(f'<line x1="12" y1="88" x2="40" y2="84" stroke="#1976D2" stroke-width="3"/>' + _head(12, 88, -28, -4, "#1976D2"))
+    b.append('<path d="M44,98 C 42,110 40,122 40,136" fill="none" stroke="#FBC02D" stroke-width="3"/>')
+    b.append(text("ধমনী", 8, 58, 8.5, fill="#C62828"))
+    b.append(text("শিরা", 8, 102, 8.5, fill="#1565C0"))
+    b.append(text("মূত্রনালী", 8, 136, 8.5, fill="#F9A825"))
+    b.append('<rect x="46" y="140" width="14" height="82" rx="3" fill="#FFF3E0" stroke="#F57F17" stroke-width="1.2"/>')
+    b.append('<path d="M184,160 C 170,140 156,180 142,160 C 132,150 126,170 116,160 L 116,204 A 12,12 0 0 1 92,204 L 92,158 C 82,146 76,170 66,164 L 60,164" fill="none" stroke="#6A1B9A" stroke-width="2.5" stroke-linejoin="round"/>')
+    b.append('<circle cx="198" cy="160" r="14" fill="#E1BEE7" stroke="#6A1B9A" stroke-width="1.5"/>')
+    b.append('<path d="M190,162 C 192,152 204,154 202,162 C 200,170 190,168 192,160" fill="none" stroke="#C62828" stroke-width="1.5"/>')
+    b.append('<path d="M196,166 C 200,170 206,164 202,158" fill="none" stroke="#C62828" stroke-width="1.5"/>')
+    labels = [
+        ("বৃক্ক", "Kidney - about a million nephrons", 236, 50, 92, 60),
+        ("গ্লোমেরুলাস", "Glomerulus - blood is filtered", 236, 150, 200, 158),
+        ("বোম্যানের ক্যাপসূল", "Bowman's capsule", 236, 176, 208, 148),
+        ("হেনলির লুপ", "Loop of Henle", 236, 202, 104, 206),
+        ("সংগ্রাহক নালী", "Collecting duct, then the ureter", 236, 228, 53, 220),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["ধমনীতে রক্ত আসে, মূত্রনালীতে মূত্র যায়", "নেফ্রন = বৃক্কের কার্যকরী একক",
+             "ছাঁকন, পুনঃশোষণ, মূত্র তৈরি"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 72 + i * 14, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def human_brain() -> str:
+    b = [text("মস্তিষ্কের গঠন", 8, 22, 13)]
+    b.append('<path d="M62,78 C 68,40 160,30 196,64 C 222,90 206,134 162,140 L 100,140 C 68,138 56,112 62,78 Z" fill="#FFCCBC" stroke="#D84315" stroke-width="2"/>')
+    for d in ("M76,84 Q 100,62 126,82 T 180,78", "M70,104 Q 108,88 148,102 T 200,96", "M84,124 Q 124,108 164,122"):
+        b.append(f'<path d="{d}" fill="none" stroke="#EF6C00" stroke-width="1.3"/>')
+    b.append('<ellipse cx="168" cy="164" rx="32" ry="20" fill="#FFE0B2" stroke="#EF6C00" stroke-width="1.5"/>')
+    for d in ("M140,158 Q 168,150 196,158", "M138,168 Q 168,160 198,168", "M144,176 Q 168,170 192,176"):
+        b.append(f'<path d="{d}" fill="none" stroke="#EF6C00" stroke-width="1"/>')
+    b.append('<path d="M106,140 L 126,140 L 122,196 L 112,196 Z" fill="#FFCCBC" stroke="#D84315" stroke-width="1.5"/>')
+    b.append('<line x1="117" y1="196" x2="119" y2="232" stroke="#D84315" stroke-width="9" stroke-linecap="round"/>')
+    b.append('<line x1="117" y1="196" x2="119" y2="232" stroke="#FFCCBC" stroke-width="6" stroke-linecap="round"/>')
+    labels = [
+        ("বড় মস্তিষ্ক (সেরিব্রাম)", "Cerebrum - thinking, memory, will", 236, 50, 190, 60),
+        ("ছোট মস্তিষ্ক (সেরিবেলাম)", "Cerebellum - balance, coordination", 236, 80, 198, 152),
+        ("মেডুলা অবলঙগাটা", "Medulla - heartbeat, breathing", 236, 110, 124, 146),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(label_end("সুষুম্নাকাণ্ড", "Spinal cord", 100, 226, 114, 224))
+    facts = ["ইচ্ছাকৃত কাজ চালায় সেরিব্রাম;", "হৃদস্পন্দন, শ্বাস-প্রশ্বাস মেডুলা;",
+             "ভারসাম্য রাখে সেরিবেলাম।", "স্নায়ুতন্ত্রের কেন্দ্র মস্তিষ্ক - সংবেদন,",
+             "সিদ্ধান্ত ও নির্দেশ এখান থেকেই যায়।", "মেরুদণ্ডের ভেতর সুষুম্নাকাণ্ড থাকে।"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 140 + i * 14 + (10 if i >= 3 else 0), 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def human_ear() -> str:
+    b = [text("কানের গঠন", 8, 22, 13)]
+    b.append('<path d="M54,96 C 26,66 4,96 18,126 C 26,144 44,146 50,132 C 44,130 36,122 38,110 C 40,100 46,96 54,96 Z" fill="#FFCCBC" stroke="#8D6E63" stroke-width="2"/>')
+    b.append('<rect x="48" y="100" width="52" height="12" fill="#FFCCBC" stroke="#8D6E63" stroke-width="1.5"/>')
+    b.append('<ellipse cx="128" cy="106" rx="26" ry="14" fill="#FFF3E0" stroke="#D7CCC8" stroke-width="1"/>')
+    b.append('<line x1="100" y1="92" x2="100" y2="120" stroke="#6D4C41" stroke-width="3"/>')
+    b.append('<polyline points="104,106 112,112 124,104 134,110" fill="none" stroke="#5D4037" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>')
+    for (x, y) in ((112, 112), (124, 104)):
+        b.append(f'<circle cx="{x}" cy="{y}" r="2.5" fill="#8D6E63"/>')
+    b.append('<line x1="138" y1="100" x2="138" y2="112" stroke="#6D4C41" stroke-width="2"/>')
+    b.append('<path d="M150,106 C 150,86 190,82 200,100 C 206,114 190,128 174,124 C 162,120 160,106 172,102 C 180,99 186,108 180,112" fill="#FFE0B2" stroke="#8D6E63" stroke-width="2"/>')
+    for (x, y, r) in ((166, 78, 9), (180, 76, 8), (173, 68, 7)):
+        b.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="none" stroke="#8D6E63" stroke-width="2"/>')
+    b.append('<line x1="200" y1="106" x2="222" y2="106" stroke="#F9A825" stroke-width="3"/>')
+    b.append('<path d="M114,118 C 104,132 92,146 76,158" fill="none" stroke="#A1887F" stroke-width="5" stroke-linecap="round"/>')
+    b.append('<path d="M114,118 C 104,132 92,146 76,158" fill="none" stroke="#D7CCC8" stroke-width="2" stroke-linecap="round"/>')
+    b.append(text("কানের লতি", 30, 182, 10, anchor="middle"))
+    b.append(text("Pinna", 30, 193, 8.5, weight="", fill="#607D8B", anchor="middle"))
+    b.append(text("কর্ণনালী", 74, 92, 9.5, anchor="middle"))
+    labels = [
+        ("অর্ধবৃত্তাকার নালী", "Semicircular canals - balance", 236, 50, 188, 74),
+        ("কক্লিয়া (শামুক)", "Cochlea - hearing starts here", 236, 80, 198, 104),
+        ("শ্রবণ স্নায়ু", "Auditory nerve to the brain", 236, 110, 216, 106),
+        ("কর্ণপটহ (ইয়ারড্রাম)", "Eardrum - vibrates with sound", 236, 150, 101, 118),
+        ("ইউস্টেচিয়ান নালী", "Eustachian tube - equalises air", 236, 180, 96, 142),
+        ("তিনটি ছোট হাড়", "Ossicles - malleus, incus, stapes", 236, 210, 118, 110),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("শব্দের কম্পন কর্ণপটহে লেগে শ্রবণ স্নায়ু দিয়ে মস্তিষ্কে যায়", 8, 232, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def cell_division() -> str:
+    b = [text("কোষ বিভাজন (মাইটোসিস)", 8, 22, 13)]
+    xs = [26, 69, 112, 155, 198]
+    cy = 100.0
+    stages = [("ইন্টারফেজ", "Interphase"), ("মেটাফেজ", "Metaphase"), ("অ্যানাফেজ", "Anaphase"),
+              ("টেলোফেজ", "Telophase"), ("দুই কন্যা কোষ", "Daughter cells")]
+    for i, x in enumerate(xs):
+        bn_, en = stages[i]
+        anch = "end" if i == 4 else "middle"
+        lx = 224 if i == 4 else x
+        if i == 4:
+            for dx in (-9, 9):
+                b.append(f'<circle cx="{x + dx}" cy="{cy}" r="15" fill="#E3F2FD" stroke="#1E88E5" stroke-width="1.5"/>')
+                b.append(f'<circle cx="{x + dx}" cy="{cy}" r="6" fill="#C5CAE9" stroke="#5E35B1" stroke-width="1"/>')
+        else:
+            b.append(f'<circle cx="{x}" cy="{cy}" r="18" fill="#E3F2FD" stroke="#1E88E5" stroke-width="1.5"/>')
+        if i == 0:
+            b.append(f'<circle cx="{x}" cy="{cy}" r="9" fill="#C5CAE9" stroke="#5E35B1" stroke-width="1"/>')
+            b.append(f'<path d="M{x - 6},{cy} C {x - 4},{cy - 6} {x + 4},{cy + 6} {x + 6},{cy}" fill="none" stroke="#5E35B1" stroke-width="1.2"/>')
+        elif i == 1:
+            for yy in (-7, -2.5, 2.5, 7):
+                b.append(f'<line x1="{x - 2.5}" y1="{cy + yy - 2.5}" x2="{x + 2.5}" y2="{cy + yy + 2.5}" stroke="#C62828" stroke-width="1.5"/>')
+                b.append(f'<line x1="{x - 2.5}" y1="{cy + yy + 2.5}" x2="{x + 2.5}" y2="{cy + yy - 2.5}" stroke="#C62828" stroke-width="1.5"/>')
+            for yy in (-7, 7):
+                b.append(f'<line x1="{x - 17}" y1="{cy}" x2="{x - 3}" y2="{cy + yy}" stroke="#90A4AE" stroke-width="0.8" stroke-dasharray="2,2"/>')
+                b.append(f'<line x1="{x + 17}" y1="{cy}" x2="{x + 3}" y2="{cy + yy}" stroke="#90A4AE" stroke-width="0.8" stroke-dasharray="2,2"/>')
+        elif i == 2:
+            for dx in (-7, 7):
+                for dy in (-6, 6):
+                    b.append(f'<line x1="{x + dx - 2}" y1="{cy + dy - 2}" x2="{x + dx + 2}" y2="{cy + dy + 2}" stroke="#C62828" stroke-width="1.5"/>')
+                b.append(f'<line x1="{x + dx - 2}" y1="{cy - 2}" x2="{x + dx + 2}" y2="{cy + 2}" stroke="#C62828" stroke-width="1.5"/>')
+            for dy in (-10, 10):
+                b.append(f'<line x1="{x - 17}" y1="{cy}" x2="{x - 9}" y2="{cy + dy}" stroke="#90A4AE" stroke-width="0.8" stroke-dasharray="2,2"/>')
+                b.append(f'<line x1="{x + 17}" y1="{cy}" x2="{x + 9}" y2="{cy + dy}" stroke="#90A4AE" stroke-width="0.8" stroke-dasharray="2,2"/>')
+        elif i == 3:
+            for dx in (-8, 8):
+                b.append(f'<circle cx="{x + dx}" cy="{cy}" r="6" fill="#C5CAE9" stroke="#5E35B1" stroke-width="1"/>')
+            b.append(f'<path d="M{x - 5},{cy - 18} Q {x},{cy - 13} {x + 5},{cy - 18}" fill="none" stroke="#1E88E5" stroke-width="1.5"/>')
+            b.append(f'<path d="M{x - 5},{cy + 18} Q {x},{cy + 13} {x + 5},{cy + 18}" fill="none" stroke="#1E88E5" stroke-width="1.5"/>')
+        ly = 138 if i % 2 == 0 else 158
+        b.append(text(bn_, lx, ly, 9.5, anchor=anch))
+        b.append(text(en, lx, ly + 11, 8, weight="", fill="#607D8B", anchor=anch))
+    b.append(text("ধাপ: প্রোফেজ, মেটাফেজ, অ্যানাফেজ, টেলোফেজ, সাইটোকাইনেসিস", 8, 196, 9.5, weight="", fill="#546E7A"))
+    b.append(text("মাইটোসিস = অর্ধসূত্রী বিভাজন, মিয়োসিস = সমসূত্রী বিভাজন (৪ কোষ)", 8, 210, 9.5, weight="", fill="#546E7A"))
+    b.append(text("অর্ধসূত্রী: ক্রোমোজোম সংখ্যা একই (২n), সমসূত্রী: অর্ধেক (n)", 8, 224, 9.5, weight="", fill="#546E7A"))
+    labels = [("দুই কন্যা কোষ", "Two daughter cells - identical", 236, 50, 212, 92)]
+    b += [label(*l) for l in labels]
+    facts = ["এক কোষ থেকে দুটি হুবহু কোষ", "ক্রোমোজোম সংখ্যা একই থাকে (২n)",
+             "দেহের কোষ বাড়ে, ক্ষত সারে এভাবে", "মিয়োসিস (সমসূত্রী): ৪টি কোষ,",
+             "ক্রোমোজোম অর্ধেক - জননকোষে হয়।", "ইন্টারফেজে DNA দ্বিগুণ হয়",
+             "কোষচক্র = ইন্টারফেজ + মাইটোসিস"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 80 + i * 14 + (12 if i >= 3 else 0), 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def microorganisms() -> str:
+    b = [text("অণুজীব: ব্যাকটেরিয়া ও ব্যাকটেরিওফাজ", 8, 22, 13)]
+    b.append('<path d="M30,80 C 22,72 16,90 8,80" fill="none" stroke="#2E7D32" stroke-width="1.5"/>')
+    b.append('<rect x="30" y="60" width="100" height="40" rx="20" fill="#A5D6A7" stroke="#2E7D32" stroke-width="2"/>')
+    b.append('<rect x="35" y="65" width="90" height="30" rx="15" fill="#E8F5E9" stroke="#66BB6A" stroke-width="1"/>')
+    b.append('<path d="M62,76 C 66,66 86,68 84,80 C 82,92 64,90 66,80 C 68,74 78,76 76,82" fill="none" stroke="#6A1B9A" stroke-width="2"/>')
+    for (x, y) in ((48, 72), (100, 72), (106, 86), (52, 88), (94, 90), (72, 70)):
+        b.append(f'<circle cx="{x}" cy="{y}" r="1.8" fill="#2E7D32"/>')
+    b.append(text("ব্যাকটেরিয়া", 80, 50, 10.5, anchor="middle"))
+    b.append(text("ফ্লাজেলা", 20, 116, 8.5, fill="#2E7D32", anchor="middle"))
+    b.append('<polygon points="70,132 86,142 86,160 70,170 54,160 54,142" fill="#CE93D8" stroke="#5E35B1" stroke-width="1.5"/>')
+    b.append('<rect x="64" y="170" width="12" height="4" fill="#5E35B1"/>')
+    b.append('<path d="M64,176 L76,180 L64,184 L76,188 L64,192 L76,196 L64,200 L76,204" fill="none" stroke="#5E35B1" stroke-width="1.5"/>')
+    b.append('<line x1="56" y1="206" x2="84" y2="206" stroke="#5E35B1" stroke-width="3"/>')
+    for (x1, y1, x2, y2) in ((58, 206, 46, 222), (82, 206, 94, 222), (66, 206, 60, 224), (74, 206, 80, 224)):
+        b.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#5E35B1" stroke-width="1.5"/>')
+    b.append(text("ব্যাকটেরিওফাজ", 70, 126, 10.5, anchor="middle"))
+    b.append(text("আকারে গোলাকার, দণ্ডাকার, পেঁচানো", 104, 236, 9, weight="", fill="#546E7A"))
+    labels = [
+        ("ব্যাকটেরিয়া", "one-celled, no nucleus", 236, 50, 128, 70),
+        ("কোষপ্রাচীর ও কোষঝিল্লি", "Cell wall and membrane", 236, 76, 120, 66),
+        ("নিউক্লিয়োটিড (DNA)", "Nucleoid - a ring of DNA", 236, 102, 84, 80),
+        ("ফ্লাজেলা ও রাইবোজোম", "Flagella for moving", 236, 128, 14, 80),
+        ("ব্যাকটেরিওফাজ", "A virus that infects bacteria", 236, 160, 86, 150),
+        ("লেজ ও লেজের আঁশ", "Tail and fibres - like a syringe", 236, 186, 76, 192),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("ভাইরাস কোষ ছাড়া বাঁচে না, নিজে বাড়ে না", 236, 214, 9.5, weight="", fill="#546E7A"))
+    b.append(text("উপকার: দই, অ্যান্টিবায়োটিক। অপকার: কলেরা, টিবি", 236, 228, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+# ---------------------------------------------------------------- batch 4: maths, geography, biology
+def trigonometry_ratios() -> str:
+    b = [text("ত্রিকোণমিতিক অনুপাত", 8, 22, 13)]
+    b.append(tri([(60, 180), (60, 70), (210, 180)], "#E3F2FD", "#1565C0", 2))
+    b.append('<polyline points="60,170 70,170 70,180" fill="none" stroke="#37474F" stroke-width="1.2"/>')
+    b.append('<path d="M188,180 A22,22 0 0 1 192.3,167" fill="none" stroke="#C62828" stroke-width="1.3"/>')
+    b.append(text("θ", 184, 170, 11, fill="#C62828"))
+    b.append(text("A", 214, 176, 11))
+    b.append(text("B", 54, 64, 11))
+    b.append(text("C", 54, 186, 11))
+    b.append(label_end("লম্ব (a)", "Opposite", 50, 125, 60, 125))
+    b.append(text("ভিত্তি (b)", 135, 198, 10.5, anchor="middle"))
+    b.append(text("অতিভুজ (c)", 100, 94, 10.5))
+    labels = [
+        ("অতিভুজ", "Hypotenuse - the longest side", 236, 50, 150, 136),
+        ("θ - যে কোণের অনুপাত নেই", "The angle we take ratios of", 236, 80, 196, 172),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("sin θ = লম্ব / অতিভুজ", 236, 112, 10.5))
+    b.append(text("cos θ = ভিত্তি / অতিভুজ", 236, 130, 10.5))
+    b.append(text("tan θ = লম্ব / ভিত্তি", 236, 148, 10.5))
+    cols = (236, 276, 318, 360)
+    for x, h in zip(cols, ("কোণ", "sin", "cos", "tan")):
+        b.append(text(h, x, 174, 9.5))
+    rows = [("০°", "০", "১", "০"), ("৩০°", "১/২", "√৩/২", "১/√৩"), ("৪৫°", "১/√২", "১/√২", "১"),
+            ("৬০°", "√৩/২", "১/২", "√৩"), ("৯০°", "১", "০", "-")]
+    for i, row in enumerate(rows):
+        for x, cell in zip(cols, row):
+            b.append(text(cell, x, 190 + i * 11, 9, weight="", fill="#37474F"))
+    return wrap("\n".join(b))
+
+
+def angle_types() -> str:
+    b = [text("কোণের প্রকার", 8, 22, 13)]
+
+    def rays(vx, vy, degs, r=30):
+        out = []
+        for d in degs:
+            a = math.radians(d)
+            out.append(f'<line x1="{vx}" y1="{vy}" x2="{vx + r * math.cos(a):.1f}" y2="{vy - r * math.sin(a):.1f}" stroke="#37474F" stroke-width="2" stroke-linecap="round"/>')
+        return "".join(out)
+
+    def arc(vx, vy, r, a0, a1, color="#C62828"):
+        x0, y0 = vx + r * math.cos(math.radians(a0)), vy - r * math.sin(math.radians(a0))
+        x1, y1 = vx + r * math.cos(math.radians(a1)), vy - r * math.sin(math.radians(a1))
+        return f'<path d="M{x0:.1f},{y0:.1f} A{r},{r} 0 0 0 {x1:.1f},{y1:.1f}" fill="none" stroke="{color}" stroke-width="1.3"/>'
+
+    b.append(rays(50, 85, (0, 55)) + arc(50, 85, 12, 0, 55))
+    b.append(rays(115, 85, (0, 90)) + '<polyline points="115,75 125,75 125,85" fill="none" stroke="#C62828" stroke-width="1.3"/>')
+    b.append(rays(175, 85, (0, 130)) + arc(175, 85, 12, 0, 130))
+    b.append(rays(50, 170, (0, 180)) + '<circle cx="50" cy="170" r="2.5" fill="#37474F"/>')
+    b.append(rays(115, 170, (0, 40, 90)) + arc(115, 170, 14, 0, 40) + arc(115, 170, 14, 40, 90, "#1565C0"))
+    b.append(text("৪০°", 131, 166, 7.5, fill="#C62828", anchor="middle"))
+    b.append(text("৫০°", 120, 152, 7.5, fill="#1565C0", anchor="middle"))
+    b.append(rays(180, 170, (0, 120, 180)) + arc(180, 170, 14, 0, 120) + arc(180, 170, 14, 120, 180, "#1565C0"))
+    b.append(text("১২০°", 191, 160, 7.5, fill="#C62828", anchor="middle"))
+    b.append(text("৬০°", 165, 160, 7.5, fill="#1565C0", anchor="middle"))
+    for (x, y, bn_, en) in ((50, 117, "সূক্ষ্মকোণ", "Acute, under 90°"), (115, 117, "সমকোণ", "Right, = 90°"),
+                            (175, 117, "স্থূলকোণ", "Obtuse, over 90°"), (50, 202, "সরলকোণ", "Straight, 180°"),
+                            (115, 202, "পূরক কোণ", "Complementary, 90°"), (178, 202, "সম্পূরক কোণ", "Supplementary, 180°")):
+        b.append(text(bn_, x, y, 10.5, anchor="middle"))
+        b.append(text(en, x, y + 11, 8, weight="", fill="#607D8B", anchor="middle"))
+    facts = ["সূক্ষ্মকোণ ৯০°-এর কম, স্থূলকোণ বেশি", "সমকোণ = ৯০°, সরলকোণ = ১৮০°",
+             "পূরক কোণ: দুই কোণের যোগফল ৯০°", "সম্পূরক কোণ: যোগফল ১৮০°",
+             "রৈখিক জোড়া: এক রেখায় পাশাপাশি,", "যোগফল ১৮০°", "পূর্ণকোণ = ৩৬০°, শূন্যকোণ = ০°",
+             "প্রতিবর্তী কোণ সমান, বিকল্প কোণ সমান"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 52 + i * 16, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def circle_theorems() -> str:
+    b = [text("বৃত্তের উপপাদ্য", 8, 22, 13)]
+    b.append('<circle cx="62" cy="108" r="40" fill="#E3F2FD" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<line x1="12" y1="148" x2="128" y2="148" stroke="#37474F" stroke-width="2"/>')
+    b.append('<line x1="62" y1="108" x2="62" y2="148" stroke="#C62828" stroke-width="2"/>')
+    b.append('<polyline points="62,140 70,140 70,148" fill="none" stroke="#C62828" stroke-width="1.2"/>')
+    b.append('<circle cx="62" cy="108" r="2.5" fill="#263238"/>')
+    b.append(text("O", 56, 102, 10))
+    b.append(text("P", 67, 158, 10))
+    b.append(text("স্পর্শক", 14, 166, 10))
+    b.append(text("স্পর্শবিন্দু P", 14, 178, 8.5, weight="", fill="#607D8B"))
+    b.append(text("ব্যাসার্ধ", 66, 128, 9, fill="#C62828"))
+    Cx, Cy = 166.3, 70.4
+    b.append('<circle cx="180" cy="108" r="40" fill="#E3F2FD" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append(f'<line x1="140" y1="108" x2="220" y2="108" stroke="#37474F" stroke-width="1.5"/>')
+    b.append(f'<line x1="{Cx}" y1="{Cy}" x2="140" y2="108" stroke="#C62828" stroke-width="1.5"/>')
+    b.append(f'<line x1="{Cx}" y1="{Cy}" x2="220" y2="108" stroke="#C62828" stroke-width="1.5"/>')
+    ux, uy = (140 - Cx) / 45.8, (108 - Cy) / 45.8
+    vx, vy = (220 - Cx) / 65.6, (108 - Cy) / 65.6
+    p1 = (Cx + 7 * ux, Cy + 7 * uy)
+    p2 = (Cx + 7 * vx, Cy + 7 * vy)
+    p3 = (Cx + 7 * ux + 7 * vx, Cy + 7 * uy + 7 * vy)
+    b.append(f'<polyline points="{p1[0]:.1f},{p1[1]:.1f} {p3[0]:.1f},{p3[1]:.1f} {p2[0]:.1f},{p2[1]:.1f}" fill="none" stroke="#C62828" stroke-width="1.2"/>')
+    b.append('<circle cx="180" cy="108" r="2.5" fill="#263238"/>')
+    b.append(text("O", 184, 102, 10))
+    b.append(text("A", 132, 122, 10))
+    b.append(text("B", 224, 122, 10))
+    b.append(text("C", 160, 64, 10))
+    b.append(text("৯০°", 176, 92, 8.5, fill="#C62828"))
+    labels = [
+        ("স্পর্শক", "Tangent - touches at one point", 236, 50, 126, 148),
+        ("ব্যাসার্ধ লম্ব স্পর্শকের ওপর", "Radius is perpendicular at P", 236, 80, 62, 130),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["ব্যাস দ্বারা উৎপন্ন পরিধিস্থ কোণ = সমকোণ", "কেন্দ্রের কোণ = ২ × পরিধিস্থ কোণ",
+             "একই চাপের ওপর পরিধিস্থ কোণ সমান", "বহিঃবিন্দু থেকে দুই স্পর্শক সমান",
+             "স্পর্শক ও জ্যার ছেদকোণ = কেন্দ্রের অর্ধকোণ"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 110 + i * 16, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def latitude_longitude() -> str:
+    cx, cy, R = 105.0, 125.0, 78.0
+    b = [text("অক্ষাংশ ও দ্রাঘিমাংশ", 8, 22, 13)]
+    b.append(f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="#E3F2FD" stroke="#1565C0" stroke-width="2"/>')
+    for lam in (30, 60):
+        rx = R * math.sin(math.radians(lam))
+        b.append(f'<ellipse cx="{cx}" cy="{cy}" rx="{rx:.1f}" ry="{R}" fill="none" stroke="#90A4AE" stroke-width="1"/>')
+    b.append(f'<line x1="{cx}" y1="{cy - R}" x2="{cx}" y2="{cy + R}" stroke="#90A4AE" stroke-width="1"/>')
+    for phi, col, dash in ((23.5, "#EF6C00", ""), (66.5, "#78909C", "4,3"), (-23.5, "#EF6C00", ""), (-66.5, "#78909C", "4,3")):
+        yy = cy - R * math.sin(math.radians(phi))
+        rx = R * math.cos(math.radians(phi))
+        d = f' stroke-dasharray="{dash}"' if dash else ""
+        b.append(f'<ellipse cx="{cx}" cy="{yy:.1f}" rx="{rx:.1f}" ry="7" fill="none" stroke="{col}" stroke-width="1.2"{d}/>')
+    b.append(f'<ellipse cx="{cx}" cy="{cy}" rx="{R}" ry="7" fill="none" stroke="#C62828" stroke-width="2"/>')
+    b.append(f'<line x1="{cx}" y1="{cy - R - 10}" x2="{cx}" y2="{cy + R + 10}" stroke="#546E7A" stroke-width="1.5" stroke-dasharray="5,3"/>')
+    b.append(text("N", cx + 6, cy - R - 4, 11, fill="#C62828"))
+    b.append(text("S", cx + 6, cy + R + 12, 11, fill="#1565C0"))
+    b.append(text("কর্কট রেখা", 36, 90, 8, fill="#EF6C00"))
+    b.append(text("মকর রেখা", 36, 166, 8, fill="#EF6C00"))
+    b.append(text("ভূমধ্যরেখা", 36, 120, 8, fill="#C62828"))
+    labels = [
+        ("অক্ষাংশ", "Latitude - the horizontal circles", 236, 50, 176, 94),
+        ("ভূমধ্যরেখা (০°)", "Equator - 0°, the widest circle", 236, 80, 183, 125),
+        ("দ্রাঘিমাংশ", "Longitude - the vertical arcs", 236, 110, 172, 125),
+        ("উত্তর মেরু", "North Pole - 90° N", 236, 140, 110, 50),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["অক্ষাংশ ০° থেকে ৯০° (উত্তর/দক্ষিণ),", "দ্রাঘিমাংশ ০° থেকে ১৮০° (পূর্ব/পশ্চিম)",
+             "অক্ষাংশ বলে দেয় গরম-ঠান্ডা, দ্রাঘিমাংশ সময়", "প্রতি ১৫° দ্রাঘিমাংশ = ১ ঘণ্টা",
+             "বাংলাদেশ: ২০°-২৭° উত্তর, ৮৮°-৯৩° পূর্ব", "কর্কট ২৩.৫° উ, মকর ২৩.৫° দক্ষিণ"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 166 + i * 14, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def monsoon_winds() -> str:
+    b = [arrow_defs("arrS", "#1565C0"), arrow_defs("arrW", "#8D6E63"), text("মৌসুমি বায়ু: গ্রীষ্মে বৃষ্টি, শীতে শুষ্ক", 8, 22, 13)]
+
+    def scene(y0, caption, sun_r, cloud, wet):
+        out = [text(caption, 8, y0 - 4, 10.5, fill="#C62828")]
+        out.append(f'<rect x="10" y="{y0 + 50}" width="100" height="45" fill="#90CAF9"/>')
+        for k in range(3):
+            out.append(f'<path d="M{20 + k * 30},{y0 + 72} q 7,-5 14,0 q 7,5 14,0" fill="none" stroke="#42A5F5" stroke-width="1.2"/>')
+        out.append(f'<path d="M110,{y0 + 95} L110,{y0 + 60} Q 140,{y0 + 40} 170,{y0 + 55} Q 200,{y0 + 30} 225,{y0 + 50} L225,{y0 + 95} Z" fill="#A5D6A7" stroke="#2E7D32" stroke-width="1.5"/>')
+        out.append(f'<line x1="6" y1="{y0 + 95}" x2="226" y2="{y0 + 95}" stroke="#3E2723" stroke-width="2"/>')
+        out.append(f'<circle cx="22" cy="{y0 + 14}" r="{sun_r}" fill="#FFB300" stroke="#F57F17" stroke-width="1.2"/>')
+        if cloud:
+            out.append(f'<g fill="#B0BEC5"><ellipse cx="160" cy="{y0 + 24}" rx="14" ry="9"/><ellipse cx="176" cy="{y0 + 20}" rx="16" ry="11"/><ellipse cx="190" cy="{y0 + 25}" rx="12" ry="8"/></g>')
+            for x in (164, 172, 180, 188):
+                out.append(f'<line x1="{x}" y1="{y0 + 36}" x2="{x - 3}" y2="{y0 + 46}" stroke="#42A5F5" stroke-width="1.5"/>')
+        if wet:
+            out.append(f'<path d="M44,{y0 + 36} Q 84,{y0 + 12} 128,{y0 + 26}" fill="none" stroke="#1565C0" stroke-width="1.6" marker-end="url(#arrS)"/>')
+            out.append(f'<path d="M36,{y0 + 50} Q 76,{y0 + 28} 122,{y0 + 40}" fill="none" stroke="#1565C0" stroke-width="1.6" marker-end="url(#arrS)"/>')
+            out.append(text("কম চাপ", 168, y0 + 62, 9.5, fill="#C62828", anchor="middle"))
+            out.append(text("বেশি চাপ", 60, y0 + 76, 9.5, fill="#FFFFFF", anchor="middle"))
+        else:
+            out.append(f'<path d="M150,{y0 + 36} Q 110,{y0 + 12} 66,{y0 + 26}" fill="none" stroke="#8D6E63" stroke-width="1.6" marker-end="url(#arrW)"/>')
+            out.append(f'<path d="M140,{y0 + 50} Q 100,{y0 + 28} 54,{y0 + 40}" fill="none" stroke="#8D6E63" stroke-width="1.6" marker-end="url(#arrW)"/>')
+            out.append(text("বেশি চাপ", 168, y0 + 62, 9.5, fill="#C62828", anchor="middle"))
+            out.append(text("কম চাপ", 60, y0 + 76, 9.5, fill="#FFFFFF", anchor="middle"))
+        return out
+
+    b += scene(40, "গ্রীষ্মকাল", 11, True, True)
+    b += scene(138, "শীতকাল", 8, False, False)
+    labels = [
+        ("দক্ষিণ-পশ্চিম মৌসুমি বায়ু", "SW monsoon, June to September - wet", 236, 60, 126, 66),
+        ("উত্তর-পূর্ব মৌসুমি বায়ু", "NE monsoon, October to March - dry", 236, 150, 100, 174),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["গ্রীষ্মে স্থল দ্রুত গরম, চাপ কমে; সমুদ্র", "থেকে আর্দ্র বাতাস আসে - বৃষ্টি হয়।",
+             "শীতে স্থল দ্রুত ঠান্ডা, চাপ বাড়ে; শুষ্ক", "বাতাস স্থল থেকে সমুদ্রে যায়।",
+             "কারণ: স্থল ও সমুদ্রের অসম উত্তপ্তি", "বাংলাদেশের কৃষি এই বৃষ্টির ওপর চলে"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 84 + i * 14 + (38 if i >= 2 else 0), 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def tides() -> str:
+    b = [arrow_defs("arrP", "#C62828"), text("জোয়ার ও ভাটা", 8, 22, 13)]
+    ex, ey = 120.0, 122.0
+    b.append(f'<ellipse cx="{ex}" cy="{ey}" rx="64" ry="40" fill="#90CAF9" opacity="0.55" stroke="#42A5F5" stroke-width="1"/>')
+    b.append(f'<circle cx="{ex}" cy="{ey}" r="40" fill="#A5D6A7" stroke="#2E7D32" stroke-width="1.5"/>')
+    b.append('<path d="M100,104 C 108,96 122,98 124,108 C 126,118 110,122 102,116 Z" fill="#66BB6A"/>')
+    b.append('<path d="M128,130 C 138,128 146,138 140,146 C 134,152 124,146 124,138 Z" fill="#66BB6A"/>')
+    b.append('<circle cx="212" cy="122" r="9" fill="#BDBDBD" stroke="#757575" stroke-width="1.2"/>')
+    b.append('<circle cx="22" cy="122" r="10" fill="#FFB300" stroke="#F57F17" stroke-width="1.2"/>')
+    for k in range(8):
+        a = k * math.pi / 4
+        b.append(f'<line x1="{22 + 13 * math.cos(a):.1f}" y1="{122 - 13 * math.sin(a):.1f}" x2="{22 + 18 * math.cos(a):.1f}" y2="{122 - 18 * math.sin(a):.1f}" stroke="#F9A825" stroke-width="1.3"/>')
+    b.append('<line x1="186" y1="122" x2="198" y2="122" stroke="#C62828" stroke-width="2" marker-end="url(#arrP)"/>')
+    b.append(text("জোয়ার", 176, 86, 10, fill="#1565C0", anchor="middle"))
+    b.append(text("জোয়ার", 64, 86, 10, fill="#1565C0", anchor="middle"))
+    b.append(text("ভাটা", 120, 70, 9.5, fill="#5E35B1", anchor="middle"))
+    b.append(text("ভাটা", 120, 184, 9.5, fill="#5E35B1", anchor="middle"))
+    b.append(text("চাঁদ", 212, 146, 10, anchor="middle"))
+    b.append(text("সূর্য", 22, 150, 10, anchor="middle"))
+    b.append(text("পৃথিবী", 120, 112, 10, fill="#1B5E20", anchor="middle"))
+    labels = [
+        ("চাঁদ", "Moon - the main cause of tides", 236, 50, 218, 118),
+        ("জোয়ার", "High tide - nearest and farthest", 236, 80, 180, 112),
+        ("ভাটা", "Low tide - at the two sides", 236, 110, 148, 86),
+        ("সূর্য", "Sun - smaller pull; spring and neap", 236, 140, 30, 116),
+    ]
+    b += [label(*l) for l in labels]
+    facts = ["কারণ: চাঁদের মাধ্যাকর্ষণ জলকে টেনে ফোলায়", "পৃথিবী ঘোরে - দিনে ২ বার জোয়ার ২ বার ভাটা",
+             "পর্যায়কাল: ২৪ ঘণ্টা ৫২ মিনিট", "বড় জোয়ার: অমাবস্যা ও পূর্ণিমায় (এক রেখায়)",
+             "ছোট জোয়ার: অষ্টমীতে (সমকোণে)"]
+    for i, f in enumerate(facts):
+        b.append(text(f, 236, 170 + i * 14, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def solid_shapes() -> str:
+    red, blue = "#C62828", "#1565C0"
+    b = [text("ঘন, বেলন, শঙ্কু ও গোলক", 8, 22, 13)]
+    b.append('<polygon points="20,90 32,78 72,78 60,90" fill="#E3F2FD" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<polygon points="60,90 72,78 72,118 60,130" fill="#90CAF9" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<rect x="20" y="90" width="40" height="40" fill="#BBDEFB" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append(text("a", 40, 144, 10, fill=red, anchor="middle") + text("a", 66, 108, 10, fill=red))
+    b.append(text("ঘন", 46, 164, 10.5, anchor="middle") + text("Cube", 46, 175, 8.5, weight="", fill="#607D8B", anchor="middle"))
+    b.append('<rect x="92" y="90" width="32" height="40" fill="#BBDEFB" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<ellipse cx="108" cy="130" rx="16" ry="5" fill="#BBDEFB" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<ellipse cx="108" cy="90" rx="16" ry="5" fill="#E3F2FD" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append(f'<line x1="108" y1="90" x2="124" y2="90" stroke="{red}" stroke-width="1.2"/>' + text("r", 116, 86, 9, fill=red))
+    b.append(f'<line x1="86" y1="92" x2="86" y2="128" stroke="{red}" stroke-width="1"/>' + _head(86, 90, 0, -1, red) + _head(86, 130, 0, 1, red)
+             + text("h", 81, 113, 9, fill=red, anchor="end"))
+    b.append(text("বেলন", 108, 164, 10.5, anchor="middle") + text("Cylinder", 108, 175, 8.5, weight="", fill="#607D8B", anchor="middle"))
+    b.append('<path d="M168,84 L 150,130 A 18,5 0 0 0 186,130 Z" fill="#BBDEFB" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<ellipse cx="168" cy="130" rx="18" ry="5" fill="#E3F2FD" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append(f'<line x1="168" y1="84" x2="168" y2="130" stroke="{red}" stroke-width="1" stroke-dasharray="3,2"/>' + text("h", 164, 110, 9, fill=red, anchor="end"))
+    b.append(text("l", 180, 106, 9, fill="#2E7D32"))
+    b.append(f'<line x1="168" y1="130" x2="186" y2="130" stroke="{red}" stroke-width="1.2"/>' + text("r", 177, 140, 9, fill=red))
+    b.append(text("শঙ্কু", 168, 164, 10.5, anchor="middle") + text("Cone", 168, 175, 8.5, weight="", fill="#607D8B", anchor="middle"))
+    b.append('<circle cx="210" cy="108" r="16" fill="#BBDEFB" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<ellipse cx="210" cy="108" rx="16" ry="4.5" fill="none" stroke="#1565C0" stroke-width="1"/>')
+    b.append(f'<line x1="210" y1="108" x2="226" y2="108" stroke="{red}" stroke-width="1.2"/>' + text("r", 218, 103, 9, fill=red))
+    b.append(text("গোলক", 210, 164, 10.5, anchor="middle") + text("Sphere", 210, 175, 8.5, weight="", fill="#607D8B", anchor="middle"))
+    heads = ["ঘন / Cube", "বেলন / Cylinder", "শঙ্কু / Cone", "গোলক / Sphere"]
+    ys = [52, 92, 146, 200]
+    for h, y in zip(heads, ys):
+        b.append(text(h, 236, y, 11))
+    b.append(text("আয়তন = a³, পৃষ্ঠতল = 6a²", 236, 66, 9.5, weight="", fill="#37474F"))
+    b.append(text("আয়তন = πr²h", 236, 106, 9.5, weight="", fill="#37474F"))
+    b.append(text("বক্রতল = 2πrh, মোট = 2πr(r+h)", 236, 120, 9.5, weight="", fill="#37474F"))
+    b.append(text("আয়তন = (1/3)πr²h", 236, 160, 9.5, weight="", fill="#37474F"))
+    b.append(text("l² = r² + h², বক্রতল = πrl", 236, 174, 9.5, weight="", fill="#37474F"))
+    b.append(text("আয়তন = (4/3)πr³, পৃষ্ঠতল = 4πr²", 236, 214, 9.5, weight="", fill="#37474F"))
+    b.append(text("১ ঘনমিটার = ১০০০ লিটার", 236, 232, 9.5, weight="", fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
 BUILDERS = {
     "plant_cell": plant_cell,
     "animal_cell": animal_cell,
@@ -1131,6 +2014,30 @@ BUILDERS = {
     "atmosphere_layers": atmosphere_layers,
     "volcano": volcano,
     "river_course": river_course,
+    "eclipse": eclipse,
+    "moon_phases": moon_phases,
+    "earth_seasons": earth_seasons,
+    "atom_structure": atom_structure,
+    "states_of_matter": states_of_matter,
+    "chemical_bond": chemical_bond,
+    "ph_scale": ph_scale,
+    "blast_furnace": blast_furnace,
+    "fractional_distillation": fractional_distillation,
+    "concave_mirror": concave_mirror,
+    "electromagnet": electromagnet,
+    "human_skeleton": human_skeleton,
+    "kidney_nephron": kidney_nephron,
+    "human_brain": human_brain,
+    "human_ear": human_ear,
+    "cell_division": cell_division,
+    "microorganisms": microorganisms,
+    "trigonometry_ratios": trigonometry_ratios,
+    "angle_types": angle_types,
+    "circle_theorems": circle_theorems,
+    "latitude_longitude": latitude_longitude,
+    "monsoon_winds": monsoon_winds,
+    "tides": tides,
+    "solid_shapes": solid_shapes,
 }
 
 

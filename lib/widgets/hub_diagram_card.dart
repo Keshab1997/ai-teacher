@@ -141,6 +141,14 @@ class HubDiagramCard extends StatelessWidget {
         return Icons.image_outlined;
       case HubDiagramKind.svg:
         return Icons.brush_outlined;
+      case HubDiagramKind.lineGraph:
+        return Icons.show_chart_rounded;
+      case HubDiagramKind.pieChart:
+        return Icons.pie_chart_outline_rounded;
+      case HubDiagramKind.venn:
+        return Icons.circle_outlined;
+      case HubDiagramKind.graph:
+        return Icons.timeline_rounded;
     }
   }
 }
@@ -191,6 +199,43 @@ class DiagramBody extends StatelessWidget {
             return _LibraryView(diagram: diagram);
           case HubDiagramKind.svg:
             return _SvgView(diagram: diagram);
+          case HubDiagramKind.lineGraph:
+            return SizedBox(
+              height: LineGraphPainter.top + 140 + LineGraphPainter.bottom,
+              child: CustomPaint(
+                size: Size(width,
+                    LineGraphPainter.top + 140 + LineGraphPainter.bottom),
+                painter: LineGraphPainter(
+                    diagram, Theme.of(context).colorScheme, ts, isBangla),
+              ),
+            );
+          case HubDiagramKind.pieChart:
+            return SizedBox(
+              height: 180,
+              child: CustomPaint(
+                size: Size(width, 180),
+                painter: PieChartPainter(
+                    diagram, Theme.of(context).colorScheme, ts, isBangla),
+              ),
+            );
+          case HubDiagramKind.venn:
+            return SizedBox(
+              height: 204,
+              child: CustomPaint(
+                size: Size(width, 204),
+                painter:
+                    VennPainter(diagram, Theme.of(context).colorScheme, ts),
+              ),
+            );
+          case HubDiagramKind.graph:
+            return SizedBox(
+              height: 230,
+              child: CustomPaint(
+                size: Size(width, 230),
+                painter: GraphPainter(
+                    diagram, Theme.of(context).colorScheme, ts, isBangla),
+              ),
+            );
         }
       },
     );

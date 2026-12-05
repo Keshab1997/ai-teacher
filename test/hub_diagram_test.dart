@@ -477,8 +477,8 @@ void main() {
 
   group('HubDiagramLibrary', () {
     test('16 unique ids, each with its SVG on disk', () {
-      expect(HubDiagramLibrary.all, hasLength(28));
-      expect(HubDiagramLibrary.all.map((e) => e.id).toSet().length, 28);
+      expect(HubDiagramLibrary.all, hasLength(52));
+      expect(HubDiagramLibrary.all.map((e) => e.id).toSet().length, 52);
       for (final e in HubDiagramLibrary.all) {
         expect(File(e.asset).existsSync(), isTrue, reason: e.asset);
         expect(e.titleBn, isNotEmpty);
@@ -564,7 +564,7 @@ void main() {
     test('catalogLine lists id + both titles', () {
       final line = HubDiagramLibrary.catalogLine();
       expect(line, contains('plant_cell (উদ্ভিদ কোষের গঠন; Plant cell)'));
-      expect(line.split(', '), hasLength(28));
+      expect(line.split(', '), hasLength(52));
     });
   });
 
@@ -897,6 +897,134 @@ void main() {
           .tap(find.byKey(const ValueKey<String>('hub-diagram-sheet-close')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('line graph, pie chart, Venn, function graph', () {
+    test('lineGraph: points in order, labelled point, axis titles', () {
+      final d = HubDiagram.parseJson(
+          '{"kind":"lineGraph","title":"দূরত্ব-সময় লেখচিত্র","xLabel":"সময় (ঘণ্টা)",'
+          '"yLabel":"দূরত্ব (কিমি)","points":[[0,0],[1,40],[2,80,"বিরতি"],[3,80],'
+          '["x","y"],[1]],"xMax":4,"yMax":100}')!;
+      expect(d.kind, HubDiagramKind.lineGraph);
+      expect(d.series, hasLength(4));
+      expect(d.series[2].label, 'বিরতি');
+      expect(d.series[3].label, '');
+      expect(d.xLabel, 'সময় (ঘণ্টা)');
+      expect(d.xMax, 4);
+      expect(d.toJson()['points'], [
+        [0.0, 0.0],
+        [1.0, 40.0],
+        [2.0, 80.0, 'বিরতি'],
+        [3.0, 80.0]
+      ]);
+      expect(HubDiagram.fromJson(d.toJson())!.series[2].label, 'বিরতি');
+      expect(d.apiSummary(), contains('(2, 80)'));
+      expect(d.apiSummary(), contains('x = সময় (ঘণ্টা)'));
+      // Fewer than two usable points is not a graph.
+      expect(HubDiagram.parseJson('{"kind":"line_graph","points":[[1,2]]}'),
+          isNull);
+      expect(HubDiagram.parseJson('{"kind":"lineGraph","points":[["a","b"]]}'),
+          isNull);
+      expect(HubDiagram.parseJson('{"kind":"lineGraph"}'), isNull);
+    });
+
+    test('pieChart: 2-6 positive slices, percent in the summary', () {
+      final d = HubDiagram.parseJson(
+          '{"kind":"pieChart","title":"খরচের চিত্র","slices":[{"label":"খাবার",'
+          '"value":45},{"label":"বাসা","value":30},{"name":"অন্যান্য","percent":25},'
+          '{"label":"শূন্য","value":0},{"label":"নেগেটিভ","value":-2}]}')!;
+      expect(d.kind, HubDiagramKind.pieChart);
+      expect(d.slices.map((s) => s.label), ['খাবার', 'বাসা', 'অন্যান্য']);
+      expect(d.apiSummary(), contains('খাবার 45%'));
+      expect(d.apiSummary(), contains('অন্যান্য 25%'));
+      expect(HubDiagram.fromJson(d.toJson())!.slices, hasLength(3));
+      expect(
+          HubDiagram.parseJson(
+              '{"kind":"pie","slices":[{"label":"a","value":1}]}'),
+          isNull);
+      expect(HubDiagram.parseJson('{"kind":"pieChart"}'), isNull);
+    });
+
+    test('venn: two titled sets, items alone and shared', () {
+      final d = HubDiagram.parseJson(
+          '{"kind":"venn","title":"উদ্ভিদ ও প্রাণী","left":{"title":"উদ্ভিদ",'
+          '"items":["সালোকসংশ্লেষ","কোষপ্রাচীর","অতিরিক্ত","এক","দুই","তিন"]},'
+          '"right":{"title":"প্রাণী","items":["চলাচল","গ্রাহক অঙ্গ"]},'
+          '"both":["কোষ","শ্বাস","বৃদ্ধি","চতুর্থ"]}')!;
+      expect(d.kind, HubDiagramKind.venn);
+      expect(d.left!.title, 'উদ্ভিদ');
+      expect(d.left!.items, hasLength(4));
+      expect(d.right!.items, ['চলাচল', 'গ্রাহক অঙ্গ']);
+      expect(d.both, hasLength(3));
+      expect(
+          HubDiagram.fromJson(d.toJson())!.left!.items.first, 'সালোকসংশ্লেষ');
+      expect(d.apiSummary(), contains('উদ্ভিদ {সালোকসংশ্লেষ, কোষপ্রাচীর'));
+      expect(d.apiSummary(), contains('both {কোষ, শ্বাস, বৃদ্ধি}'));
+      expect(
+          HubDiagram.parseJson(
+              '{"kind":"venn","left":{"title":"a","items":[]},"right":{"items":[]}}'),
+          isNull);
+      expect(HubDiagram.parseJson('{"kind":"vennDiagram"}'), isNull);
+    });
+
+    test('graph: lines and parabolas, ranges bounded', () {
+      final d = HubDiagram.parseJson(
+          '{"kind":"graph","title":"লেখচিত্র","curves":[{"type":"line","m":2,'
+          '"c":1,"label":"y = 2x + 1"},{"type":"parabola","a":1,"b":0,'
+          '"c":-4,"label":"y = x^2 - 4"},{"type":"parabola","a":0}]}')!;
+      expect(d.kind, HubDiagramKind.graph);
+      expect(d.curves, hasLength(2));
+      expect(d.curves[0].y(3), 7);
+      expect(d.curves[1].y(2), 0);
+      expect(d.xMin, -5);
+      expect(d.xMax, 5);
+      expect(d.apiSummary(), contains('y = 2x + 1'));
+      expect(d.apiSummary(), contains('y = 1x^2 + 0x - 4'));
+      final back = HubDiagram.fromJson(d.toJson())!;
+      expect(back.curves[1].type, HubDiagramCurveType.parabola);
+      expect(back.curves[1].label, 'y = x^2 - 4');
+      // A curve with no m still draws (slope 1); nonsense ranges fall back.
+      final plain = HubDiagram.parseJson(
+          '{"kind":"graph","xMin":0,"xMax":100,"curves":[{"m":1}]}')!;
+      expect(plain.curves.single.m, 1);
+      expect(plain.xMax, 5);
+      expect(HubDiagram.parseJson('{"kind":"graph","curves":[]}'), isNull);
+      expect(HubDiagram.parseJson('{"kind":"parabola"}'), isNull);
+    });
+
+    testWidgets('the card draws each kind without overflow at 320 px, 1.3x',
+        (tester) async {
+      final diagrams = <HubDiagram>[
+        HubDiagram.parseJson(
+            '{"kind":"lineGraph","title":"দূরত্ব-সময় লেখচিত্র","xLabel":"সময় (ঘণ্টা)",'
+            '"yLabel":"দূরত্ব (কিমি)","points":[[0,0],[1,40],[2,80,"বিরতি"],[3,80],[4,120]]}')!,
+        HubDiagram.parseJson(
+            '{"kind":"pieChart","title":"মাসিক খরচ","slices":[{"label":"খাবার","value":45},'
+            '{"label":"বাসা ভাড়া","value":30},{"label":"পড়াশোনা","value":15},{"label":"অন্যান্য","value":10}]}')!,
+        HubDiagram.parseJson(
+            '{"kind":"venn","title":"উদ্ভিদ ও প্রাণী","left":{"title":"উদ্ভিদ",'
+            '"items":["সালোকসংশ্লেষ","কোষপ্রাচীর"]},"right":{"title":"প্রাণী",'
+            '"items":["চলাচল"]},"both":["কোষ","শ্বাস","বৃদ্ধি"]}')!,
+        HubDiagram.parseJson(
+            '{"kind":"graph","title":"লেখচিত্র","curves":[{"type":"line","m":2,"c":1,'
+            '"label":"y = 2x + 1"},{"type":"parabola","a":1,"b":0,"c":-4,'
+            '"label":"y = x^2 - 4"}]}')!,
+      ];
+      await tester.pumpWidget(_host(
+        Column(
+          children: <Widget>[
+            for (final d in diagrams)
+              HubDiagramCard(diagram: d, isBangla: true, showActions: false),
+          ],
+        ),
+        width: 320,
+        textScale: 1.3,
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(HubDiagramCard), findsNWidgets(4));
       expect(tester.takeException(), isNull);
     });
   });

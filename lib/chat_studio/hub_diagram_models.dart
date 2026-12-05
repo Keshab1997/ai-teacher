@@ -16,7 +16,11 @@ enum HubDiagramKind {
   barChart,
   geometry,
   library,
-  svg
+  svg,
+  lineGraph,
+  pieChart,
+  venn,
+  graph
 }
 
 HubDiagramKind? _kindFromWire(String? raw) {
@@ -44,6 +48,23 @@ HubDiagramKind? _kindFromWire(String? raw) {
       return HubDiagramKind.library;
     case 'svg':
       return HubDiagramKind.svg;
+    case 'linegraph':
+    case 'line_graph':
+    case 'line graph':
+      return HubDiagramKind.lineGraph;
+    case 'pie':
+    case 'piechart':
+    case 'pie_chart':
+      return HubDiagramKind.pieChart;
+    case 'venn':
+    case 'venndiagram':
+    case 'venn_diagram':
+      return HubDiagramKind.venn;
+    case 'graph':
+    case 'function':
+    case 'functiongraph':
+    case 'parabola':
+      return HubDiagramKind.graph;
   }
   return null;
 }
@@ -135,6 +156,52 @@ List<String> _svgLabels(String svg) {
   return out;
 }
 
+/// A point of a line graph; [label] marks it on the chart when present.
+class HubDiagramPoint {
+  const HubDiagramPoint(this.x, this.y, {this.label = ''});
+  final double x;
+  final double y;
+  final String label;
+}
+
+/// A slice of a pie chart: a name and a positive value.
+class HubDiagramSlice {
+  const HubDiagramSlice({required this.label, required this.value});
+  final String label;
+  final double value;
+}
+
+/// One set of a Venn diagram: its name and what belongs to it alone.
+class HubDiagramSet {
+  const HubDiagramSet({required this.title, this.items = const <String>[]});
+  final String title;
+  final List<String> items;
+}
+
+enum HubDiagramCurveType { line, parabola }
+
+/// A curve on a function graph: y = m·x + c or y = a·x² + b·x + c.
+class HubDiagramCurve {
+  const HubDiagramCurve({
+    required this.type,
+    this.a = 0,
+    this.b = 0,
+    this.c = 0,
+    this.m = 0,
+    this.label = '',
+  });
+
+  double y(double x) =>
+      type == HubDiagramCurveType.line ? m * x + c : a * x * x + b * x + c;
+
+  final HubDiagramCurveType type;
+  final double a;
+  final double b;
+  final double c;
+  final double m;
+  final String label;
+}
+
 /// A diagram as Madam specified it — and as it is stored with the turn.
 class HubDiagram {
   const HubDiagram({
@@ -156,6 +223,18 @@ class HubDiagram {
     this.polygon = const <String>[],
     this.libraryId = '',
     this.svg = '',
+    this.series = const <HubDiagramPoint>[],
+    this.slices = const <HubDiagramSlice>[],
+    this.left,
+    this.right,
+    this.both = const <String>[],
+    this.curves = const <HubDiagramCurve>[],
+    this.xLabel = '',
+    this.yLabel = '',
+    this.xMin,
+    this.xMax,
+    this.yMin,
+    this.yMax,
   });
 
   final HubDiagramKind kind;
@@ -191,6 +270,27 @@ class HubDiagram {
 
   /// svg: Madam's own drawing, already through [HubSvgSanitizer].
   final String svg;
+
+  /// lineGraph: [series] of (x, y) from the origin; axes titled
+  /// [xLabel]/[yLabel]; [xMax]/[yMax] optional.
+  final List<HubDiagramPoint> series;
+  final String xLabel;
+  final String yLabel;
+
+  /// pieChart: [slices] with positive values (any unit, shown as percent).
+  final List<HubDiagramSlice> slices;
+
+  /// venn: two sets — what is only in [left], only in [right], in [both].
+  final HubDiagramSet? left;
+  final HubDiagramSet? right;
+  final List<String> both;
+
+  /// graph: [curves] over x in [[xMin], [xMax]], y in [[yMin], [yMax]].
+  final List<HubDiagramCurve> curves;
+  final double? xMin;
+  final double? xMax;
+  final double? yMin;
+  final double? yMax;
 
   /// Builds from decoded JSON, or null when the shape is wrong for its kind —
   /// the one and only place that decides whether a picture is shown.
@@ -342,8 +442,126 @@ class HubDiagram {
             title: title.isNotEmpty ? title : cleaned.title,
             note: note,
             svg: cleaned.svg);
+      case HubDiagramKind.lineGraph:
+        final pts = <HubDiagramPoint>[];
+        for (final p
+            in (json['points'] is List ? json['points'] as List : const [])) {
+          if (p is! List || p.length < 2) continue;
+          final x = _num(p[0]);
+          final y = _num(p[1]);
+          if (x == null || y == null) continue;
+          pts.add(HubDiagramPoint(x, y,
+              label: p.length > 2 ? _clean('${p[2]}', 24) : ''));
+          if (pts.length == 12) break;
+        }
+        if (pts.length < 2) return null;
+        return HubDiagram(
+            kind: kind,
+            title: title,
+            note: note,
+            series: pts,
+            xLabel: _clean(json['xLabel'] ?? json['xlabel'] ?? '', 20),
+            yLabel: _clean(json['yLabel'] ?? json['ylabel'] ?? '', 20),
+            xMax: _num(json['xMax'] ?? json['xmax']),
+            yMax: _num(json['yMax'] ?? json['ymax']));
+      case HubDiagramKind.pieChart:
+        final slices = <HubDiagramSlice>[];
+        for (final s
+            in (json['slices'] is List ? json['slices'] as List : const [])) {
+          if (s is! Map<String, dynamic>) continue;
+          final v = _num(s['value'] ?? s['percent']);
+          final l = _clean(s['label'] ?? s['name'] ?? '', 24);
+          if (v == null || v <= 0 || l.isEmpty) continue;
+          slices.add(HubDiagramSlice(label: l, value: v));
+          if (slices.length == 6) break;
+        }
+        if (slices.length < 2) return null;
+        return HubDiagram(kind: kind, title: title, note: note, slices: slices);
+      case HubDiagramKind.venn:
+        HubDiagramSet? setOf(Object? raw) {
+          if (raw is! Map<String, dynamic>) return null;
+          final t = _clean(raw['title'] ?? raw['label'] ?? '', 20);
+          if (t.isEmpty) return null;
+          final items = (raw['items'] is List ? raw['items'] as List : const [])
+              .map((e) => _clean('$e', 18))
+              .where((s) => s.isNotEmpty)
+              .take(4)
+              .toList();
+          return HubDiagramSet(title: t, items: items);
+        }
+        final l = setOf(json['left']);
+        final r = setOf(json['right']);
+        if (l == null || r == null) return null;
+        final both = (json['both'] is List ? json['both'] as List : const [])
+            .map((e) => _clean('$e', 18))
+            .where((s) => s.isNotEmpty)
+            .take(3)
+            .toList();
+        return HubDiagram(
+            kind: kind,
+            title: title,
+            note: note,
+            left: l,
+            right: r,
+            both: both);
+      case HubDiagramKind.graph:
+        final curves = <HubDiagramCurve>[];
+        for (final c
+            in (json['curves'] is List ? json['curves'] as List : const [])) {
+          if (c is! Map<String, dynamic>) continue;
+          final type = '${c['type'] ?? (c['a'] != null ? 'parabola' : 'line')}'
+              .trim()
+              .toLowerCase();
+          final label = _clean(c['label'] ?? '', 30);
+          if (type == 'parabola' || type == 'quadratic') {
+            final a = _num(c['a']);
+            if (a == null || a == 0) continue;
+            curves.add(HubDiagramCurve(
+                type: HubDiagramCurveType.parabola,
+                a: a,
+                b: _num(c['b']) ?? 0,
+                c: _num(c['c']) ?? 0,
+                label: label));
+          } else {
+            curves.add(HubDiagramCurve(
+                type: HubDiagramCurveType.line,
+                m: _num(c['m'] ?? c['slope']) ?? 1,
+                c: _num(c['c'] ?? c['intercept']) ?? 0,
+                label: label));
+          }
+          if (curves.length == 2) break;
+        }
+        if (curves.isEmpty) return null;
+        var x0 = _num(json['xMin'] ?? json['xmin']) ?? -5;
+        var x1 = _num(json['xMax'] ?? json['xmax']) ?? 5;
+        var y0 = _num(json['yMin'] ?? json['ymin']) ?? -5;
+        var y1 = _num(json['yMax'] ?? json['ymax']) ?? 5;
+        if (x1 <= x0 || y1 <= y0 || x1 - x0 > 20 || y1 - y0 > 40) {
+          x0 = -5;
+          x1 = 5;
+          y0 = -5;
+          y1 = 5;
+        }
+        return HubDiagram(
+            kind: kind,
+            title: title,
+            note: note,
+            curves: curves,
+            xMin: x0,
+            xMax: x1,
+            yMin: y0,
+            yMax: y1);
     }
   }
+
+  static Map<String, dynamic> _curveJson(HubDiagramCurve c) =>
+      <String, dynamic>{
+        'type': c.type == HubDiagramCurveType.line ? 'line' : 'parabola',
+        if (c.type == HubDiagramCurveType.line) 'm': c.m else 'a': c.a,
+        if (c.type == HubDiagramCurveType.parabola) 'b': c.b,
+        'c': c.c,
+        if (c.label.isNotEmpty) 'label': c.label,
+      };
 
   /// Stored form — the parsed fields, not the model's raw text — so a
   /// re-opened chat draws the same picture without asking the model again.
@@ -378,6 +596,38 @@ class HubDiagram {
         if (polygon.isNotEmpty) 'polygon': polygon,
         if (libraryId.isNotEmpty) 'id': libraryId,
         if (svg.isNotEmpty) 'svg': svg,
+        if (series.isNotEmpty)
+          'points': series
+              .map((p) => <Object?>[p.x, p.y, if (p.label.isNotEmpty) p.label])
+              .toList(),
+        if (xLabel.isNotEmpty) 'xLabel': xLabel,
+        if (yLabel.isNotEmpty) 'yLabel': yLabel,
+        if (kind == HubDiagramKind.lineGraph) ...<String, dynamic>{
+          if (xMax != null) 'xMax': xMax,
+          if (yMax != null) 'yMax': yMax,
+        },
+        if (slices.isNotEmpty)
+          'slices': slices
+              .map((s) => <String, dynamic>{'label': s.label, 'value': s.value})
+              .toList(),
+        if (left != null)
+          'left': <String, dynamic>{
+            'title': left!.title,
+            'items': left!.items,
+          },
+        if (right != null)
+          'right': <String, dynamic>{
+            'title': right!.title,
+            'items': right!.items,
+          },
+        if (both.isNotEmpty) 'both': both,
+        if (curves.isNotEmpty) 'curves': curves.map(_curveJson).toList(),
+        if (kind == HubDiagramKind.graph) ...<String, dynamic>{
+          'xMin': xMin,
+          'xMax': xMax,
+          'yMin': yMin,
+          'yMax': yMax,
+        },
       };
 
   /// What the model is told on later turns, in place of the picture.
@@ -406,7 +656,45 @@ class HubDiagram {
         final labels = _svgLabels(svg);
         return 'your own SVG drawing "$title"'
             '${labels.isEmpty ? '' : ' labelled ${labels.join(', ')}'}';
+      case HubDiagramKind.lineGraph:
+        return 'line graph "$title"'
+            '${xLabel.isEmpty ? '' : ', x = $xLabel'}'
+            '${yLabel.isEmpty ? '' : ', y = $yLabel'} through '
+            '${series.map((p) => '(${n(p.x)}, ${n(p.y)})').join(', ')}';
+      case HubDiagramKind.pieChart:
+        final total = slices.fold<double>(0, (t, s) => t + s.value);
+        return 'pie chart "$title": ${slices.map((s) => '${s.label} '
+            '${total > 0 ? (s.value / total * 100).round() : 0}%').join(', ')}';
+      case HubDiagramKind.venn:
+        return 'Venn diagram "$title": ${left?.title ?? ''} '
+            '{${left?.items.join(', ') ?? ''}}, ${right?.title ?? ''} '
+            '{${right?.items.join(', ') ?? ''}}, both {${both.join(', ')}}';
+      case HubDiagramKind.graph:
+        final curvesText = curves.map(_curveText).join('; ');
+        final fromX = _fmt(xMin ?? -5), toX = _fmt(xMax ?? 5);
+        final fromY = _fmt(yMin ?? -5), toY = _fmt(yMax ?? 5);
+        return 'function graph "$title" (x $fromX to $toX, '
+            'y $fromY to $toY) with $curvesText';
     }
+  }
+
+  static String _fmt(num v) => v == v.roundToDouble() ? '${v.toInt()}' : '$v';
+
+  static String _curveText(HubDiagramCurve c) {
+    String term(num v, String sign) {
+      final mag = _fmt(v.abs());
+      return '${v < 0 ? '-' : sign} $mag';
+    }
+
+    if (c.type == HubDiagramCurveType.line) {
+      final slope = _fmt(c.m);
+      final offset = term(c.c, '+');
+      return 'y = ${slope}x $offset';
+    }
+    final sq = _fmt(c.a);
+    final lin = term(c.b, '+');
+    final offset = term(c.c, '+');
+    return 'y = ${sq}x^2 ${lin}x $offset';
   }
 
   /// Decodes a JSON string and builds the diagram; null when it is not one.
