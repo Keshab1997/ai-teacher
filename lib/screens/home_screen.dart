@@ -15,7 +15,8 @@ import '../widgets/clay_icon.dart';
 import '../widgets/madam_art.dart';
 import '../widgets/study_surfaces.dart';
 import '../widgets/today_plan_card.dart';
-import 'explain_screen.dart';
+
+import '../chat_studio/hub_chat_models.dart';
 import 'chat_studio_screen.dart';
 import 'history_screen.dart';
 import 'pdf_reader_screen.dart';
@@ -42,11 +43,13 @@ class HomeScreen extends StatelessWidget {
     }
     _open(
       context,
-      ExplainScreen(
-        subject: record.subject,
-        pageText: record.extractedText,
-        pageNumber: record.pageNumber,
-        title: record.title,
+      ChatStudioScreen(
+        initialSubject: record.subject,
+        sourcePage: HubSourcePage(
+          pageText: record.extractedText,
+          pageNumber: record.pageNumber,
+          title: record.title,
+        ),
       ),
     );
   }

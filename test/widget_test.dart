@@ -3,7 +3,8 @@ import 'dart:async';
 
 import 'package:ai_teacher/main.dart';
 import 'package:ai_teacher/models/scan_record.dart';
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/scan_screen.dart';
 import 'package:ai_teacher/screens/pdf_reader_screen.dart';
 import 'package:ai_teacher/services/admin_service.dart';
@@ -161,10 +162,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue learning'));
     await tester.pumpAndSettle();
-    final screen = tester.widget<ExplainScreen>(find.byType(ExplainScreen));
-    expect(screen.pageNumber, 4);
-    expect(screen.pageText, 'Plants use sunlight to make food.');
-    expect(screen.title, 'Our Environment');
+    final screen =
+        tester.widget<ChatStudioScreen>(find.byType(ChatStudioScreen));
+    expect(screen.sourcePage?.pageNumber, 4);
+    expect(screen.sourcePage?.pageText, 'Plants use sunlight to make food.');
+    expect(screen.sourcePage?.title, 'Our Environment');
   });
 
   testWidgets('first study shows guidance without a fake continue lesson',
@@ -192,10 +194,12 @@ void main() {
     unawaited(
       navigator.push<void>(
         MaterialPageRoute<void>(
-          builder: (BuildContext context) => const ExplainScreen(
-            subject: 'Science',
-            pageText: 'Plants use sunlight to make food.',
-            pageNumber: 4,
+          builder: (BuildContext context) => const ChatStudioScreen(
+            initialSubject: 'Science',
+            sourcePage: HubSourcePage(
+              pageText: 'Plants use sunlight to make food.',
+              pageNumber: 4,
+            ),
           ),
         ),
       ),
@@ -251,7 +255,7 @@ void main() {
   });
 
   testWidgets(
-      'chat only saves after explicit confirmation and includes questions',
+      'a page chat is kept for Continue learning by itself, with every question and answer',
       (tester) async {
     final ai = _MemoryTeacher();
     final services = await _buildServices(ai: ai);
@@ -260,42 +264,39 @@ void main() {
     await tester.pumpAndSettle();
     final navigator = tester.state<NavigatorState>(find.byType(Navigator).last);
     unawaited(navigator.push<void>(MaterialPageRoute<void>(
-        builder: (_) => const ExplainScreen(
-            subject: 'Science',
-            pageText: 'Plants need sunlight.',
-            title: 'Plants',
-            pageNumber: 4))));
+        builder: (_) => const ChatStudioScreen(
+            initialSubject: 'Science',
+            sourcePage: HubSourcePage(
+                pageText: 'Plants need sunlight.',
+                title: 'Plants',
+                pageNumber: 4)))));
     await tester.pumpAndSettle();
     expect(ai.calls, 0);
+    // Nothing is saved before Madam has answered — an opened page is not a
+    // lesson yet.
     expect(services.scans.records, isEmpty);
     await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
     await tester.pumpAndSettle();
     expect(ai.calls, 1);
-    expect(services.scans.records, isEmpty);
-    await tester.tap(find.text('Save lesson'));
-    await tester.pumpAndSettle();
-    expect(services.scans.records, isEmpty);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(services.scans.records, isEmpty);
-    await tester.tap(find.text('Save lesson'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
     expect(services.scans.records.length, 1);
     final saved = services.scans.records.single;
+    expect(saved.title, 'Plants');
+    expect(saved.subject, 'Science');
+    expect(saved.source, 'pdf');
+    expect(saved.extractedText, 'Plants need sunlight.');
     expect(saved.messages.map((m) => m['role']), <String>['user', 'assistant']);
     expect(saved.messages.first['text'], 'Explain this page.');
     expect(saved.pageNumber, 4);
-    expect(find.text('Saved'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, 'Why sunlight?');
+    // The follow-up question joins the same lesson; no second record.
+    await tester.enterText(
+        find.byKey(const ValueKey<String>('studio-composer-input')),
+        'Why sunlight?');
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pumpAndSettle();
-    expect(services.scans.records.single.messages.length, 2);
-    await tester.tap(find.text('Save lesson'));
-    await tester.pumpAndSettle();
+    expect(ai.calls, 2);
     expect(services.scans.records.length, 1);
     expect(services.scans.records.single.messages.length, 4);
+    expect(services.scans.records.single.messages[2]['text'], 'Why sunlight?');
   });
 
   testWidgets('saved search filters by question and reading never calls AI',

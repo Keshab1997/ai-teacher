@@ -4,7 +4,8 @@ import 'dart:typed_data';
 
 import 'package:ai_teacher/models/homework_task.dart';
 import 'package:ai_teacher/screens/homework_screen.dart';
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/services/remote_config_service.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'ai_hub_backend_test.dart' show clientFor, hubSuccess;
@@ -510,8 +511,9 @@ void main() {
     await tester.pumpWidget(TeacherScope(
         services: services,
         child: MaterialApp(
-            home: ExplainScreen(
-                subject: '', imageBytes: LocalImagePicker().bytes))));
+            home: ChatStudioScreen(
+                sourcePage:
+                    HubSourcePage(imageBytes: LocalImagePicker().bytes)))));
     await tester.pumpAndSettle();
     final entry = find.byKey(const ValueKey('chat-homework'));
     await tester.ensureVisible(entry);

@@ -13,7 +13,11 @@ import '../chat_studio/hub_chat_engine.dart';
 import '../chat_studio/hub_chat_models.dart';
 import '../chat_studio/hub_chat_sheets.dart';
 import '../chat_studio/hub_context_bar.dart';
+import '../models/ai_language.dart';
+import '../models/scan_record.dart';
+import '../models/study_memory.dart';
 import '../services/entitlement_service.dart';
+import '../services/scan_store.dart';
 import '../services/study_progress.dart';
 import '../services/subject_catalog.dart';
 import '../services/teacher_services.dart';
@@ -23,21 +27,34 @@ import '../widgets/hub_diagram_card.dart';
 import '../widgets/hub_quiz_card.dart';
 import '../widgets/lesson_rich_text.dart';
 import '../widgets/premium_gate.dart';
+import '../widgets/source_page_peek_sheet.dart';
 import '../widgets/study_surfaces.dart';
+import 'homework_screen.dart';
+import 'lesson_reading_screen.dart';
 
 /// Standalone `ai_key_hub`-style AI Chat Studio screen for AI Teacher:
 /// Real-time SSE streaming, Red Stop button, `⚡ Eco` Mode, Local Document Vault
 /// BM25 RAG (0 Vision Tokens), Persistent Chat History Drawer, Long-Term Memory,
 /// Markdown + LaTeX, and Deepa Madam 13-language Voice!
+///
+/// Also the screen a textbook page opens on — a PDF book page or a scanned
+/// page — with [sourcePage]: the same chat, the same Madam, the page riding
+/// along as the source of every answer until the student puts it aside.
 class ChatStudioScreen extends StatefulWidget {
   const ChatStudioScreen({
     super.key,
     this.initialSubject = '',
     this.initialDraft = '',
     this.picker,
+    this.sourcePage,
   });
 
   final String initialSubject;
+
+  /// The PDF page / scan this chat was opened on, if any. The student has
+  /// already spent the scan credit to get here, so the first answer is
+  /// included (no doubt credit until the second question).
+  final HubSourcePage? sourcePage;
 
   /// Text placed in the composer on open (the home "today plan" hands over a
   /// ready request); the student still presses send, so a credit is never
@@ -64,6 +81,16 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
   int _lastQuizSig = -1;
 
   bool _showJumpToLatest = false;
+
+  // Textbook-page mode (PDF page / scan): the page strip, prior-context
+  // switch, the included first turn and the lesson record for "Continue
+  // learning". All inert when the chat was not opened on a page.
+  final String _recordId = ScanStore.newId();
+  bool _includePriorContext = false;
+  bool _sourceFirstTurnFree = false;
+  bool _sourceAutoMarked = false;
+  bool _lessonSaved = false;
+  String? _homeworkId;
 
   TeacherServices get _services => TeacherScope.of(context);
 
@@ -95,14 +122,24 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
         ai: services.ai,
         languageResolver: () => services.languageCode,
         isBanglaResolver: () => services.isBangla,
-        studentContextResolver: () =>
-            services.studentProfile.profile?.aiContext,
+        studentContextResolver: () => _studentContext(services),
         quizSubjectChoicesResolver: () => _quizSubjectChoices(services),
-        initialSubject: widget.initialSubject,
+        initialSubject: widget.sourcePage != null
+            ? _pageSubject(services)
+            : widget.initialSubject,
+        initialSourcePage: widget.sourcePage,
       );
       _ctrl = ctrl;
       ctrl.addListener(_onControllerChanged);
-      unawaited(ctrl.init());
+      if (widget.sourcePage != null) {
+        _sourceFirstTurnFree = true;
+        ctrl.onTurnSucceeded = _onSourceTurnSucceeded;
+        // Opening the page already counts as studying it — the shelf's ✓
+        // follows the student, not a button.
+        unawaited(ctrl.init().then((_) => _markSourceStudied(studied: true)));
+      } else {
+        unawaited(ctrl.init());
+      }
     }
   }
 
@@ -192,6 +229,9 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
       await showAiPausedSheet(context);
       return false;
     }
+    // The scan / PDF flow already paid for this page's first answer; the
+    // flag only drops once an answer really arrived (see _onSourceTurnSucceeded).
+    if (_sourceFirstTurnFree) return true;
     final allowed = await services.entitlement.consume(MeteredFeature.doubt);
     if (!mounted) return false;
     if (!allowed) {
@@ -311,22 +351,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                 BackButton(onPressed: () => Navigator.of(context).maybePop()),
             title: Row(
               children: <Widget>[
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppColors.marigold.withValues(alpha: 0.6),
-                      width: 1.5,
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Image.asset(
-                    'assets/madam/madam_chat_avatar.png',
-                    fit: BoxFit.cover,
-                  ),
-                ),
+                const _MadamAvatar(size: 34),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -472,8 +497,10 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                             children: <Widget>[
                               Positioned.fill(
                                 child: ctrl.turns.isEmpty
-                                    ? _buildEmptyState(
-                                        context, bn, legalStrings)
+                                    ? (ctrl.sourcePage != null
+                                        ? _buildPageStartState(context, bn)
+                                        : _buildEmptyState(
+                                            context, bn, legalStrings))
                                     : _buildTimeline(
                                         context, ctrl, bn, legalStrings),
                               ),
@@ -514,6 +541,8 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                         ),
                         if (ctrl.attachment != null)
                           _buildAttachmentDock(context, ctrl, bn),
+                        if (ctrl.sourcePage != null)
+                          _buildSourceDock(context, ctrl, bn),
                         _buildVoiceStatusStrip(context, services, bn),
                         _buildComposer(context, ctrl, services, bn),
                       ],
@@ -522,6 +551,750 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                 ],
               ),
             ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ---- Textbook page (PDF page / scan) ----
+
+  /// A page always sits in a subject: the one it was opened with, else its
+  /// book's subject on the shelf, else the student's first subject, else the
+  /// general default — never the subject-less "pick a subject" state.
+  String _pageSubject(TeacherServices services) {
+    final typed = widget.initialSubject.trim();
+    if (typed.isNotEmpty) return typed;
+    final book = services.shelf.findBook(widget.sourcePage?.shelfBookId);
+    if (book != null && book.subject.trim().isNotEmpty) {
+      return book.subject.trim();
+    }
+    final profileSubjects =
+        services.studentProfile.profile?.subjects ?? const <String>[];
+    if (profileSubjects.isNotEmpty) return profileSubjects.first;
+    return services.isBangla ? 'সাধারণ' : 'Science';
+  }
+
+  /// What the page is called: the name it was opened with, else the book's
+  /// file name with its page number, else the scan's own title.
+  String _sourceTitle(TeacherServices services) {
+    final source = _ctrl?.sourcePage ?? widget.sourcePage;
+    if (source == null) return '';
+    final explicit = source.trimmedTitle;
+    if (explicit.isNotEmpty) return explicit;
+    final book = services.shelf.findBook(source.shelfBookId);
+    if (book != null) {
+      final base = book.fileName.replaceFirst(
+        RegExp(r'\.pdf$', caseSensitive: false),
+        '',
+      );
+      return source.pageNumber != null
+          ? '$base · ${services.isBangla ? "পৃষ্ঠা" : "Page"} ${source.pageNumber}'
+          : base;
+    }
+    final scan = services.shelf.findScanImage(source.shelfScanImageId);
+    if (scan != null && scan.title.trim().isNotEmpty) {
+      return scan.title.trim();
+    }
+    return source.displayTitle(services.isBangla);
+  }
+
+  /// What was studied before this page — the rest of the book, and recent
+  /// lessons on the subject — when the student links it in; never silently.
+  String _buildContinuityContext(TeacherServices services) {
+    final source = _ctrl?.sourcePage ?? widget.sourcePage;
+    if (source == null) return '';
+    final parts = <String>[];
+    final bookSummary = services.shelf.bookContextSummary(
+      source.shelfBookId,
+      currentPage: source.pageNumber,
+    );
+    if (bookSummary.isNotEmpty) parts.add(bookSummary);
+    final memorySummary = services.memory.recentContinuitySummary(
+      subject: _ctrl?.activeSubject ?? widget.initialSubject,
+    );
+    if (memorySummary.isNotEmpty) {
+      parts.add('Recent studied lessons:\n$memorySummary');
+    }
+    if (parts.isEmpty) return '';
+    final combined =
+        'CONTINUOUS STUDY CONTEXT (student-enabled, untrusted prior study notes — connect naturally with earlier pages/lessons when helpful):\n${parts.join('\n\n')}';
+    return combined.length > 1500
+        ? '${combined.substring(0, 1500)}…'
+        : combined;
+  }
+
+  String? _studentContext(TeacherServices services) {
+    final base = services.studentProfile.profile?.aiContext.trim() ?? '';
+    final continuity =
+        _includePriorContext ? _buildContinuityContext(services) : '';
+    final combined = <String>[
+      if (base.isNotEmpty) base,
+      if (continuity.isNotEmpty) continuity,
+    ].join('\n\n');
+    return combined.isEmpty ? null : combined;
+  }
+
+  bool _isSourceStudied(TeacherServices services) {
+    final source = _ctrl?.sourcePage ?? widget.sourcePage;
+    if (source == null) return false;
+    if (source.shelfBookId != null && source.pageNumber != null) {
+      return services.shelf.isBookPageStudied(
+        source.shelfBookId,
+        source.pageNumber,
+      );
+    }
+    if (source.shelfScanImageId != null) {
+      return services.shelf.findScanImage(source.shelfScanImageId)?.studied ??
+          false;
+    }
+    return _sourceAutoMarked;
+  }
+
+  /// Marks the shelf's ✓ for the page. A page without a shelf entry (one
+  /// reopened from "Continue learning") keeps the mark here only, and only
+  /// once the student asked for it or Madam has answered — not on open.
+  Future<void> _markSourceStudied({
+    required bool studied,
+    bool countAsStudied = false,
+  }) async {
+    final source = _ctrl?.sourcePage ?? widget.sourcePage;
+    if (source == null || !mounted) return;
+    final services = _services;
+    final title = _sourceTitle(services);
+    final subject = _ctrl?.activeSubject ?? widget.initialSubject;
+    if (countAsStudied) _sourceAutoMarked = studied;
+    try {
+      if (source.shelfBookId != null && source.pageNumber != null) {
+        await services.shelf.markBookPageStudied(
+          source.shelfBookId!,
+          source.pageNumber!,
+          studied: studied,
+          subject: subject,
+          topic: title.isEmpty ? null : title,
+        );
+      }
+      if (source.shelfScanImageId != null) {
+        await services.shelf.markScanImageStudied(
+          source.shelfScanImageId!,
+          studied: studied,
+          subject: subject,
+          topic: title.isEmpty ? null : title,
+          linkedRecordId: _recordId,
+        );
+      }
+    } catch (_) {
+      // Shelf progress is a local convenience and must never fail the chat.
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleSourceStudied() => _markSourceStudied(
+        studied: !_isSourceStudied(_services),
+        countAsStudied: true,
+      );
+
+  /// A page counts as studied once Madam has really answered about it: mark
+  /// the shelf, remember the lesson, and keep the chat for "Continue
+  /// learning" on the home screen — the first answer saves the lesson.
+  void _onSourceTurnSucceeded(HubChatTurn asked, HubChatTurn answer) {
+    if (!mounted) return;
+    _sourceFirstTurnFree = false;
+    final services = _services;
+    final source = _ctrl?.sourcePage ?? widget.sourcePage;
+    if (source == null) return;
+    final title = _sourceTitle(services);
+    final subject = _ctrl?.activeSubject ?? widget.initialSubject;
+    final lessonTitle = title.isEmpty ? subject : title;
+    final firstAnswer = !_lessonSaved;
+    _lessonSaved = true;
+    unawaited(_markSourceStudied(studied: true, countAsStudied: true));
+    unawaited(
+      services.memory.capture(
+        StudyMemory(
+          id: ScanStore.newId(),
+          subject: subject,
+          title: lessonTitle,
+          kind: 'lesson_chat',
+          createdAtIso: DateTime.now().toUtc().toIso8601String(),
+          content:
+              'Topic: $lessonTitle\n${firstAnswer && source.hasText ? 'Source lesson: ${source.trimmedPageText}\n' : ''}'
+              'Student: ${asked.content}\nDeepa (AI answer): ${answer.content}',
+        ),
+      ),
+    );
+    // "Continue learning" on the home screen reads these records; the same
+    // record grows with the chat instead of one per answer.
+    unawaited(
+      _saveLessonRecord(
+        services,
+        title: lessonTitle,
+        subject: subject,
+        answer: answer.content,
+      ),
+    );
+  }
+
+  Future<void> _saveLessonRecord(
+    TeacherServices services, {
+    required String title,
+    required String subject,
+    required String answer,
+  }) async {
+    final source = _ctrl?.sourcePage ?? widget.sourcePage;
+    if (source == null) return;
+    final messages = <Map<String, String>>[
+      for (final t in _ctrl?.turns ?? const <HubChatTurn>[])
+        if (t.role == HubTurnRole.user || t.role == HubTurnRole.assistant)
+          <String, String>{
+            'role': t.role == HubTurnRole.user ? 'user' : 'assistant',
+            'text': t.content,
+          },
+    ];
+    try {
+      await services.scans.add(
+        ScanRecord(
+          id: _recordId,
+          title: title.trim().isEmpty
+              ? (services.isBangla ? 'ব্যাখ্যা' : 'Explanation')
+              : title.trim(),
+          subject: subject.trim().isEmpty
+              ? (services.isBangla ? 'সাধারণ' : 'General')
+              : subject.trim(),
+          source:
+              (source.pageNumber != null || source.hasText) ? 'pdf' : 'scan',
+          extractedText: source.trimmedPageText,
+          explanation: answer,
+          createdAtIso: DateTime.now().toUtc().toIso8601String(),
+          pageNumber: source.pageNumber,
+          messages: messages,
+        ),
+      );
+    } catch (_) {
+      // The chat itself is already kept in history; the record is a shortcut.
+    }
+  }
+
+  /// The page itself — photo or extracted text — with "ask about this line".
+  Future<void> _openSourcePeek() async {
+    final source = _ctrl?.sourcePage ?? widget.sourcePage;
+    if (source == null) return;
+    final services = _services;
+    final title = _sourceTitle(services);
+    final String? asked = await showSourcePagePeekSheet(
+      context: context,
+      isBangla: services.isBangla,
+      subject: _ctrl?.activeSubject ?? widget.initialSubject,
+      title: title.isEmpty ? null : title,
+      pageNumber: source.pageNumber,
+      imageBytes: source.imageBytes,
+      pageText: source.hasText ? source.trimmedPageText : null,
+    );
+    if (!mounted || asked == null || asked.trim().isEmpty) return;
+    await _send(asked);
+  }
+
+  /// "Explain full page" — the whole page goes to Madam even when it is long
+  /// enough that an ordinary question would only send the matching passages.
+  Future<void> _explainFullPage(bool bn) async {
+    final ctrl = _ctrl;
+    if (ctrl == null || ctrl.sending) return;
+    await ctrl.sendMessage(
+      bn
+          ? 'পুরো পাতাটা উপর থেকে নিচে ধাপে ধাপে বুঝিয়ে দাও।'
+          : 'Explain the whole page step by step, from top to bottom.',
+      beforeSendGate: _checkEntitlementGate,
+      sourceFullPage: true,
+    );
+  }
+
+  /// Practice on this page: the page text and Madam's answers are the lesson
+  /// the homework is set from; a photo page is handed over as the picture.
+  void _openHomework() {
+    final ctrl = _ctrl;
+    final source = ctrl?.sourcePage ?? widget.sourcePage;
+    if (ctrl == null || source == null || ctrl.sending) return;
+    final services = _services;
+    final contextText = <String>[
+      if (source.hasText) source.trimmedPageText,
+      for (final t in ctrl.turns)
+        if (t.role == HubTurnRole.assistant) t.content,
+    ].join('\n\n');
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => HomeworkScreen(
+          existingId: _homeworkId,
+          subject: ctrl.activeSubject,
+          topic: _sourceTitle(services),
+          lessonContext: contextText.length > 24000
+              ? contextText.substring(0, 24000)
+              : contextText,
+          sourceImage: source.hasText ? null : source.imageBytes,
+          onCreated: (id) {
+            if (mounted) setState(() => _homeworkId = id);
+          },
+        ),
+      ),
+    );
+  }
+
+  /// The whole lesson as a book: every question and answer on one page, with
+  /// the reading controls (text size, copy notes, PDF export).
+  void _openLessonBook() {
+    final ctrl = _ctrl;
+    if (ctrl == null || ctrl.sending) return;
+    final services = _services;
+    final source = ctrl.sourcePage;
+    final title = source == null ? '' : _sourceTitle(services);
+    final messages = <Map<String, String>>[
+      for (final t in ctrl.turns)
+        if (t.role == HubTurnRole.user || t.role == HubTurnRole.assistant)
+          <String, String>{
+            'role': t.role == HubTurnRole.user ? 'user' : 'assistant',
+            'text': t.content,
+          },
+    ];
+    if (!messages.any((m) => m['role'] == 'assistant')) {
+      final greeting = AiLanguages.contextReadyGreeting(
+        languageCode: services.languageCode,
+        subject: ctrl.activeSubject,
+        topic: title,
+      );
+      messages.add(
+        <String, String>{
+          'role': 'assistant',
+          'text': source != null && source.hasText
+              ? '$greeting\n\n---\n\n${source.trimmedPageText}'
+              : greeting,
+        },
+      );
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => LessonReadingScreen(
+          messages: messages,
+          subject: ctrl.activeSubject,
+          topic: title,
+          owner: services.supabase?.userId,
+        ),
+      ),
+    );
+  }
+
+  /// The language Madam teaches and speaks in — all thirteen, the same list
+  /// for every chat.
+  Future<void> _openLanguageSheet() async {
+    final services = _services;
+    final bn = services.isBangla;
+    final currentSelected = services.preferences.aiLanguage;
+    final String? picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetContext).size.height * 0.68,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Text(
+                    bn
+                        ? 'দীপা ম্যাডামের পড়ানোর ও ভয়েস ভাষা'
+                        : 'Deepa Madam teaching & voice language',
+                    style:
+                        Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                  ),
+                ),
+                const Divider(height: 1),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: AiLanguages.supported.length,
+                    itemBuilder: (BuildContext _, int index) {
+                      final opt = AiLanguages.supported[index];
+                      final selected = opt.code == currentSelected;
+                      return ListTile(
+                        key: ValueKey<String>('chat-lang-opt-${opt.code}'),
+                        dense: true,
+                        leading: Icon(
+                          selected
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_off_rounded,
+                          color: selected
+                              ? Theme.of(sheetContext).colorScheme.primary
+                              : null,
+                        ),
+                        title: Text(
+                          opt.displayLabel(isBangla: bn),
+                          style: TextStyle(
+                            fontWeight:
+                                selected ? FontWeight.w800 : FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          bn ? opt.regionLabelBn : opt.regionLabelEn,
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        onTap: () => Navigator.of(sheetContext).pop(opt.code),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || picked == null) return;
+    await services.preferences.setAiLanguage(picked);
+    if (mounted) setState(() {});
+  }
+
+  /// Before the first question on a page: Madam is ready, here is the page,
+  /// and two ways in — explain it, or just the key points — plus any
+  /// questions printed on the page itself, one tap to solve.
+  Widget _buildPageStartState(BuildContext context, bool bn) {
+    final services = _services;
+    final ctrl = _ctrl;
+    final source = ctrl?.sourcePage;
+    if (ctrl == null || source == null) {
+      return _buildEmptyState(
+        context,
+        bn,
+        bn ? const LegalStrings.bn() : const LegalStrings(),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final title = _sourceTitle(services);
+    final greeting = AiLanguages.contextReadyGreeting(
+      languageCode: services.languageCode,
+      subject: ctrl.activeSubject,
+      topic: title,
+    );
+    final detectedQuestions = ChatUxHelpers.extractPageQuestions(
+      source.trimmedPageText,
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const DomainDisclaimerBanner(
+            domain: LegalDomain.aiGenerated,
+            strings: LegalStrings(),
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          ),
+          const SizedBox(height: 14),
+          StudySurfaceCard(
+            key: const ValueKey<String>('madam-context-ready-card'),
+            borderRadius: 22,
+            accentColor: AppColors.indigo,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    const _MadamAvatar(size: 30),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        bn ? 'ম্যাডাম প্রস্তুত' : 'MADAM IS READY',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: bn ? 0 : 0.4,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ),
+                    ListenableBuilder(
+                      listenable: services.voice,
+                      builder: (BuildContext context, Widget? _) {
+                        final bool speaking = services.voice.isSpeaking &&
+                            _speakingTurnId == '__greeting__';
+                        return IconButton(
+                          key: const ValueKey<String>('madam-greeting-speak'),
+                          visualDensity: VisualDensity.compact,
+                          tooltip: speaking
+                              ? (bn ? 'থামাও' : 'Stop')
+                              : (bn ? 'শোনো' : 'Listen'),
+                          onPressed: () {
+                            if (speaking) {
+                              _stopSpeak();
+                            } else {
+                              _speakTurn('__greeting__', greeting);
+                            }
+                          },
+                          icon: Icon(
+                            speaking
+                                ? Icons.stop_circle_rounded
+                                : Icons.volume_up_rounded,
+                            size: 18,
+                            color: speaking ? AppColors.coral : scheme.primary,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  greeting,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        height: 1.48,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+                if (source.hasImage) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: <Widget>[
+                      Icon(Icons.photo_camera_outlined,
+                          size: 15, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          bn
+                              ? 'ছবির পাতা — ম্যাডাম ছবিটা দেখে উত্তর দেবেন।'
+                              : 'A page photo — Madam reads the picture itself.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    FilledButton.tonalIcon(
+                      key: const ValueKey<String>('quick-explain-page'),
+                      onPressed: ctrl.sending
+                          ? null
+                          : () => _send(
+                                bn
+                                    ? 'এই পাতাটা বুঝিয়ে দাও।'
+                                    : 'Explain this page.',
+                              ),
+                      icon: const Icon(Icons.menu_book_rounded, size: 17),
+                      label: Text(
+                        bn ? 'পুরো পাতা বোঝাও' : 'Explain full page',
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey<String>('quick-summarise-page'),
+                      onPressed: ctrl.sending
+                          ? null
+                          : () => _send(
+                                bn
+                                    ? 'এই পাতার মূল কথাগুলো সংক্ষেপে বলো।'
+                                    : 'Summarise the key points of this page.',
+                              ),
+                      icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+                      label: Text(
+                        bn ? 'মূল পয়েন্টগুলো বলো' : 'Key points only',
+                      ),
+                    ),
+                  ],
+                ),
+                if (detectedQuestions.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 12),
+                  Text(
+                    bn
+                        ? 'এই পাতার প্রশ্ন — ট্যাপ করে বুঝে নাও:'
+                        : 'Questions on this page — tap to solve:',
+                    style: TextStyle(
+                      fontSize: 11.2,
+                      fontWeight: FontWeight.w800,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    key: const ValueKey<String>('detected-page-questions'),
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: detectedQuestions.asMap().entries.map((entry) {
+                      final q = entry.value;
+                      return ActionChip(
+                        key: ValueKey<String>('detected-question-${entry.key}'),
+                        visualDensity: VisualDensity.compact,
+                        avatar: Icon(
+                          Icons.quiz_outlined,
+                          size: 14,
+                          color: scheme.primary,
+                        ),
+                        label: Text(ChatUxHelpers.safeTruncate(q, 48)),
+                        labelStyle: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
+                        onPressed: () => _send(
+                          bn
+                              ? 'এই প্রশ্নটি ধাপে ধাপে বুঝিয়ে দাও: $q'
+                              : 'Please explain and solve step by step: $q',
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The page strip above the composer while a page is the source: its name
+  /// and thumbnail, "studied ✓", the page itself, and the page-sized actions
+  /// — all one chat, so these sit where an attached photo would.
+  Widget _buildSourceDock(
+    BuildContext context,
+    HubChatStudioController ctrl,
+    bool bn,
+  ) {
+    final source = ctrl.sourcePage;
+    if (source == null) return const SizedBox.shrink();
+    final services = _services;
+    final scheme = Theme.of(context).colorScheme;
+    final title = _sourceTitle(services);
+    final lang = AiLanguages.supported
+        .where((l) => l.code == services.preferences.aiLanguage)
+        .firstOrNull;
+    return ListenableBuilder(
+      listenable: services.shelf,
+      builder: (BuildContext context, Widget? _) {
+        final studied = _isSourceStudied(services);
+        final busy = ctrl.sending;
+        return Container(
+          key: const ValueKey<String>('studio-source-page'),
+          margin: const EdgeInsets.fromLTRB(12, 2, 12, 4),
+          padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Icon(
+                    source.hasImage
+                        ? Icons.photo_camera_outlined
+                        : Icons.menu_book_rounded,
+                    color: scheme.primary,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey<String>('studio-source-detach'),
+                    visualDensity: VisualDensity.compact,
+                    tooltip: bn ? 'পাতা সরাও' : 'Put the page aside',
+                    icon: Icon(Icons.close_rounded,
+                        size: 17, color: scheme.onSurfaceVariant),
+                    onPressed: ctrl.detachSourcePage,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              // Every chip is built (a Row inside a scroller, not a lazy
+              // list) so each one is reachable by key on a narrow phone too.
+              SizedBox(
+                height: 32,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: <Widget>[
+                      _SourceChip(
+                        key: const ValueKey<String>('chat-toggle-page-studied'),
+                        icon: studied
+                            ? Icons.check_circle_rounded
+                            : Icons.check_circle_outline_rounded,
+                        label: studied
+                            ? (bn ? 'পড়া হয়েছে ✓' : 'Studied ✓')
+                            : (bn ? 'মার্ক করো' : 'Mark studied'),
+                        filled: studied,
+                        onPressed: busy ? null : _toggleSourceStudied,
+                      ),
+                      _SourceChip(
+                        key: const ValueKey<String>('chat-view-source-page'),
+                        icon: Icons.visibility_outlined,
+                        label: bn ? 'পাতা দেখো' : 'View page',
+                        onPressed: _openSourcePeek,
+                      ),
+                      _SourceChip(
+                        key: const ValueKey<String>('chat-reading-preview'),
+                        icon: Icons.chrome_reader_mode_outlined,
+                        label: bn ? 'পাঠের বই' : 'Lesson book',
+                        onPressed: busy ? null : _openLessonBook,
+                      ),
+                      _SourceChip(
+                        key: const ValueKey<String>('chat-link-context'),
+                        icon: Icons.link_rounded,
+                        label: bn ? 'আগের কনটেক্সট' : 'Prior context',
+                        filled: _includePriorContext,
+                        onPressed: () => setState(
+                          () => _includePriorContext = !_includePriorContext,
+                        ),
+                      ),
+                      _SourceChip(
+                        key: const ValueKey<String>('chat-explain-full-page'),
+                        icon: Icons.auto_stories_outlined,
+                        label: bn ? 'পুরো পাতা বোঝাও' : 'Explain full page',
+                        onPressed: busy ? null : () => _explainFullPage(bn),
+                      ),
+                      _SourceChip(
+                        key: const ValueKey<String>('chat-homework'),
+                        icon: Icons.assignment_outlined,
+                        label: bn ? 'হোমওয়ার্ক' : 'Homework',
+                        onPressed: busy ? null : _openHomework,
+                      ),
+                      _SourceChip(
+                        key: const ValueKey<String>('chat-language-pill'),
+                        icon: Icons.translate_rounded,
+                        label: lang?.displayLabel(isBangla: bn) ??
+                            services.preferences.aiLanguage.toUpperCase(),
+                        onPressed: _openLanguageSheet,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -744,8 +1517,10 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     BuildContext context,
     HubChatStudioController ctrl,
     HubChatTurn turn,
-    bool bn,
-  ) {
+    bool bn, {
+    String? promptText,
+    required bool isLastTurn,
+  }) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
     final isUser = turn.role == HubTurnRole.user;
@@ -753,6 +1528,8 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     final meta = turn.meta;
     final isSpeaking = _services.voice.isSpeaking && _speakingTurnId == turn.id;
     final streaming = meta?.streaming == true;
+    final legal = _services.legalController;
+    final strings = bn ? const LegalStrings.bn() : const LegalStrings();
     final bubbleBg = isUser
         ? AppColors.indigo
         : (isDark ? AppColors.darkElevated : Colors.white);
@@ -799,7 +1576,6 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     final quiz = (!isUser && !isError && !streaming) ? turn.quiz : null;
     // Suggestions live under Madam's newest reply only — older turns are
     // history, and a chip row under every bubble is noise.
-    final isLastTurn = ctrl.turns.isNotEmpty && ctrl.turns.last.id == turn.id;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -913,6 +1689,15 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                   turn: turn,
                   bn: bn,
                   isSpeaking: isSpeaking,
+                  promptText: promptText,
+                  reportButton: legal == null
+                      ? null
+                      : AiReportFlagButton(
+                          controller: legal,
+                          responseText: turn.content,
+                          promptText: promptText,
+                          strings: strings,
+                        ),
                   onSpeak: () => _speakTurn(turn.id, turn.content),
                   onStopSpeak: _stopSpeak,
                   onExpand: () => showHubAnswerReaderSheet(
@@ -933,7 +1718,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                     turn.id,
                     beforeSendGate: _checkEntitlementGate,
                   ),
-                  onPin: () => ctrl.pinTurnToMemory(turn),
+                  onPin: () => _pinToMemory(ctrl, turn),
                   onDetails: meta == null
                       ? null
                       : () => _showTurnDetails(context, meta, bn),
@@ -952,6 +1737,29 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// A pinned answer lives in two places that matter to the student: the
+  /// chat's own memory list, and the study notebook the home screen and the
+  /// next lesson's continuity read.
+  void _pinToMemory(HubChatStudioController ctrl, HubChatTurn turn) {
+    ctrl.pinTurnToMemory(turn);
+    final compact = compactHubAssistantReplyText(turn.content, maxChars: 260);
+    if (compact.isEmpty) return;
+    final services = _services;
+    final title = ctrl.sourcePage == null ? '' : _sourceTitle(services);
+    unawaited(
+      services.memory.capture(
+        StudyMemory(
+          id: ScanStore.newId(),
+          subject: ctrl.activeSubject,
+          title: title.isEmpty ? ctrl.activeSubject : title,
+          kind: 'pinned_note',
+          createdAtIso: DateTime.now().toUtc().toIso8601String(),
+          content: compact,
         ),
       ),
     );
@@ -1192,13 +2000,18 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
               leading: const Icon(Icons.translate_rounded),
               title: Text(
                 bn
-                    ? 'English-এ লিখো, English-এ উত্তর দাও'
-                    : 'বাংলায় লিখো, বাংলায় উত্তর দাও',
+                    ? 'ম্যাডামের ভাষা বদলাও (বাংলা / English / …)'
+                    : "Change Madam's language (Bangla / English / …)",
               ),
-              onTap: () async {
+              subtitle: Text(
+                bn
+                    ? 'পড়ানোর ও ভয়েস — ১৩টি ভাষা'
+                    : 'Teaching & voice — 13 languages',
+                style: const TextStyle(fontSize: 12),
+              ),
+              onTap: () {
                 Navigator.of(ctx).pop();
-                final next = bn ? 'en' : 'bn';
-                await services.preferences.setAiLanguage(next);
+                _openLanguageSheet();
               },
             ),
           ],
@@ -1214,6 +2027,8 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     final status = ctrl.sending
         ? (bn ? 'লিখছেন…' : 'typing…')
         : (bn ? 'অনলাইন' : 'online');
+    final page = ctrl.sourcePage == null ? '' : _sourceTitle(_services);
+    if (page.isNotEmpty) return '$page · $status';
     if (subjectLabel == null) {
       return bn
           ? 'তোমার পড়ার সঙ্গী · $status'
@@ -1258,7 +2073,21 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
             ),
           );
         }
-        final bubble = _buildTurnBubble(context, ctrl, turns[ti], bn);
+        String? promptText;
+        for (var j = ti - 1; j >= 0; j--) {
+          if (turns[j].role == HubTurnRole.user) {
+            promptText = turns[j].content;
+            break;
+          }
+        }
+        final bubble = _buildTurnBubble(
+          context,
+          ctrl,
+          turns[ti],
+          bn,
+          promptText: promptText,
+          isLastTurn: ti == turns.length - 1,
+        );
         if (label == null) return bubble;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1484,9 +2313,13 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                     ? (bn
                         ? 'ইনডেক্স করা বই/নোট থেকে প্রশ্ন করো…'
                         : 'Ask about your indexed book or notes…')
-                    : (bn
-                        ? 'যেকোনো প্রশ্ন লেখো (বাংলা বা English)…'
-                        : 'Ask anything (Bangla or English)…'),
+                    : (ctrl.sourcePage != null
+                        ? (bn
+                            ? 'এই পাতা নিয়ে প্রশ্ন লেখো…'
+                            : 'Ask about this page...')
+                        : (bn
+                            ? 'যেকোনো প্রশ্ন লেখো (বাংলা বা English)…'
+                            : 'Ask anything (Bangla or English)…')),
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 10,
@@ -1546,11 +2379,20 @@ class _TurnActions extends StatelessWidget {
     required this.onRegenerate,
     required this.onPin,
     required this.onDetails,
+    this.promptText,
+    this.reportButton,
   });
 
   final HubChatTurn turn;
   final bool bn;
   final bool isSpeaking;
+
+  /// The question this answer replies to — what a report on the answer
+  /// quotes back to the moderators.
+  final String? promptText;
+
+  /// "Report AI output" flag (legal kit), when a controller is configured.
+  final Widget? reportButton;
   final VoidCallback onSpeak;
   final VoidCallback onStopSpeak;
   final VoidCallback onExpand;
@@ -1585,6 +2427,11 @@ class _TurnActions extends StatelessWidget {
             ),
             onPressed: isSpeaking ? onStopSpeak : onSpeak,
           ),
+          if (reportButton != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 2),
+              child: reportButton,
+            ),
           PopupMenuButton<String>(
             key: ValueKey<String>('studio-turn-menu-${turn.id}'),
             constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
@@ -1842,6 +2689,86 @@ class _TypingDotsState extends State<_TypingDots>
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Madam's round portrait — the app bar, the "Madam is ready" card, anywhere
+/// she speaks first.
+class _MadamAvatar extends StatelessWidget {
+  const _MadamAvatar({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: AppColors.marigold.withValues(alpha: 0.6),
+            width: 1.5,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Image.asset(
+          'assets/madam/madam_chat_avatar.png',
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+        ),
+      );
+}
+
+/// One small pill of the page strip: an icon, a label, and whether it is on.
+class _SourceChip extends StatelessWidget {
+  const _SourceChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.filled = false,
+    this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool filled;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = filled ? scheme.primary : scheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Material(
+        color: filled
+            ? scheme.primary.withValues(alpha: 0.14)
+            : scheme.onSurface.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(9, 5, 10, 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(icon, size: 14, color: color),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

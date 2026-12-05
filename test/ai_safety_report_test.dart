@@ -1,4 +1,5 @@
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/homework_screen.dart';
 import 'package:ai_teacher/screens/study_memory_screen.dart';
 import 'package:ai_teacher/services/admin_service.dart';
@@ -225,16 +226,18 @@ void main() {
   );
 
   testWidgets(
-    'ExplainScreen shows AI disclaimer banner and flags assistant reply',
+    'the page chat shows the AI disclaimer banner and flags an assistant reply',
     (WidgetTester tester) async {
       final services = await _buildSafetyServices();
       await tester.pumpWidget(
         TeacherScope(
           services: services,
           child: const MaterialApp(
-            home: ExplainScreen(
-              subject: 'Science',
-              pageText: 'Plants use sunlight to make food.',
+            home: ChatStudioScreen(
+              initialSubject: 'Science',
+              sourcePage: HubSourcePage(
+                pageText: 'Plants use sunlight to make food.',
+              ),
             ),
           ),
         ),

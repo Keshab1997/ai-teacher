@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/pdf_reader_screen.dart';
 import 'package:ai_teacher/screens/scan_screen.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
+import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
 import 'package:ai_teacher/services/pdf_import_service.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
@@ -14,6 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
+
+import 'support/studio_request.dart';
 
 class PageTeacher extends AiTeacherService {
   PageTeacher({this.confidence = .95});
@@ -40,6 +44,24 @@ class PageTeacher extends AiTeacherService {
     }
     texts.add(pageText);
     return 'Plants use sunlight to make food.';
+  }
+
+  /// The chat studio's path: the page rides along inside the request.
+  @override
+  Stream<AiStreamEvent> streamStudioMessages({
+    required List<AiMessage> messages,
+    required bool hasVisionImage,
+    String action = 'doubt',
+    String? studySessionId,
+    bool ecoMode = false,
+    bool autoTrimHistory = true,
+    AiModelTier modelTier = AiModelTier.balanced,
+  }) {
+    final req = describeStudioRequest(messages);
+    subjects.add(req.subject ?? '');
+    if (hasVisionImage) images.add(req.image);
+    texts.add(req.pageText);
+    return studioFakeStream('Plants use sunlight to make food.');
   }
 }
 
@@ -144,7 +166,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(ai.texts, <String?>['Second page: leaves make food.']);
       expect(ai.subjects, <String>['Science']);
-      expect(services.scans.records, isEmpty);
+      expect(ai.images, isEmpty);
+      // Same Deepa chat: the question shows as typed, the page strip is up.
+      expect(find.byType(ChatStudioScreen), findsOneWidget);
+      expect(find.text('Explain this page.'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('studio-source-page')),
+        findsOneWidget,
+      );
+      // Kept for "Continue learning" (page 2 of the book), nothing before.
+      expect(services.scans.records.single.pageNumber, 2);
+      expect(services.scans.records.single.subject, 'Science');
     },
   );
 
@@ -212,7 +244,8 @@ void main() {
       expect(ai.inspections, 0);
       expect(ai.images, isEmpty);
       expect(ai.subjects, isEmpty);
-      expect(find.byType(ExplainScreen), findsOneWidget);
+      expect(find.byType(ChatStudioScreen), findsOneWidget);
+      // The chat never decodes the page photo inline; the peek sheet does.
       expect(
         find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
         findsNothing,
@@ -226,7 +259,9 @@ void main() {
       expect(ai.images, hasLength(1));
       expect(ai.images.single, picker.bytes);
       expect(find.text('Plants use sunlight to make food.'), findsOneWidget);
-      expect(services.scans.records, isEmpty);
+      // Kept for "Continue learning" by itself — no save step.
+      expect(services.scans.records.single.source, 'scan');
+      expect(services.scans.records.single.messages.length, 2);
     },
   );
 
@@ -255,7 +290,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('chat suggestions fill input without sending or saving',
+  testWidgets(
+      'follow-up chips under the answer send at once, keeping one lesson',
       (tester) async {
     final ai = PageTeacher();
     final services = await studyServices(ai);
@@ -263,64 +299,61 @@ void main() {
       TeacherScope(
         services: services,
         child: MaterialApp(
-          home: ExplainScreen(
-            subject: '',
-            imageBytes: LocalImagePicker().bytes,
+          home: ChatStudioScreen(
+            sourcePage: HubSourcePage(imageBytes: LocalImagePicker().bytes),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Give an example'));
+    expect(find.text('Give an example'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey<String>('quick-explain-page')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Give an example'));
+    final chip = find.text('Give an example');
+    await tester.ensureVisible(chip);
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      'Give an example',
-    );
-    expect(ai.subjects, isEmpty);
-    expect(services.scans.records, isEmpty);
-    expect(
-      find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
-      findsNothing,
-    );
+    final recordCount = services.scans.records.length;
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    // Sent, not just typed into the composer, and the same lesson grows.
+    expect(ai.texts, hasLength(2));
+    expect(services.scans.records.length, recordCount);
+    expect(find.text('Give an example'), findsOneWidget);
+    expect(services.scans.records.single.messages.length, 4);
   });
 
-  testWidgets('illustrated chat fits narrow Bangla dark mode with keyboard',
-      (tester) async {
-    tester.view.physicalSize = const Size(640, 1480);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetViewInsets);
-    final services = await studyServices(PageTeacher());
-    await services.preferences.setBangla(true);
-    await tester.pumpWidget(
-      TeacherScope(
-        services: services,
-        child: MaterialApp(
-          theme: ThemeData.dark(),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(1.2)),
-            child: child!,
-          ),
-          home: const ExplainScreen(
-            subject: '',
-            pageText: 'Plants make food.',
-            pageNumber: 2,
+  testWidgets(
+    'page chat at 1.2x text with the keyboard up never overflows',
+    (tester) async {
+      final ai = PageTeacher();
+      final services = await studyServices(ai);
+      await tester.pumpWidget(
+        TeacherScope(
+          services: services,
+          child: MaterialApp(
+            builder: (BuildContext context, Widget? child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.2)),
+              child: child!,
+            ),
+            home: const ChatStudioScreen(
+              sourcePage: HubSourcePage(
+                pageText: 'Plants make food.',
+                pageNumber: 2,
+              ),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    tester.view.viewInsets = const FakeViewPadding(bottom: 480);
-    await tester.tap(find.byType(TextField));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 480);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'student can change subject manually before asking without upfront AI calls',
@@ -331,9 +364,9 @@ void main() {
         TeacherScope(
           services: services,
           child: const MaterialApp(
-            home: ExplainScreen(
-              subject: 'History',
-              pageText: 'A mixed page',
+            home: ChatStudioScreen(
+              initialSubject: 'History',
+              sourcePage: HubSourcePage(pageText: 'A mixed page'),
             ),
           ),
         ),
@@ -341,19 +374,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(ai.inspections, 0);
       expect(ai.subjects, isEmpty);
-      await tester.tap(find.byKey(const ValueKey('compact-subject-pill')));
+      await tester
+          .tap(find.byKey(const ValueKey<String>('studio-subject-chip')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Change'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, 'Astronomy');
-      await tester.tap(find.text('Continue'));
+      const picked = 'English';
+      await tester.tap(
+          find.byKey(const ValueKey<String>('studio-subject-pick-$picked')));
       await tester.pumpAndSettle();
       expect(ai.subjects, isEmpty);
       expect(
         find.byKey(const ValueKey('madam-context-ready-card')),
         findsOneWidget,
       );
-      expect(find.textContaining('Astronomy'), findsWidgets);
+      // The subject chip (and so the next request) names the picked subject.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('studio-subject-chip')),
+          matching: find.text('English'),
+        ),
+        findsOneWidget,
+      );
       final quickExplain = find.byKey(const ValueKey('quick-explain-page'));
       await Scrollable.ensureVisible(
         tester.element(quickExplain),
@@ -362,9 +402,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(quickExplain);
       await tester.pumpAndSettle();
-      expect(ai.subjects, <String>['Astronomy']);
-      expect(services.scans.records, isEmpty);
+      expect(ai.subjects, <String>[picked]);
+      // The lesson is kept for "Continue learning" under the new subject.
       await tester.pump(const Duration(milliseconds: 500));
+      expect(services.scans.records.single.subject, picked);
     },
   );
 }

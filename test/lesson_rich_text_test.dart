@@ -1,4 +1,5 @@
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/lesson_reading_screen.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
@@ -106,11 +107,15 @@ $$
     await tester.pumpWidget(TeacherScope(
         services: services,
         child: MaterialApp(
-            home: ExplainScreen(
-                subject: '', imageBytes: LocalImagePicker().bytes))));
+            home: ChatStudioScreen(
+                sourcePage:
+                    HubSourcePage(imageBytes: LocalImagePicker().bytes)))));
     await tester.pumpAndSettle();
     final calls = ai.subjects.length;
-    await tester.tap(find.byKey(const ValueKey('chat-reading-preview')));
+    final book = find.byKey(const ValueKey('chat-reading-preview'));
+    await tester.ensureVisible(book);
+    await tester.pumpAndSettle();
+    await tester.tap(book);
     await tester.pumpAndSettle();
     expect(find.byType(LessonReadingScreen), findsOneWidget);
     expect(find.text('Your lesson book'), findsOneWidget);
@@ -122,7 +127,7 @@ $$
     expect(services.scans.records, isEmpty);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byType(ExplainScreen), findsOneWidget);
+    expect(find.byType(ChatStudioScreen), findsOneWidget);
   });
 
   testWidgets(

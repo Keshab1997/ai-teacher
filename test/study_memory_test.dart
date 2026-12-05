@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:ai_teacher/models/study_memory.dart';
 import 'package:ai_teacher/screens/study_memory_screen.dart';
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/services/study_memory_store.dart';
 import 'package:ai_teacher/services/supabase_session.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
@@ -170,8 +171,9 @@ void main() {
     await tester.pumpWidget(TeacherScope(
         services: s,
         child: const MaterialApp(
-            home: ExplainScreen(
-                subject: 'Science', pageText: 'Current page text'))));
+            home: ChatStudioScreen(
+                initialSubject: 'Science',
+                sourcePage: HubSourcePage(pageText: 'Current page text')))));
     await tester.pumpAndSettle();
     expect(ai.texts, isEmpty);
     await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
@@ -181,8 +183,12 @@ void main() {
     expect(s.memory.records.first.content, contains('Deepa (AI answer)'));
     expect(ai.texts.single, 'Current page text');
     expect(ai.texts.single, isNot(contains('PRIVATE PRIOR MEMORY')));
-    expect(s.scans.records, isEmpty);
-    expect(find.byKey(const ValueKey('chat-memory')), findsOneWidget);
+    // The lesson is kept for "Continue learning"; memory stays the notebook.
+    expect(s.scans.records.single.extractedText, 'Current page text');
+    expect(
+      find.byKey(const ValueKey<String>('studio-memory-btn')),
+      findsOneWidget,
+    );
   });
   test(
       'every homework attempt is recorded without losing earlier wrong answers',

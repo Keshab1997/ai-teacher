@@ -538,7 +538,11 @@ final RegExp _hubQuizIntentEnRe = RegExp(
   caseSensitive: false,
 );
 final RegExp _hubQuizIntentBnRe = RegExp(
-  r'(?:গেম|কুইজ|মক\s*টেস্ট|টেস্ট|পরীক্ষা|প্রশ্ন)[^।!?\n]{0,20}(?:খেল|দাও|নাও|শুরু)'
+  // "প্রশ্নটা বুঝিয়ে দাও" asks for an explanation of a question — on a
+  // textbook page the most ordinary request there is — so a bare "প্রশ্ন"
+  // only counts as a game when it is played or started.
+  r'(?:গেম|কুইজ|মক\s*টেস্ট|টেস্ট|পরীক্ষা)[^।!?\n]{0,20}(?:খেল|দাও|নাও|শুরু)'
+  r'|প্রশ্ন[^।!?\n]{0,20}(?:খেল|শুরু)'
   // `\b` is ASCII-only in Dart, so Bangla alternatives never sit next to it.
   r'|(?:খেলি|খেলব|খেলবো|খেলো|খেলে)[^।!?\n]{0,20}(?:গেম|কুইজ|প্রশ্ন|quiz\b|game\b)',
   caseSensitive: false,
@@ -1051,6 +1055,62 @@ Set<int> parseHubPageRangeExpression(String expr, int maxPage) {
     }
   }
   return out;
+}
+
+/// The textbook page as the model sees it. A normal page goes in verbatim; a
+/// very long one (a whole chapter, or many pages pasted together) is narrowed
+/// to the passages that match the question, the way the document vault is —
+/// unless the student asked for the whole page. The header names the page so
+/// Madam can say "the third paragraph of this page" and mean it.
+String buildHubSourcePageContextBlock({
+  required HubSourcePage page,
+  required String query,
+  required bool ecoMode,
+  bool fullPage = false,
+}) {
+  final raw = page.trimmedPageText;
+  if (raw.isEmpty) return '';
+  final header = page.pageNumber != null
+      ? '[Textbook page ${page.pageNumber}]'
+      : '[Textbook page]';
+  if (fullPage || AiTokenSaver.estimateTokens(raw) <= 1200) {
+    return '$header\n$raw';
+  }
+  final pages = buildHubDocPagesFromRaw(
+    sourceName: page.trimmedTitle.isEmpty ? 'Textbook' : page.trimmedTitle,
+    rawPages: splitHubPastedTextIntoPages(raw),
+    startingPageNumber: page.pageNumber ?? 1,
+  );
+  final packet = buildHubDocContextPacket(
+    pages: pages,
+    query: query,
+    mode: HubDocContextMode.smartFocus,
+    tokenBudget: ecoMode ? 1200 : 2200,
+  );
+  final block = packet.contextBlock.trim();
+  return block.isEmpty ? '$header\n$raw' : block;
+}
+
+/// The textbook page as one document packet — what a quiz on the page is set
+/// from (every selected page, digested to fit) when the vault is empty.
+HubDocContextPacket? buildHubSourcePageQuizPacket({
+  required HubSourcePage page,
+  required String topic,
+  required bool ecoMode,
+}) {
+  final raw = page.trimmedPageText;
+  if (raw.isEmpty) return null;
+  final pages = buildHubDocPagesFromRaw(
+    sourceName: page.trimmedTitle.isEmpty ? 'Textbook' : page.trimmedTitle,
+    rawPages: splitHubPastedTextIntoPages(raw),
+    startingPageNumber: page.pageNumber ?? 1,
+  );
+  return buildHubDocContextPacket(
+    pages: pages,
+    query: topic,
+    mode: HubDocContextMode.fullDigest,
+    tokenBudget: ecoMode ? 1800 : 2600,
+  );
 }
 
 List<HubDocPageItem> buildHubDocPagesFromRaw({

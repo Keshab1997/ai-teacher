@@ -1,7 +1,7 @@
 import 'dart:io' show zlib;
 import 'dart:typed_data';
 
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/scan_screen.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:flutter/foundation.dart';
@@ -181,7 +181,7 @@ void main() {
       await tester.tap(explainBtn);
       await tester.pumpAndSettle();
 
-      expect(find.byType(ExplainScreen), findsOneWidget);
+      expect(find.byType(ChatStudioScreen), findsOneWidget);
       expect(ai.inspections, 0);
       expect(services.entitlement.scansUsedToday, 1);
       await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
@@ -233,7 +233,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey<String>('scan-study-photo')));
       await tester.pumpAndSettle();
-      expect(find.byType(ExplainScreen), findsOneWidget);
+      expect(find.byType(ChatStudioScreen), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
       await tester.pumpAndSettle();
       expect(listEquals(ai.images.single, synthetic), isTrue);

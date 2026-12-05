@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io' show ZLibCodec;
 import 'dart:typed_data';
 
+import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:ai_teacher/models/ai_language.dart';
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:ai_teacher/services/pdf_import_service.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
@@ -14,6 +16,7 @@ import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 
 import 'ai_hub_backend_test.dart' show clientFor, hubSuccess;
 import 'page_study_test.dart' show LocalImagePicker, PageTeacher, studyServices;
+import 'support/studio_request.dart';
 
 class ContextSpyTeacher extends PageTeacher {
   final List<String> prompts = <String>[];
@@ -35,6 +38,26 @@ class ContextSpyTeacher extends PageTeacher {
     texts.add(pageText);
     chatHadImage.add(imageBytes != null);
     return 'উত্তর: V = IR সূত্র থেকে পাই R = V / I ($prompt)';
+  }
+
+  /// The chat studio's path: the page rides along inside the request.
+  @override
+  Stream<AiStreamEvent> streamStudioMessages({
+    required List<AiMessage> messages,
+    required bool hasVisionImage,
+    String action = 'doubt',
+    String? studySessionId,
+    bool ecoMode = false,
+    bool autoTrimHistory = true,
+    AiModelTier modelTier = AiModelTier.balanced,
+  }) {
+    final req = describeStudioRequest(messages);
+    prompts.add(req.prompt);
+    subjects.add(req.subject ?? '');
+    texts.add(req.pageText);
+    chatHadImage.add(hasVisionImage);
+    return studioFakeStream(
+        'উত্তর: V = IR সূত্র থেকে পাই R = V / I (${req.prompt})');
   }
 }
 
@@ -156,7 +179,7 @@ void main() {
   );
 
   testWidgets(
-    'Ask-First ExplainScreen spends 0 AI calls upfront, skips image upload when pageText exists, and includes 1st turn in scan quota',
+    'Ask-first page chat spends 0 AI calls upfront, skips image upload when pageText exists, and includes 1st turn in scan quota',
     (WidgetTester tester) async {
       final ai = ContextSpyTeacher();
       final services = await studyServices(ai);
@@ -166,11 +189,13 @@ void main() {
         TeacherScope(
           services: services,
           child: MaterialApp(
-            home: ExplainScreen(
-              subject: 'Physical Science',
-              pageText:
-                  'Q1. State Ohm’s Law.\nQ2. Define electrical resistance.',
-              imageBytes: LocalImagePicker().bytes,
+            home: ChatStudioScreen(
+              initialSubject: 'Physical Science',
+              sourcePage: HubSourcePage(
+                pageText:
+                    'Q1. State Ohm’s Law.\nQ2. Define electrical resistance.',
+                imageBytes: LocalImagePicker().bytes,
+              ),
             ),
           ),
         ),
@@ -196,10 +221,10 @@ void main() {
 
       // 1st question is included in scan quota (0 doubts spent) and uses text-only path!
       await tester.enterText(
-        find.byType(TextField),
+        find.byKey(const ValueKey<String>('studio-composer-input')),
         '১ নম্বর প্রশ্নটা বুঝিয়ে দাও',
       );
-      await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+      await tester.tap(find.byKey(const ValueKey<String>('studio-send-btn')));
       await tester.pumpAndSettle();
 
       expect(ai.prompts, <String>['১ নম্বর প্রশ্নটা বুঝিয়ে দাও']);
@@ -209,10 +234,10 @@ void main() {
 
       // 2nd follow-up consumes 1 doubt credit and stays text-only!
       await tester.enterText(
-        find.byType(TextField),
+        find.byKey(const ValueKey<String>('studio-composer-input')),
         'এটার সূত্রটা আরেকবার বলো',
       );
-      await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+      await tester.tap(find.byKey(const ValueKey<String>('studio-send-btn')));
       await tester.pumpAndSettle();
 
       expect(ai.prompts, hasLength(2));

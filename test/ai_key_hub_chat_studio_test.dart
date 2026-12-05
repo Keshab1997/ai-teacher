@@ -7,7 +7,6 @@ import 'package:ai_teacher/chat_studio/hub_chat_engine.dart';
 import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
 import 'package:ai_teacher/main.dart';
 import 'package:ai_teacher/screens/chat_studio_screen.dart';
-import 'package:ai_teacher/screens/explain_screen.dart';
 import 'package:ai_teacher/services/admin_service.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
@@ -352,7 +351,7 @@ void main() {
   );
 
   testWidgets(
-    'ExplainScreen streams SSE tokens live, supports Red Stop button, Eco toggle, and Pin to Study Memory',
+    'page chat streams tokens live, supports the Red Stop button, Eco toggle, and Pin to Study Memory',
     (WidgetTester tester) async {
       final ai = _ControllableStreamingTeacher();
       final services = await _makeStudioServices(ai);
@@ -362,28 +361,39 @@ void main() {
           services: services,
           child: MaterialApp(
             theme: AppTheme.light(),
-            home: const ExplainScreen(
-              subject: 'Physical Science',
-              pageText: 'Ohm Law: V = IR',
-              pageNumber: 5,
+            home: const ChatStudioScreen(
+              initialSubject: 'Physical Science',
+              sourcePage: HubSourcePage(
+                pageText: 'Ohm Law: V = IR',
+                pageNumber: 5,
+              ),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Toggle Eco ON in ExplainScreen
-      await tester.tap(
-        find.byKey(const ValueKey<String>('explain-eco-toggle')),
-      );
+      // Toggle Eco ON in the options sheet — the same one as every Deepa chat
+      await tester
+          .tap(find.byKey(const ValueKey<String>('studio-options-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('studio-eco-toggle')));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.textContaining('Eco Mode'))).pop();
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('quick-explain-page')));
       await tester.pump();
 
       expect(ai.ecoCalls.last, isTrue);
+      // The page rides along with the question the model is asked.
+      final sent = ai.studioMessagesLog.last;
       expect(
-        find.byKey(const ValueKey('chat-stop-generating')),
+        sent.lastWhere((m) => m.role == 'user').content,
+        contains('Ohm Law: V = IR'),
+      );
+      expect(
+        find.byKey(const ValueKey<String>('studio-stop-btn')),
         findsOneWidget,
       );
 
@@ -405,12 +415,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('V equals I times R.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('chat-stop-generating')), findsNothing);
+      expect(
+          find.byKey(const ValueKey<String>('studio-stop-btn')), findsNothing);
 
-      // Pin assistant reply to Study Memory
-      final pinBtn = find.text('Pin memory');
-      await tester.ensureVisible(pinBtn);
+      // Pin assistant reply to Study Memory (the answer's ⋯ menu)
+      final menu = find.byWidgetPredicate((w) =>
+          w.key is ValueKey<String> &&
+          (w.key as ValueKey<String>).value.startsWith('studio-turn-menu-'));
+      await tester.ensureVisible(menu.first);
       await tester.pumpAndSettle();
+      await tester.tap(menu.first);
+      await tester.pumpAndSettle();
+      final pinBtn = find.text('Pin to Memory');
       await tester.tap(pinBtn);
       await tester.pumpAndSettle();
       expect(

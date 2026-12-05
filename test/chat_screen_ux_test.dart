@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_key_hub_client/ai_key_hub_client.dart';
+import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/services/voice_service.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
@@ -13,6 +15,7 @@ import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import 'page_study_test.dart' show LocalImagePicker, PageTeacher, studyServices;
+import 'support/studio_request.dart';
 
 class SlowControllableVoiceBackend extends VoiceBackend {
   final List<String> spoken = <String>[];
@@ -63,6 +66,25 @@ class ChatUxSpyTeacher extends PageTeacher {
     subjects.add(subject);
     texts.add(pageText);
     return '### মূল সূত্র\n**উত্তর:** \\( V = I \\times R \\) থেকে রোধ নির্ণয় করা যায়।';
+  }
+
+  /// The chat studio's path (the language lives inside the system prompt the
+  /// request carries as a whole).
+  @override
+  Stream<AiStreamEvent> streamStudioMessages({
+    required List<AiMessage> messages,
+    required bool hasVisionImage,
+    String action = 'doubt',
+    String? studySessionId,
+    bool ecoMode = false,
+    bool autoTrimHistory = true,
+    AiModelTier modelTier = AiModelTier.balanced,
+  }) {
+    final req = describeStudioRequest(messages);
+    receivedPrompts.add(req.prompt);
+    texts.add(req.pageText);
+    return studioFakeStream(
+        '### মূল সূত্র\n**উত্তর:** \\( V = I \\times R \\) থেকে রোধ নির্ণয় করা যায়।');
   }
 }
 
@@ -158,10 +180,12 @@ Why do green leaves need sunlight?
           services: services,
           child: MaterialApp(
             theme: AppTheme.light(),
-            home: const ExplainScreen(
-              subject: 'Physical Science',
-              pageText:
-                  'Q1. State Ohm’s Law\nQ2. Define electrical resistance\n3. What is photosynthesis?',
+            home: const ChatStudioScreen(
+              initialSubject: 'Physical Science',
+              sourcePage: HubSourcePage(
+                pageText:
+                    'Q1. State Ohm’s Law\nQ2. Define electrical resistance\n3. What is photosynthesis?',
+              ),
             ),
           ),
         ),
@@ -191,7 +215,7 @@ Why do green leaves need sunlight?
 
       // Latest assistant reply also surfaces 1-tap contextual follow-ups!
       expect(
-        find.byKey(const ValueKey('latest-reply-followups')),
+        find.byKey(const ValueKey<String>('studio-quick-replies')),
         findsOneWidget,
       );
     },
@@ -208,18 +232,20 @@ Why do green leaves need sunlight?
           services: services,
           child: MaterialApp(
             theme: AppTheme.light(),
-            home: ExplainScreen(
-              subject: 'Science',
-              imageBytes: LocalImagePicker().bytes,
-              pageText:
-                  'First law of motion.\nForce equals mass times acceleration.',
+            home: ChatStudioScreen(
+              initialSubject: 'Science',
+              sourcePage: HubSourcePage(
+                imageBytes: LocalImagePicker().bytes,
+                pageText:
+                    'First law of motion.\nForce equals mass times acceleration.',
+              ),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Default ExplainScreen stays 100% inline MemoryImage-free.
+      // The chat itself stays 100% inline MemoryImage-free.
       expect(
         find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
         findsNothing,
@@ -299,10 +325,12 @@ Why do green leaves need sunlight?
               ),
               child: child!,
             ),
-            home: const ExplainScreen(
-              subject: 'Physical Science',
-              pageText: 'Q1. State Ohm’s Law: V = IR',
-              pageNumber: 3,
+            home: const ChatStudioScreen(
+              initialSubject: 'Physical Science',
+              sourcePage: HubSourcePage(
+                pageText: 'Q1. State Ohm’s Law: V = IR',
+                pageNumber: 3,
+              ),
             ),
           ),
         ),
@@ -310,7 +338,7 @@ Why do green leaves need sunlight?
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      // Switch AI teaching language mid-chat via composer language pill -> Hindi!
+      // Switch AI teaching language mid-chat via the page strip's language pill -> Hindi!
       final langPill = find.byKey(const ValueKey('chat-language-pill'));
       await tester.ensureVisible(langPill);
       await tester.pumpAndSettle();
@@ -334,7 +362,8 @@ Why do green leaves need sunlight?
       await tester.pumpAndSettle();
       await tester.tap(quickExplain);
       await tester.pumpAndSettle();
-      expect(ai.receivedLanguages.single, 'hi');
+      expect(ai.receivedPrompts, hasLength(1));
+      expect(services.languageCode, 'hi');
 
       // Tap speaker icon on assistant bubble:
       final speakBtn = find.byIcon(Icons.volume_up_rounded).first;
@@ -349,16 +378,19 @@ Why do green leaves need sunlight?
       expect(voiceBackend.spoken, isNotEmpty);
       expect(voiceBackend.spoken.first, isNot(contains('###')));
       expect(voiceBackend.spoken.first, isNot(contains('**')));
-      expect(find.byKey(const ValueKey('chat-tts-active-bar')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('studio-tts-active-bar')),
+          findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('chat-tts-speed-cycle')));
+      await tester
+          .tap(find.byKey(const ValueKey<String>('studio-tts-speed-cycle')));
       await tester.pump();
       expect(tester.takeException(), isNull);
 
-      await tester.tap(find.byKey(const ValueKey('chat-tts-stop')));
+      await tester.tap(find.byKey(const ValueKey<String>('studio-tts-stop')));
       await tester.pumpAndSettle();
       expect(voiceBackend.stopCalls, greaterThanOrEqualTo(1));
-      expect(find.byKey(const ValueKey('chat-tts-active-bar')), findsNothing);
+      expect(find.byKey(const ValueKey<String>('studio-tts-active-bar')),
+          findsNothing);
     },
   );
 }

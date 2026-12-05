@@ -31,9 +31,20 @@ class HubChatStudioController extends ChangeNotifier {
     this.initialSubject = '',
     int initialContextWindowTurns = 10,
     bool initialEcoMode = false,
+    this.initialSourcePage,
   })  : _activeSubject = initialSubject.trim(),
         _contextWindowTurns = initialContextWindowTurns,
-        _ecoMode = initialEcoMode;
+        _ecoMode = initialEcoMode,
+        _sourcePage = initialSourcePage;
+
+  /// The textbook page the chat opened on (PDF page / scan), if any.
+  final HubSourcePage? initialSourcePage;
+
+  /// Called after a turn has been answered — the page-study screen uses it to
+  /// mark the page studied, remember the lesson and save it for "Continue
+  /// learning"; anything else can ignore it.
+  void Function(HubChatTurn userTurn, HubChatTurn assistantTurn)?
+      onTurnSucceeded;
 
   static const String _sessionsKey = 'ai_teacher_hub_sessions_v1';
   static const String _memoriesKey = 'ai_teacher_hub_memories_v1';
@@ -74,6 +85,7 @@ class HubChatStudioController extends ChangeNotifier {
   bool _pickingDocs = false;
 
   HubAttachedImage? _attachment;
+  HubSourcePage? _sourcePage;
 
   bool _sending = false;
   bool _summarizing = false;
@@ -109,6 +121,22 @@ class HubChatStudioController extends ChangeNotifier {
   bool get pickingDocs => _pickingDocs;
 
   HubAttachedImage? get attachment => _attachment;
+
+  HubSourcePage? get sourcePage => _sourcePage;
+  bool get hasSourcePage => _sourcePage != null;
+
+  /// The student put the page aside (✕ on the page strip): the chat goes on
+  /// as an ordinary Deepa chat from here, with the turns already made kept.
+  void detachSourcePage() {
+    if (_sourcePage == null) return;
+    _sourcePage = null;
+    _safeNotify();
+  }
+
+  void attachSourcePage(HubSourcePage? page) {
+    _sourcePage = page;
+    _safeNotify();
+  }
 
   bool get sending => _sending;
   bool get summarizing => _summarizing;
@@ -170,11 +198,24 @@ class HubChatStudioController extends ChangeNotifier {
           _activeSubject = _sessions.first.subject;
         }
       }
+      // A page the student just opened gets a chat of its own — never the
+      // tail of whichever older conversation happened to be newest.
+      if (_sourcePage != null) {
+        _activeSessionId = ScanStore.newId();
+        _turns = <HubChatTurn>[];
+      }
     } catch (_) {
       // Fall back cleanly to in-memory state if SharedPreferences is corrupted.
     }
     _initialized = true;
     _safeNotify();
+  }
+
+  /// Page chats are named after their page in history, not after the first
+  /// thing the student typed ("Explain this page." would be no name at all).
+  String? get _sessionTitleOverride {
+    final t = _sourcePage?.trimmedTitle ?? '';
+    return t.isEmpty ? null : t;
   }
 
   Future<void> _persistSessions() async {
@@ -945,7 +986,12 @@ class HubChatStudioController extends ChangeNotifier {
         ? topicOverride!.trim()
         : hubQuizTopicLabel(deriveHubQuizTopic(request));
     final taught = hubQuizTaughtContext(base);
-    final hasDoc = _docPages.isNotEmpty;
+    final page = _sourcePage;
+    final sourcePacket = (_docPages.isEmpty && page != null && page.hasText)
+        ? buildHubSourcePageQuizPacket(
+            page: page, topic: request, ecoMode: _ecoMode)
+        : null;
+    final hasDoc = _docPages.isNotEmpty || sourcePacket != null;
     // A subject picked earlier in this chat (chip or typed) still counts.
     final priorSubject = <String>[
       _activeSubject.trim(),
@@ -994,7 +1040,10 @@ class HubChatStudioController extends ChangeNotifier {
             mode: HubDocContextMode.fullDigest,
             tokenBudget: math.max(_docTokenBudget, 2600),
           )
-        : null;
+        : (page == null || !page.hasText
+            ? null
+            : buildHubSourcePageQuizPacket(
+                page: page, topic: topic, ecoMode: _ecoMode));
     final hasLesson = docPacket?.contextBlock.isNotEmpty == true;
 
     final sessionIdForSend = _activeSessionId;
@@ -1012,7 +1061,8 @@ class HubChatStudioController extends ChangeNotifier {
     _sending = true;
     _stoppedManually = false;
     _safeNotify();
-    unawaited(_commitSession(sessionIdForSend, nextTurns, displayPrompt));
+    unawaited(_commitSession(sessionIdForSend, nextTurns, displayPrompt,
+        explicitTitle: _sessionTitleOverride));
 
     final studentCtx = studentContextResolver?.call()?.trim() ?? '';
     // An open document wins (page-cited, bigger budget); otherwise the quiz
@@ -1073,7 +1123,9 @@ class HubChatStudioController extends ChangeNotifier {
         source: source,
       );
       _turns = <HubChatTurn>[...nextTurns, quizTurn];
-      await _commitSession(sessionIdForSend, _turns, displayPrompt);
+      await _commitSession(sessionIdForSend, _turns, displayPrompt,
+          explicitTitle: _sessionTitleOverride);
+      _notifyTurnSucceeded();
     } catch (e) {
       _turns = <HubChatTurn>[
         ...nextTurns,
@@ -1276,6 +1328,7 @@ class HubChatStudioController extends ChangeNotifier {
     HubDocContextMode? docModeOverride,
     Future<bool> Function()? beforeSendGate,
     bool skipIntentRouting = false,
+    bool sourceFullPage = false,
   }) async {
     if (_sending) return;
     final currentAttach = regenerateBaseTurns != null ? null : _attachment;
@@ -1309,14 +1362,20 @@ class HubChatStudioController extends ChangeNotifier {
     }
 
     final effectiveDocMode = docModeOverride ?? _docMode;
-    final activeDocPacket = currentAttach == null && _docPages.isNotEmpty
-        ? buildHubDocContextPacket(
-            pages: _docPages,
-            query: cleanPrompt,
-            mode: effectiveDocMode,
-            tokenBudget: _docTokenBudget,
-          )
-        : null;
+    // The textbook page the chat opened on is the context whenever nothing
+    // newer is in play — a photo just attached, or pages picked in the vault.
+    final source = _sourcePage;
+    final bool useSourcePage =
+        currentAttach == null && _docPages.isEmpty && source != null;
+    final activeDocPacket =
+        currentAttach == null && !useSourcePage && _docPages.isNotEmpty
+            ? buildHubDocContextPacket(
+                pages: _docPages,
+                query: cleanPrompt,
+                mode: effectiveDocMode,
+                tokenBudget: _docTokenBudget,
+              )
+            : null;
 
     if (activeDocPacket != null &&
         activeDocPacket.contextBlock.isEmpty &&
@@ -1334,19 +1393,40 @@ class HubChatStudioController extends ChangeNotifier {
       if (!allowed) return;
     }
 
-    final hasVision = currentAttach != null;
+    // A page photo (a scan, or a PDF page without a text layer) travels with
+    // every turn as an attached photo would; a page with text goes as text,
+    // narrowed to what the question is about when the page is a long one.
+    final Uint8List? visionBytes = currentAttach?.bytes ??
+        (useSourcePage && !source.hasText ? source.imageBytes : null);
+    final hasVision = visionBytes != null;
+    final String? sourceBlock = useSourcePage && source.hasText
+        ? buildHubSourcePageContextBlock(
+            page: source,
+            query: cleanPrompt,
+            ecoMode: _ecoMode,
+            fullPage: sourceFullPage,
+          )
+        : null;
+    final bool hasDocContext =
+        activeDocPacket != null && activeDocPacket.contextBlock.isNotEmpty;
+    final bool hasPageContext =
+        hasDocContext || (sourceBlock?.isNotEmpty == true);
     final String? routeBadge = hasVision
         ? 'Direct Vision'
-        : (activeDocPacket?.contextBlock.isNotEmpty == true
-            ? activeDocPacket!.summaryBadge
-            : null);
+        : (activeDocPacket != null && hasDocContext
+            ? activeDocPacket.summaryBadge
+            : (hasPageContext ? (bn ? 'বইয়ের পাতা' : 'From the page') : null));
 
-    final currentTurnOutgoingText = activeDocPacket != null &&
-            activeDocPacket.contextBlock.isNotEmpty
+    final currentTurnOutgoingText = activeDocPacket != null && hasDocContext
         ? '$cleanPrompt\n\n--- LOCAL DOCUMENT EXCERPTS (${activeDocPacket.summaryBadge}) ---\n'
             'Answer accurately using the document excerpts below. Cite page numbers like (p.3) where helpful.\n\n'
             '${activeDocPacket.contextBlock}'
-        : cleanPrompt;
+        : (hasPageContext
+            ? '$cleanPrompt\n\n--- TEXTBOOK PAGE (${source!.displayTitle(bn)}) ---\n'
+                'The student is reading this textbook page now. Answer from it, in the same simple language as the page, '
+                'and point to the relevant line, paragraph or numbered item when that helps.\n\n'
+                '$sourceBlock'
+            : cleanPrompt);
 
     if (regenerateBaseTurns == null) {
       _attachment = null;
@@ -1374,7 +1454,8 @@ class HubChatStudioController extends ChangeNotifier {
     _sending = true;
     _stoppedManually = false;
     _safeNotify();
-    unawaited(_commitSession(sessionIdForSend, nextTurns, cleanPrompt));
+    unawaited(_commitSession(sessionIdForSend, nextTurns, cleanPrompt,
+        explicitTitle: _sessionTitleOverride));
 
     final cleanHistory = nextTurns
         .where((t) =>
@@ -1416,8 +1497,8 @@ class HubChatStudioController extends ChangeNotifier {
     final histRes = buildHubOptimizedHistoryMessages(
       windowedTurns: windowed,
       currentTurnOutgoingText: currentTurnOutgoingText,
-      hasActiveDocPacket: activeDocPacket?.contextBlock.isNotEmpty == true,
-      visionImageBytes: hasVision ? currentAttach.bytes : null,
+      hasActiveDocPacket: hasPageContext,
+      visionImageBytes: hasVision ? visionBytes : null,
       autoTrimEnabled: _autoTrimHistory || _ecoMode,
       ecoMode: _ecoMode,
     );
@@ -1582,9 +1663,11 @@ class HubChatStudioController extends ChangeNotifier {
       _activeStreamSub = null;
       if (!_stoppedManually) {
         _sending = false;
-        await _commitSession(sessionIdForSend, _turns, cleanPrompt);
+        await _commitSession(sessionIdForSend, _turns, cleanPrompt,
+            explicitTitle: _sessionTitleOverride);
         _autoRememberLastExchange();
         _safeNotify();
+        _notifyTurnSucceeded();
       }
       return;
     }
@@ -1621,8 +1704,10 @@ class HubChatStudioController extends ChangeNotifier {
         ),
       );
       _turns = <HubChatTurn>[...nextTurns, finalTurn];
-      await _commitSession(sessionIdForSend, _turns, cleanPrompt);
+      await _commitSession(sessionIdForSend, _turns, cleanPrompt,
+          explicitTitle: _sessionTitleOverride);
       _autoRememberLastExchange();
+      _notifyTurnSucceeded();
     } catch (e) {
       _turns = <HubChatTurn>[
         ...nextTurns,
@@ -1637,6 +1722,25 @@ class HubChatStudioController extends ChangeNotifier {
       _sending = false;
       _safeNotify();
     }
+  }
+
+  /// Tells the screen a question was answered — only on a real answer, never
+  /// on an error or a stopped stream, so a page is never marked studied by a
+  /// failure.
+  void _notifyTurnSucceeded() {
+    final hook = onTurnSucceeded;
+    if (hook == null || _turns.isEmpty) return;
+    final answer = _turns.last;
+    if (answer.role != HubTurnRole.assistant) return;
+    HubChatTurn? asked;
+    for (final t in _turns.reversed) {
+      if (t.role == HubTurnRole.user) {
+        asked = t;
+        break;
+      }
+    }
+    if (asked == null) return;
+    hook(asked, answer);
   }
 
   /// The reply without its picture block, the picture itself (Madam's own

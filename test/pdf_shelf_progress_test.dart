@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/pdf_reader_screen.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
@@ -346,7 +346,7 @@ void main() {
   );
 
   testWidgets(
-    'initialBookId opens directly, pre-selects lastStudiedPage without AI, and forwards shelfBookId to ExplainScreen',
+    'initialBookId opens directly, pre-selects lastStudiedPage without AI, and forwards shelfBookId to the page chat',
     (WidgetTester tester) async {
       final pdf = CountingPdfService();
       final ai = CountingAiTeacher();
@@ -387,10 +387,11 @@ void main() {
       // Tap explicit study CTA -> opens ExplainScreen carrying shelfBookId.
       await tester.tap(studyBtn);
       await tester.pumpAndSettle();
-      expect(find.byType(ExplainScreen), findsOneWidget);
-      final explain = tester.widget<ExplainScreen>(find.byType(ExplainScreen));
-      expect(explain.shelfBookId, saved.id);
-      expect(explain.pageNumber, 2);
+      expect(find.byType(ChatStudioScreen), findsOneWidget);
+      final studio =
+          tester.widget<ChatStudioScreen>(find.byType(ChatStudioScreen));
+      expect(studio.sourcePage?.shelfBookId, saved.id);
+      expect(studio.sourcePage?.pageNumber, 2);
       expect(ai.inspections, 0);
     },
   );

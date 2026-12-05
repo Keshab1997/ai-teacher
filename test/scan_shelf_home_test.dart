@@ -1,4 +1,4 @@
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/home_screen.dart';
 import 'package:ai_teacher/screens/pdf_reader_screen.dart';
 import 'package:ai_teacher/screens/scan_screen.dart';
@@ -84,7 +84,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('scan-study-photo')));
     await tester.pumpAndSettle();
     expect(ai.inspections, 0);
-    expect(find.byType(ExplainScreen), findsOneWidget);
+    expect(find.byType(ChatStudioScreen), findsOneWidget);
     expect(services.shelf.scanImages, hasLength(1));
     final entry = services.shelf.scanImages.single;
     expect(entry.subject, 'Science');
@@ -107,7 +107,7 @@ void main() {
     await _pickGalleryPage(tester, services);
     await tester.tap(find.byKey(const ValueKey<String>('scan-study-photo')));
     await tester.pumpAndSettle();
-    expect(find.byType(ExplainScreen), findsOneWidget);
+    expect(find.byType(ChatStudioScreen), findsOneWidget);
     final id = services.shelf.scanImages.single.id;
 
     // Back on ScanScreen the shelf section lists the saved page.
@@ -143,7 +143,7 @@ void main() {
     // Reused the same shelf entry instead of saving a duplicate.
     expect(services.shelf.scanImages, hasLength(1));
     expect(services.shelf.scanImages.single.id, id);
-    expect(find.byType(ExplainScreen), findsOneWidget);
+    expect(find.byType(ChatStudioScreen), findsOneWidget);
   });
 
   testWidgets('studied toggle and delete work from the shelf cards',

@@ -15,7 +15,8 @@ import '../widgets/clay_icon.dart';
 import '../widgets/madam_art.dart';
 import '../widgets/premium_gate.dart';
 import '../widgets/study_surfaces.dart';
-import 'explain_screen.dart';
+import '../chat_studio/hub_chat_models.dart';
+import 'chat_studio_screen.dart';
 
 enum _PageFilter { all, unstudied, studied }
 
@@ -466,13 +467,16 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       }
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
-          builder: (_) => ExplainScreen(
-            subject: widget.subject,
-            pageText: image == null ? resolvedText : null,
-            imageBytes: image,
-            pageNumber: page.pageNumber,
-            title: '${pdf.fileName} · p${page.pageNumber}',
-            shelfBookId: pdf.shelfBookId,
+          builder: (_) => ChatStudioScreen(
+            // The same Deepa chat, opened on this page.
+            initialSubject: widget.subject,
+            sourcePage: HubSourcePage(
+              pageText: image == null ? resolvedText : null,
+              imageBytes: image,
+              pageNumber: page.pageNumber,
+              title: '${pdf.fileName} · p${page.pageNumber}',
+              shelfBookId: pdf.shelfBookId,
+            ),
           ),
         ),
       );

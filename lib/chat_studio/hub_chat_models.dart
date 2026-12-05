@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:ai_key_hub_client/ai_key_hub_client.dart';
+import 'package:bangla_kit/bangla_kit.dart';
 
 import 'hub_diagram_models.dart';
 import 'hub_quiz_models.dart';
@@ -514,6 +515,52 @@ class HubAttachedImage {
   final Uint8List bytes;
   final String name;
   final String mimeType;
+}
+
+/// A textbook page the chat was opened on: a PDF book page (its extracted
+/// text, or the rendered page image when the PDF has no text layer) or a
+/// photo of a scanned page. The page rides along with every turn until the
+/// student detaches it, so Madam answers from the page itself instead of
+/// general knowledge — the same screen as any other Deepa chat, with the
+/// page as its source.
+class HubSourcePage {
+  const HubSourcePage({
+    this.pageText,
+    this.imageBytes,
+    this.pageNumber,
+    this.title = '',
+    this.shelfBookId,
+    this.shelfScanImageId,
+  });
+
+  /// Text extracted from the page, when there is a text layer.
+  final String? pageText;
+
+  /// The page as a picture (scans, and PDF pages without a text layer).
+  final Uint8List? imageBytes;
+  final int? pageNumber;
+
+  /// "Book name · Page 12", the scan's own title, or the student's note.
+  final String title;
+  final String? shelfBookId;
+  final String? shelfScanImageId;
+
+  String get trimmedPageText => pageText?.trim() ?? '';
+  bool get hasText => trimmedPageText.isNotEmpty;
+  bool get hasImage => imageBytes != null && imageBytes!.isNotEmpty;
+  String get trimmedTitle => title.trim();
+
+  /// What the page is called in the header and in chat history.
+  String displayTitle(bool bn) {
+    final explicit = trimmedTitle;
+    if (explicit.isNotEmpty) return explicit;
+    if (pageNumber != null) {
+      return bn
+          ? 'পৃষ্ঠা ${BanglaDigits.toBangla(pageNumber!)}'
+          : 'Page $pageNumber';
+    }
+    return bn ? 'বইয়ের পাতা' : 'Textbook page';
+  }
 }
 
 class HubLiveSaverPreview {

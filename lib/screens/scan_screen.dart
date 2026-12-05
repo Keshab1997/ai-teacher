@@ -14,7 +14,8 @@ import '../widgets/clay_icon.dart';
 import '../widgets/madam_art.dart';
 import '../widgets/premium_gate.dart';
 import '../widgets/study_surfaces.dart';
-import 'explain_screen.dart';
+import '../chat_studio/hub_chat_models.dart';
+import 'chat_studio_screen.dart';
 
 /// Local camera/gallery preview in Warm Study Studio style.
 /// Only the explicit bottom study action starts AI.
@@ -199,11 +200,14 @@ class _ScanScreenState extends State<ScanScreen> {
       }
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
-          builder: (BuildContext _) => ExplainScreen(
-            imageBytes: outboundBytes,
-            subject: _selectedSubject,
-            title: customTitle.isEmpty ? null : customTitle,
-            shelfScanImageId: shelfId,
+          builder: (BuildContext _) => ChatStudioScreen(
+            // The same Deepa chat, opened on this page photo.
+            initialSubject: _selectedSubject,
+            sourcePage: HubSourcePage(
+              imageBytes: outboundBytes,
+              title: customTitle,
+              shelfScanImageId: shelfId,
+            ),
           ),
         ),
       );

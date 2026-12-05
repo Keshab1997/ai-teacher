@@ -1,7 +1,9 @@
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/lesson_reading_screen.dart';
 import 'package:ai_teacher/screens/study_memory_screen.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
+import 'package:ai_teacher/services/subject_catalog.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
 import 'package:ai_teacher/widgets/study_surfaces.dart';
@@ -71,9 +73,8 @@ void _studioView(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets(
-      'ExplainScreen studio surface fits 360x740 at 1.3x text in all themes/languages',
-      (WidgetTester tester) async {
+  testWidgets('the page chat fits 360x740 at 1.3x text in all themes/languages',
+      (tester) async {
     _studioView(tester);
     for (final dark in <bool>[false, true]) {
       for (final bn in <bool>[false, true]) {
@@ -81,33 +82,55 @@ void main() {
         await _pumpStudio(
           tester,
           services,
-          const ExplainScreen(
-            subject: 'Science',
-            pageText: 'Plants use sunlight to make food.',
-            pageNumber: 2,
+          const ChatStudioScreen(
+            initialSubject: 'Science',
+            sourcePage: HubSourcePage(
+              pageText: 'Plants use sunlight to make food.',
+              pageNumber: 2,
+            ),
           ),
           dark: dark,
         );
+        // The same Deepa chat surface, with the page as its source.
         expect(find.byType(StudyPageBackground), findsOneWidget);
         expect(find.byType(StudySurfaceCard), findsWidgets);
-        expect(find.byType(SubjectAccentBadge), findsOneWidget);
-        // The disclaimer stays inside the scrollable chat list.
+        expect(
+          find.byKey(const ValueKey<String>('madam-context-ready-card')),
+          findsOneWidget,
+        );
+        expect(find.text(bn ? 'দীপা ম্যাডাম' : 'Deepa Madam'), findsOneWidget);
+        // The disclaimer stays inside the scrollable chat area (the first
+        // vertical scroller — the context bar's pills scroll sideways).
+        final chatScroll = find.byWidgetPredicate((w) =>
+            w is SingleChildScrollView && w.scrollDirection == Axis.vertical);
         expect(
           find.descendant(
-            of: find.byType(ListView),
+            of: chatScroll.first,
             matching: find.byType(DomainDisclaimerBanner),
           ),
           findsOneWidget,
         );
         expect(
-          find.text(bn ? 'বিষয়: Science' : 'Subject: Science'),
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('studio-subject-chip')),
+            matching: find.text(SubjectCatalog.label('Science', bn)),
+          ),
           findsOneWidget,
         );
-        expect(find.byKey(const ValueKey('chat-preview-chip')), findsWidgets);
-        expect(find.byKey(const ValueKey('chat-homework')), findsWidgets);
-        expect(find.byKey(const ValueKey('chat-memory')), findsWidgets);
+        expect(
+          find.byKey(const ValueKey<String>('chat-view-source-page')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('chat-homework')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('studio-memory-btn')),
+          findsOneWidget,
+        );
         // Scroll the chat to the bottom and check for overflow.
-        await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+        await tester.drag(chatScroll.first, const Offset(0, -600));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -232,40 +255,61 @@ void main() {
   });
 
   testWidgets(
-      'ExplainScreen subject header auto-collapses on chat arrival and toggles on tap',
-      (WidgetTester tester) async {
+      'the page strip names the page, toggles studied, links prior context and can put the page aside',
+      (tester) async {
     _studioView(tester);
     final services = await _services(true);
     await _pumpStudio(
       tester,
       services,
-      const ExplainScreen(
-        subject: 'Science',
-        pageText: 'আমাদের পারিপার্শ্বিক পদার্থ',
-        pageNumber: 1,
+      const ChatStudioScreen(
+        initialSubject: 'Science',
+        sourcePage: HubSourcePage(
+          pageText: 'আমাদের পারিপার্শ্বিক পদার্থ',
+          pageNumber: 1,
+          title: 'বিজ্ঞান বই · পৃষ্ঠা ১',
+        ),
       ),
       dark: false,
     );
 
-    // Auto-collapsed once initial AI explanation arrives:
-    expect(find.byKey(const ValueKey('compact-subject-pill')), findsOneWidget);
-    expect(find.text('বদলাও'), findsNothing);
+    // Header subtitle and the strip both name the page; the composer asks
+    // about it.
+    expect(find.text('বিজ্ঞান বই · পৃষ্ঠা ১'), findsOneWidget);
+    expect(find.textContaining('বিজ্ঞান বই · পৃষ্ঠা ১ · '), findsOneWidget);
+    expect(find.text('এই পাতা নিয়ে প্রশ্ন লেখো…'), findsOneWidget);
 
-    // Tapping the compact pill reveals the full subject card + Change button:
-    await tester.tap(find.byKey(const ValueKey('compact-subject-pill')));
+    // No shelf entry → nothing studied yet; the toggle is a plain mark.
+    final toggle =
+        find.byKey(const ValueKey<String>('chat-toggle-page-studied'));
+    await tester.ensureVisible(toggle);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('compact-subject-pill')), findsNothing);
-    expect(find.text('বদলাও'), findsOneWidget);
+    const String markLabel = 'মার্ক করো';
+    const String studiedLabel = 'পড়া হয়েছে ✓';
+    expect(find.text(markLabel), findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text(studiedLabel), findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text(markLabel), findsOneWidget);
+
+    // Linking prior context is a toggle, never silent.
+    final link = find.byKey(const ValueKey<String>('chat-link-context'));
+    await tester.ensureVisible(link);
+    await tester.pumpAndSettle();
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(find.text('আগের কনটেক্সট'), findsOneWidget);
+
+    // Putting the page aside turns this into an ordinary Deepa chat.
+    await tester
+        .tap(find.byKey(const ValueKey<String>('studio-source-detach')));
+    await tester.pumpAndSettle();
     expect(
-      find.byKey(const ValueKey('collapse-subject-header')),
-      findsOneWidget,
-    );
-
-    // Tapping collapse folds it right back for full-screen reading:
-    await tester.tap(find.byKey(const ValueKey('collapse-subject-header')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('compact-subject-pill')), findsOneWidget);
-    expect(find.text('বদলাও'), findsNothing);
+        find.byKey(const ValueKey<String>('studio-source-page')), findsNothing);
+    expect(find.text('বিজ্ঞান বই · পৃষ্ঠা ১'), findsNothing);
+    expect(find.textContaining('বিজ্ঞান বই · পৃষ্ঠা ১ · '), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

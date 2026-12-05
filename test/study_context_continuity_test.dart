@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:ai_teacher/models/study_memory.dart';
-import 'package:ai_teacher/screens/explain_screen.dart';
+import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/study_memory_screen.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
@@ -15,6 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
+
+import 'support/studio_request.dart';
 
 class _ContinuitySpyTeacher extends AiTeacherService {
   final List<String?> texts = <String?>[];
@@ -36,6 +40,26 @@ class _ContinuitySpyTeacher extends AiTeacherService {
     texts.add(pageText);
     studentContexts.add(studentContext);
     return 'Chlorophyll uses sunlight to help leaves make food.';
+  }
+
+  /// The chat studio's path: the page and the linked context ride along
+  /// inside the request.
+  @override
+  Stream<AiStreamEvent> streamStudioMessages({
+    required List<AiMessage> messages,
+    required bool hasVisionImage,
+    String action = 'doubt',
+    String? studySessionId,
+    bool ecoMode = false,
+    bool autoTrimHistory = true,
+    AiModelTier modelTier = AiModelTier.balanced,
+  }) {
+    final req = describeStudioRequest(messages);
+    prompts.add(req.prompt);
+    texts.add(req.pageText);
+    studentContexts.add(req.studentContext);
+    return studioFakeStream(
+        'Chlorophyll uses sunlight to help leaves make food.');
   }
 }
 
@@ -74,7 +98,7 @@ final Uint8List _samplePng = base64Decode(
 
 void main() {
   testWidgets(
-    'ExplainScreen with shelfBookId + pageNumber auto-marks page studied and toggles via chat-toggle-page-studied',
+    'Page chat with shelfBookId + pageNumber auto-marks page studied and toggles via chat-toggle-page-studied',
     (WidgetTester tester) async {
       final ai = _ContinuitySpyTeacher();
       final services = await _buildServices(ai: ai, isBangla: true);
@@ -99,11 +123,13 @@ void main() {
           services: services,
           child: MaterialApp(
             theme: AppTheme.light(),
-            home: ExplainScreen(
-              subject: 'Science',
-              pageText: 'Leaves and chlorophyll',
-              pageNumber: 2,
-              shelfBookId: book.id,
+            home: ChatStudioScreen(
+              initialSubject: 'Science',
+              sourcePage: HubSourcePage(
+                pageText: 'Leaves and chlorophyll',
+                pageNumber: 2,
+                shelfBookId: book.id,
+              ),
             ),
           ),
         ),
@@ -137,7 +163,7 @@ void main() {
   );
 
   testWidgets(
-    'ExplainScreen with shelfScanImageId auto-marks scan image studied and allows manual toggle',
+    'Page chat with shelfScanImageId auto-marks scan image studied and allows manual toggle',
     (WidgetTester tester) async {
       final ai = _ContinuitySpyTeacher();
       final services = await _buildServices(ai: ai, isBangla: false);
@@ -153,10 +179,12 @@ void main() {
           services: services,
           child: MaterialApp(
             theme: AppTheme.light(),
-            home: ExplainScreen(
-              subject: 'Science',
-              imageBytes: _samplePng,
-              shelfScanImageId: savedScan.id,
+            home: ChatStudioScreen(
+              initialSubject: 'Science',
+              sourcePage: HubSourcePage(
+                imageBytes: _samplePng,
+                shelfScanImageId: savedScan.id,
+              ),
             ),
           ),
         ),
@@ -181,7 +209,7 @@ void main() {
   );
 
   testWidgets(
-    'ExplainScreen keeps initial chat free of prior memory, and includes book + memory continuity when chat-link-context is toggled ON',
+    'Page chat keeps the first question free of prior memory, and includes book + memory continuity when chat-link-context is toggled ON',
     (WidgetTester tester) async {
       final ai = _ContinuitySpyTeacher();
       final services = await _buildServices(ai: ai, isBangla: false);
@@ -221,11 +249,13 @@ void main() {
           services: services,
           child: MaterialApp(
             theme: AppTheme.light(),
-            home: ExplainScreen(
-              subject: 'Science',
-              pageText: 'Current page text',
-              pageNumber: 2,
-              shelfBookId: book.id,
+            home: ChatStudioScreen(
+              initialSubject: 'Science',
+              sourcePage: HubSourcePage(
+                pageText: 'Current page text',
+                pageNumber: 2,
+                shelfBookId: book.id,
+              ),
             ),
           ),
         ),
@@ -253,10 +283,10 @@ void main() {
 
       // Send a follow-up question and verify both bookContextSummary and recentContinuitySummary are attached.
       await tester.enterText(
-        find.byType(TextField),
+        find.byKey(const ValueKey<String>('studio-composer-input')),
         'How does this connect to earlier pages?',
       );
-      await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+      await tester.tap(find.byKey(const ValueKey<String>('studio-send-btn')));
       await tester.pumpAndSettle();
 
       expect(ai.studentContexts.length, 2);
