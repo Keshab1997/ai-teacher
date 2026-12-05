@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বৃক্ক ও নেফ্রন</text>
+<path d="M70,34 C 100,36 108,70 102,98 C 96,124 70,134 50,128 C 32,122 28,104 36,92 C 42,82 34,72 36,60 C 38,42 52,33 70,34 Z" fill="#EF9A9A" stroke="#C62828" stroke-width="1.5"/>
+<path d="M42,78 C 50,70 56,72 58,82 C 60,92 52,100 44,96 C 38,92 38,84 42,78 Z" fill="#FFCDD2" stroke="#E53935" stroke-width="1"/>
+<line x1="12" y1="66" x2="40" y2="76" stroke="#D32F2F" stroke-width="3"/><polygon points="40.0,76.0 32.2,76.9 34.6,70.3" fill="#D32F2F"/>
+<line x1="12" y1="88" x2="40" y2="84" stroke="#1976D2" stroke-width="3"/><polygon points="12.0,88.0 19.4,85.5 18.4,92.5" fill="#1976D2"/>
+<path d="M44,98 C 42,110 40,122 40,136" fill="none" stroke="#FBC02D" stroke-width="3"/>
+<text x="8" y="58" font-size="8.5" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto">ধমনী</text>
+<text x="8" y="102" font-size="8.5" font-weight="bold" fill="#1565C0" font-family="NotoSansBengali, Roboto">শিরা</text>
+<text x="8" y="136" font-size="8.5" font-weight="bold" fill="#F9A825" font-family="NotoSansBengali, Roboto">মূত্রনালী</text>
+<rect x="46" y="140" width="14" height="82" rx="3" fill="#FFF3E0" stroke="#F57F17" stroke-width="1.2"/>
+<path d="M184,160 C 170,140 156,180 142,160 C 132,150 126,170 116,160 L 116,204 A 12,12 0 0 1 92,204 L 92,158 C 82,146 76,170 66,164 L 60,164" fill="none" stroke="#6A1B9A" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="198" cy="160" r="14" fill="#E1BEE7" stroke="#6A1B9A" stroke-width="1.5"/>
+<path d="M190,162 C 192,152 204,154 202,162 C 200,170 190,168 192,160" fill="none" stroke="#C62828" stroke-width="1.5"/>
+<path d="M196,166 C 200,170 206,164 202,158" fill="none" stroke="#C62828" stroke-width="1.5"/>
+<line x1="232" y1="46" x2="92" y2="60" stroke="#78909C" stroke-width="1"/><circle cx="92" cy="60" r="2" fill="#78909C"/><text x="236" y="50" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বৃক্ক</text><text x="236" y="61" font-size="9.5" fill="#607D8B" font-family="Roboto">Kidney - about a million nephrons</text>
+<line x1="232" y1="146" x2="200" y2="158" stroke="#78909C" stroke-width="1"/><circle cx="200" cy="158" r="2" fill="#78909C"/><text x="236" y="150" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">গ্লোমেরুলাস</text><text x="236" y="161" font-size="9.5" fill="#607D8B" font-family="Roboto">Glomerulus - blood is filtered</text>
+<line x1="232" y1="172" x2="208" y2="148" stroke="#78909C" stroke-width="1"/><circle cx="208" cy="148" r="2" fill="#78909C"/><text x="236" y="176" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বোম্যানের ক্যাপসূল</text><text x="236" y="187" font-size="9.5" fill="#607D8B" font-family="Roboto">Bowman's capsule</text>
+<line x1="232" y1="198" x2="104" y2="206" stroke="#78909C" stroke-width="1"/><circle cx="104" cy="206" r="2" fill="#78909C"/><text x="236" y="202" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">হেনলির লুপ</text><text x="236" y="213" font-size="9.5" fill="#607D8B" font-family="Roboto">Loop of Henle</text>
+<line x1="232" y1="224" x2="53" y2="220" stroke="#78909C" stroke-width="1"/><circle cx="53" cy="220" r="2" fill="#78909C"/><text x="236" y="228" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">সংগ্রাহক নালী</text><text x="236" y="239" font-size="9.5" fill="#607D8B" font-family="Roboto">Collecting duct, then the ureter</text>
+<text x="236" y="72" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">ধমনীতে রক্ত আসে, মূত্রনালীতে মূত্র যায়</text>
+<text x="236" y="86" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">নেফ্রন = বৃক্কের কার্যকরী একক</text>
+<text x="236" y="100" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">ছাঁকন, পুনঃশোষণ, মূত্র তৈরি</text>
+</svg>

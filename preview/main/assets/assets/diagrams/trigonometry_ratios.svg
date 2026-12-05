@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ত্রিকোণমিতিক অনুপাত</text>
+<polygon points="60,180 60,70 210,180" fill="#E3F2FD" stroke="#1565C0" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="60,170 70,170 70,180" fill="none" stroke="#37474F" stroke-width="1.2"/>
+<path d="M188,180 A22,22 0 0 1 192.3,167" fill="none" stroke="#C62828" stroke-width="1.3"/>
+<text x="184" y="170" font-size="11" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto">θ</text>
+<text x="214" y="176" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">A</text>
+<text x="54" y="64" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">B</text>
+<text x="54" y="186" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">C</text>
+<line x1="54" y1="121" x2="60" y2="125" stroke="#78909C" stroke-width="1"/><circle cx="60" cy="125" r="2" fill="#78909C"/><text x="50" y="125" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="end">লম্ব (a)</text><text x="50" y="136" font-size="9.5" fill="#607D8B" font-family="Roboto" text-anchor="end">Opposite</text>
+<text x="135" y="198" font-size="10.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">ভিত্তি (b)</text>
+<text x="100" y="94" font-size="10.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">অতিভুজ (c)</text>
+<line x1="232" y1="46" x2="150" y2="136" stroke="#78909C" stroke-width="1"/><circle cx="150" cy="136" r="2" fill="#78909C"/><text x="236" y="50" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">অতিভুজ</text><text x="236" y="61" font-size="9.5" fill="#607D8B" font-family="Roboto">Hypotenuse - the longest side</text>
+<line x1="232" y1="76" x2="196" y2="172" stroke="#78909C" stroke-width="1"/><circle cx="196" cy="172" r="2" fill="#78909C"/><text x="236" y="80" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">θ - যে কোণের অনুপাত নেই</text><text x="236" y="91" font-size="9.5" fill="#607D8B" font-family="Roboto">The angle we take ratios of</text>
+<text x="236" y="112" font-size="10.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">sin θ = লম্ব / অতিভুজ</text>
+<text x="236" y="130" font-size="10.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">cos θ = ভিত্তি / অতিভুজ</text>
+<text x="236" y="148" font-size="10.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">tan θ = লম্ব / ভিত্তি</text>
+<text x="236" y="174" font-size="9.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কোণ</text>
+<text x="276" y="174" font-size="9.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">sin</text>
+<text x="318" y="174" font-size="9.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">cos</text>
+<text x="360" y="174" font-size="9.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">tan</text>
+<text x="236" y="190" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">০°</text>
+<text x="276" y="190" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">০</text>
+<text x="318" y="190" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">১</text>
+<text x="360" y="190" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">০</text>
+<text x="236" y="201" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">৩০°</text>
+<text x="276" y="201" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">১/২</text>
+<text x="318" y="201" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">√৩/২</text>
+<text x="360" y="201" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">১/√৩</text>
+<text x="236" y="212" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">৪৫°</text>
+<text x="276" y="212" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">১/√২</text>
+<text x="318" y="212" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">১/√২</text>
+<text x="360" y="212" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">১</text>
+<text x="236" y="223" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">৬০°</text>
+<text x="276" y="223" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">√৩/২</text>
+<text x="318" y="223" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">১/২</text>
+<text x="360" y="223" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">√৩</text>
+<text x="236" y="234" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">৯০°</text>
+<text x="276" y="234" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">১</text>
+<text x="318" y="234" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">০</text>
+<text x="360" y="234" font-size="9" fill="#37474F" font-family="NotoSansBengali, Roboto">-</text>
+</svg>

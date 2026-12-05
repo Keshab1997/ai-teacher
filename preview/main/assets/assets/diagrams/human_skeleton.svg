@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মানব কঙ্কাল</text>
+<circle cx="118" cy="52" r="15" fill="#F5F5F5" stroke="#455A64" stroke-width="1.5"/>
+<path d="M109,62 L111,74 L125,74 L127,62" fill="#F5F5F5" stroke="#455A64" stroke-width="1.5"/>
+<circle cx="113" cy="50" r="1.8" fill="#455A64"/><circle cx="123" cy="50" r="1.8" fill="#455A64"/>
+<rect x="114.5" y="78" width="7" height="6" rx="1.5" fill="#F5F5F5" stroke="#455A64" stroke-width="1"/>
+<rect x="114.5" y="86" width="7" height="6" rx="1.5" fill="#F5F5F5" stroke="#455A64" stroke-width="1"/>
+<rect x="114.5" y="94" width="7" height="6" rx="1.5" fill="#F5F5F5" stroke="#455A64" stroke-width="1"/>
+<rect x="114.5" y="102" width="7" height="6" rx="1.5" fill="#F5F5F5" stroke="#455A64" stroke-width="1"/>
+<rect x="114.5" y="110" width="7" height="6" rx="1.5" fill="#F5F5F5" stroke="#455A64" stroke-width="1"/>
+<rect x="114.5" y="118" width="7" height="6" rx="1.5" fill="#F5F5F5" stroke="#455A64" stroke-width="1"/>
+<rect x="114.5" y="126" width="7" height="6" rx="1.5" fill="#F5F5F5" stroke="#455A64" stroke-width="1"/>
+<line x1="114" y1="80" x2="90" y2="84" stroke="#455A64" stroke-width="7" stroke-linecap="round"/><line x1="114" y1="80" x2="90" y2="84" stroke="#F5F5F5" stroke-width="5" stroke-linecap="round"/>
+<path d="M118,88 Q 96,92 92,100" fill="none" stroke="#455A64" stroke-width="4" stroke-linecap="round"/>
+<path d="M118,88 Q 96,92 92,100" fill="none" stroke="#F5F5F5" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M118,97 Q 96,101 92,109" fill="none" stroke="#455A64" stroke-width="4" stroke-linecap="round"/>
+<path d="M118,97 Q 96,101 92,109" fill="none" stroke="#F5F5F5" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M118,106 Q 96,110 92,118" fill="none" stroke="#455A64" stroke-width="4" stroke-linecap="round"/>
+<path d="M118,106 Q 96,110 92,118" fill="none" stroke="#F5F5F5" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M118,115 Q 96,119 92,127" fill="none" stroke="#455A64" stroke-width="4" stroke-linecap="round"/>
+<path d="M118,115 Q 96,119 92,127" fill="none" stroke="#F5F5F5" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M118,124 Q 96,128 92,136" fill="none" stroke="#455A64" stroke-width="4" stroke-linecap="round"/>
+<path d="M118,124 Q 96,128 92,136" fill="none" stroke="#F5F5F5" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="90" y1="86" x2="74" y2="124" stroke="#455A64" stroke-width="7" stroke-linecap="round"/><line x1="90" y1="86" x2="74" y2="124" stroke="#F5F5F5" stroke-width="5" stroke-linecap="round"/>
+<line x1="74" y1="126" x2="68" y2="160" stroke="#455A64" stroke-width="7" stroke-linecap="round"/><line x1="74" y1="126" x2="68" y2="160" stroke="#F5F5F5" stroke-width="5" stroke-linecap="round"/>
+<circle cx="68" cy="167" r="5.5" fill="#F5F5F5" stroke="#455A64" stroke-width="1.2"/>
+<line x1="122" y1="80" x2="146" y2="84" stroke="#455A64" stroke-width="7" stroke-linecap="round"/><line x1="122" y1="80" x2="146" y2="84" stroke="#F5F5F5" stroke-width="5" stroke-linecap="round"/>
+<path d="M118,88 Q 140,92 144,100" fill="none" stroke="#455A64" stroke-width="4" stroke-linecap="round"/>
+<path d="M118,88 Q 140,92 144,100" fill="none" stroke="#F5F5F5" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M118,97 Q 140,101 144,109" fill="none" stroke="#455A64" stroke-width="4" stroke-linecap="round"/>
+<path d="M118,97 Q 140,101 144,109" fill="none" stroke="#F5F5F5" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M118,106 Q 140,110 144,118" fill="none" stroke="#455A64" stroke-width="4" stroke-linecap="round"/>
+<path d="M118,106 Q 140,110 144,118" fill="none" stroke="#F5F5F5" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M118,115 Q 140,119 144,127" fill="none" stroke="#455A64" stroke-width="4" stroke-linecap="round"/>
+<path d="M118,115 Q 140,119 144,127" fill="none" stroke="#F5F5F5" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M118,124 Q 140,128 144,136" fill="none" stroke="#455A64" stroke-width="4" stroke-linecap="round"/>
+<path d="M118,124 Q 140,128 144,136" fill="none" stroke="#F5F5F5" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="146" y1="86" x2="162" y2="124" stroke="#455A64" stroke-width="7" stroke-linecap="round"/><line x1="146" y1="86" x2="162" y2="124" stroke="#F5F5F5" stroke-width="5" stroke-linecap="round"/>
+<line x1="162" y1="126" x2="168" y2="160" stroke="#455A64" stroke-width="7" stroke-linecap="round"/><line x1="162" y1="126" x2="168" y2="160" stroke="#F5F5F5" stroke-width="5" stroke-linecap="round"/>
+<circle cx="168" cy="167" r="5.5" fill="#F5F5F5" stroke="#455A64" stroke-width="1.2"/>
+<path d="M98,132 Q 118,126 138,132 L 133,152 Q 118,146 103,152 Z" fill="#F5F5F5" stroke="#455A64" stroke-width="1.5"/>
+<line x1="109" y1="150" x2="106" y2="192" stroke="#455A64" stroke-width="7" stroke-linecap="round"/><line x1="109" y1="150" x2="106" y2="192" stroke="#F5F5F5" stroke-width="5" stroke-linecap="round"/>
+<circle cx="106" cy="194" r="4" fill="#F5F5F5" stroke="#455A64" stroke-width="1.2"/>
+<line x1="106" y1="198" x2="105" y2="226" stroke="#455A64" stroke-width="7" stroke-linecap="round"/><line x1="106" y1="198" x2="105" y2="226" stroke="#F5F5F5" stroke-width="5" stroke-linecap="round"/>
+<line x1="105" y1="228" x2="91" y2="230" stroke="#F5F5F5" stroke-width="4" stroke-linecap="round"/>
+<line x1="127" y1="150" x2="130" y2="192" stroke="#455A64" stroke-width="7" stroke-linecap="round"/><line x1="127" y1="150" x2="130" y2="192" stroke="#F5F5F5" stroke-width="5" stroke-linecap="round"/>
+<circle cx="130" cy="194" r="4" fill="#F5F5F5" stroke="#455A64" stroke-width="1.2"/>
+<line x1="130" y1="198" x2="131" y2="226" stroke="#455A64" stroke-width="7" stroke-linecap="round"/><line x1="130" y1="198" x2="131" y2="226" stroke="#F5F5F5" stroke-width="5" stroke-linecap="round"/>
+<line x1="131" y1="228" x2="145" y2="230" stroke="#F5F5F5" stroke-width="4" stroke-linecap="round"/>
+<line x1="102" y1="42" x2="106" y2="50" stroke="#78909C" stroke-width="1"/><circle cx="106" cy="50" r="2" fill="#78909C"/><text x="98" y="46" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="end">করোটিকা (খুলি)</text><text x="98" y="57" font-size="9.5" fill="#607D8B" font-family="Roboto" text-anchor="end">Skull</text>
+<line x1="64" y1="120" x2="74" y2="124" stroke="#78909C" stroke-width="1"/><circle cx="74" cy="124" r="2" fill="#78909C"/><text x="60" y="124" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="end">হাতের হাড়</text><text x="60" y="135" font-size="9.5" fill="#607D8B" font-family="Roboto" text-anchor="end">Arm bones</text>
+<line x1="232" y1="56" x2="142" y2="83" stroke="#78909C" stroke-width="1"/><circle cx="142" cy="83" r="2" fill="#78909C"/><text x="236" y="60" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কাঁধের হাড়</text><text x="236" y="71" font-size="9.5" fill="#607D8B" font-family="Roboto">Collar bone (clavicle)</text>
+<line x1="232" y1="86" x2="143" y2="100" stroke="#78909C" stroke-width="1"/><circle cx="143" cy="100" r="2" fill="#78909C"/><text x="236" y="90" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">পাঞ্জরাস্থি</text><text x="236" y="101" font-size="9.5" fill="#607D8B" font-family="Roboto">Ribs - guard heart and lungs</text>
+<line x1="232" y1="116" x2="121" y2="112" stroke="#78909C" stroke-width="1"/><circle cx="121" cy="112" r="2" fill="#78909C"/><text x="236" y="120" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মেরুদণ্ড</text><text x="236" y="131" font-size="9.5" fill="#607D8B" font-family="Roboto">Spine (back bone)</text>
+<line x1="232" y1="146" x2="134" y2="142" stroke="#78909C" stroke-width="1"/><circle cx="134" cy="142" r="2" fill="#78909C"/><text x="236" y="150" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">শ্রোণিচক্র</text><text x="236" y="161" font-size="9.5" fill="#607D8B" font-family="Roboto">Pelvis (hip bone)</text>
+<line x1="232" y1="176" x2="128" y2="176" stroke="#78909C" stroke-width="1"/><circle cx="128" cy="176" r="2" fill="#78909C"/><text x="236" y="180" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">উরুর হাড় (ফিমার)</text><text x="236" y="191" font-size="9.5" fill="#607D8B" font-family="Roboto">Femur - the longest bone</text>
+<line x1="232" y1="206" x2="130" y2="214" stroke="#78909C" stroke-width="1"/><circle cx="130" cy="214" r="2" fill="#78909C"/><text x="236" y="210" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">পায়ের হাড়</text><text x="236" y="221" font-size="9.5" fill="#607D8B" font-family="Roboto">Tibia, fibula</text>
+<text x="236" y="232" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">মোট হাড় ২০৬টি (প্রাপ্তবয়স্ক)</text>
+</svg>

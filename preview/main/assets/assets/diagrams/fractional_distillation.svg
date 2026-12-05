@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ভগ্নাংশন পরিশোধন কলাম</text>
+<rect x="96" y="40" width="30" height="30" fill="#BBDEFB" stroke="#78909C" stroke-width="1"/>
+<rect x="96" y="70" width="30" height="30" fill="#B2DFDB" stroke="#78909C" stroke-width="1"/>
+<rect x="96" y="100" width="30" height="30" fill="#FFF9C4" stroke="#78909C" stroke-width="1"/>
+<rect x="96" y="130" width="30" height="30" fill="#FFE0B2" stroke="#78909C" stroke-width="1"/>
+<rect x="96" y="160" width="30" height="30" fill="#FFCCBC" stroke="#78909C" stroke-width="1"/>
+<rect x="86" y="192" width="50" height="14" rx="3" fill="#FF8A65" stroke="#BF360C" stroke-width="1"/>
+<text x="111" y="202" font-size="8" font-weight="bold" fill="#FFFFFF" font-family="NotoSansBengali, Roboto" text-anchor="middle">চুল্লি</text>
+<line x1="30" y1="170" x2="87.0" y2="170.0" stroke="#6D4C41" stroke-width="2.5"/><polygon points="92.0,170.0 85.0,173.5 85.0,166.5" fill="#6D4C41"/>
+<text x="30" y="160" font-size="8.5" font-weight="bold" fill="#5D4037" font-family="NotoSansBengali, Roboto">অপরিশোধিত তেল</text>
+<line x1="126" y1="55" x2="150" y2="55" stroke="#546E7A" stroke-width="2"/>
+<circle cx="150" cy="55" r="2.5" fill="#546E7A"/>
+<line x1="126" y1="85" x2="150" y2="85" stroke="#546E7A" stroke-width="2"/>
+<circle cx="150" cy="85" r="2.5" fill="#546E7A"/>
+<line x1="126" y1="115" x2="150" y2="115" stroke="#546E7A" stroke-width="2"/>
+<circle cx="150" cy="115" r="2.5" fill="#546E7A"/>
+<line x1="126" y1="145" x2="150" y2="145" stroke="#546E7A" stroke-width="2"/>
+<circle cx="150" cy="145" r="2.5" fill="#546E7A"/>
+<line x1="126" y1="175" x2="150" y2="175" stroke="#546E7A" stroke-width="2"/>
+<circle cx="150" cy="175" r="2.5" fill="#546E7A"/>
+<text x="60" y="52" font-size="9" font-weight="bold" fill="#1565C0" font-family="NotoSansBengali, Roboto">ঠান্ডা</text><text x="60" y="64" font-size="9" font-weight="bold" fill="#1565C0" font-family="NotoSansBengali, Roboto">২০°</text>
+<text x="60" y="182" font-size="9" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto">গরম</text><text x="60" y="194" font-size="9" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto">৪০০°</text>
+<line x1="232" y1="46" x2="150" y2="55" stroke="#78909C" stroke-width="1"/><circle cx="150" cy="55" r="2" fill="#78909C"/><text x="236" y="50" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">পেট্রোলিয়াম গ্যাস, গ্যাসোলিন</text><text x="236" y="61" font-size="9.5" fill="#607D8B" font-family="Roboto">Gas, gasoline - under 40°C</text>
+<line x1="232" y1="76" x2="150" y2="85" stroke="#78909C" stroke-width="1"/><circle cx="150" cy="85" r="2" fill="#78909C"/><text x="236" y="80" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কেরোসিন</text><text x="236" y="91" font-size="9.5" fill="#607D8B" font-family="Roboto">Kerosene - jet fuel, 170°C</text>
+<line x1="232" y1="106" x2="150" y2="115" stroke="#78909C" stroke-width="1"/><circle cx="150" cy="115" r="2" fill="#78909C"/><text x="236" y="110" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ডিজেল</text><text x="236" y="121" font-size="9.5" fill="#607D8B" font-family="Roboto">Diesel - 270°C</text>
+<line x1="232" y1="136" x2="150" y2="145" stroke="#78909C" stroke-width="1"/><circle cx="150" cy="145" r="2" fill="#78909C"/><text x="236" y="140" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">লুব্রিকেটিং তেল, মোম</text><text x="236" y="151" font-size="9.5" fill="#607D8B" font-family="Roboto">Lubricating oil, wax</text>
+<line x1="232" y1="166" x2="150" y2="175" stroke="#78909C" stroke-width="1"/><circle cx="150" cy="175" r="2" fill="#78909C"/><text x="236" y="170" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">রিডিম তেল, বিটুমেন</text><text x="236" y="181" font-size="9.5" fill="#607D8B" font-family="Roboto">Residue: bitumen for roads</text>
+<text x="236" y="200" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">তাপমাত্রা কমলে ভারী অংশ তরল হয়ে নিচে</text>
+<text x="236" y="214" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">নামে, হালকা অংশ ওপরে উঠে জমা হয়।</text>
+<text x="236" y="228" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">এটি পদার্থের তাপীয় পৃথকীকরণ</text>
+</svg>

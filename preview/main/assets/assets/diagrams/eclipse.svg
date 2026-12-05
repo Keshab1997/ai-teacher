@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">সূর্যগ্রহণ ও চন্দ্রগ্রহণ</text>
+<text x="8" y="44" font-size="10.5" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto">সূর্যগ্রহণ</text>
+<text x="55" y="56" font-size="9" font-weight="bold" fill="#EF6C00" font-family="NotoSansBengali, Roboto" text-anchor="middle">সূর্য</text>
+<circle cx="55" cy="80" r="20" fill="#FFB300" stroke="#F57F17" stroke-width="1.5"/>
+<line x1="75" y1="72" x2="126" y2="77" stroke="#F9A825" stroke-width="1"/>
+<line x1="75" y1="80" x2="126" y2="80" stroke="#F9A825" stroke-width="1"/>
+<line x1="75" y1="88" x2="126" y2="83" stroke="#F9A825" stroke-width="1"/>
+<polygon points="144,74 221,62 221,98 144,86" fill="#B0BEC5" opacity="0.5"/>
+<circle cx="205" cy="80" r="16" fill="#42A5F5" stroke="#1565C0" stroke-width="1.5"/>
+<polygon points="144,74 205,77 205,83 144,86" fill="#37474F" opacity="0.8"/>
+<circle cx="135" cy="80" r="9" fill="#78909C" stroke="#455A64" stroke-width="1.2"/>
+<text x="8" y="136" font-size="10.5" font-weight="bold" fill="#C62828" font-family="NotoSansBengali, Roboto">চন্দ্রগ্রহণ</text>
+<text x="55" y="148" font-size="9" font-weight="bold" fill="#EF6C00" font-family="NotoSansBengali, Roboto" text-anchor="middle">সূর্য</text>
+<circle cx="55" cy="172" r="20" fill="#FFB300" stroke="#F57F17" stroke-width="1.5"/>
+<line x1="75" y1="164" x2="106" y2="168" stroke="#F9A825" stroke-width="1"/>
+<line x1="75" y1="172" x2="106" y2="172" stroke="#F9A825" stroke-width="1"/>
+<line x1="75" y1="180" x2="106" y2="176" stroke="#F9A825" stroke-width="1"/>
+<polygon points="134,158 225,166 225,178 134,186" fill="#37474F" opacity="0.7"/>
+<circle cx="120" cy="172" r="14" fill="#42A5F5" stroke="#1565C0" stroke-width="1.5"/>
+<circle cx="200" cy="172" r="9" fill="#78909C" stroke="#B0BEC5" stroke-width="1.2"/>
+<line x1="232" y1="56" x2="135" y2="70" stroke="#78909C" stroke-width="1"/><circle cx="135" cy="70" r="2" fill="#78909C"/><text x="236" y="60" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">চাঁদ - মাঝখানে</text><text x="236" y="71" font-size="9.5" fill="#607D8B" font-family="Roboto">Moon in between</text>
+<line x1="232" y1="88" x2="221" y2="82" stroke="#78909C" stroke-width="1"/><circle cx="221" cy="82" r="2" fill="#78909C"/><text x="236" y="92" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">পৃথিবী</text><text x="236" y="103" font-size="9.5" fill="#607D8B" font-family="Roboto">Earth</text>
+<line x1="232" y1="120" x2="160" y2="172" stroke="#78909C" stroke-width="1"/><circle cx="160" cy="172" r="2" fill="#78909C"/><text x="236" y="124" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ছায়া (umbra)</text><text x="236" y="135" font-size="9.5" fill="#607D8B" font-family="Roboto">the dark shadow</text>
+<line x1="232" y1="146" x2="196" y2="165" stroke="#78909C" stroke-width="1"/><circle cx="196" cy="165" r="2" fill="#78909C"/><text x="236" y="150" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">চাঁদ ছায়ায়</text><text x="236" y="161" font-size="9.5" fill="#607D8B" font-family="Roboto">Moon in Earth's shadow</text>
+<text x="236" y="186" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">সূর্যগ্রহণ: পৃথিবীতে পড়ে চাঁদের ছায়া</text>
+<text x="236" y="199" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">চন্দ্রগ্রহণ: চাঁদ পৃথিবীর ছায়ায় ঢাকে</text>
+</svg>

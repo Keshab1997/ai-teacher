@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">জোয়ার ও ভাটা</text>
+<ellipse cx="120.0" cy="122.0" rx="64" ry="40" fill="#90CAF9" opacity="0.55" stroke="#42A5F5" stroke-width="1"/>
+<circle cx="120.0" cy="122.0" r="40" fill="#A5D6A7" stroke="#2E7D32" stroke-width="1.5"/>
+<path d="M100,104 C 108,96 122,98 124,108 C 126,118 110,122 102,116 Z" fill="#66BB6A"/>
+<path d="M128,130 C 138,128 146,138 140,146 C 134,152 124,146 124,138 Z" fill="#66BB6A"/>
+<circle cx="212" cy="122" r="9" fill="#BDBDBD" stroke="#757575" stroke-width="1.2"/>
+<circle cx="22" cy="122" r="10" fill="#FFB300" stroke="#F57F17" stroke-width="1.2"/>
+<line x1="35.0" y1="122.0" x2="40.0" y2="122.0" stroke="#F9A825" stroke-width="1.3"/>
+<line x1="31.2" y1="112.8" x2="34.7" y2="109.3" stroke="#F9A825" stroke-width="1.3"/>
+<line x1="22.0" y1="109.0" x2="22.0" y2="104.0" stroke="#F9A825" stroke-width="1.3"/>
+<line x1="12.8" y1="112.8" x2="9.3" y2="109.3" stroke="#F9A825" stroke-width="1.3"/>
+<line x1="9.0" y1="122.0" x2="4.0" y2="122.0" stroke="#F9A825" stroke-width="1.3"/>
+<line x1="12.8" y1="131.2" x2="9.3" y2="134.7" stroke="#F9A825" stroke-width="1.3"/>
+<line x1="22.0" y1="135.0" x2="22.0" y2="140.0" stroke="#F9A825" stroke-width="1.3"/>
+<line x1="31.2" y1="131.2" x2="34.7" y2="134.7" stroke="#F9A825" stroke-width="1.3"/>
+<line x1="186" y1="122" x2="193.0" y2="122.0" stroke="#C62828" stroke-width="2"/><polygon points="198.0,122.0 191.0,125.5 191.0,118.5" fill="#C62828"/>
+<text x="176" y="86" font-size="10" font-weight="bold" fill="#1565C0" font-family="NotoSansBengali, Roboto" text-anchor="middle">জোয়ার</text>
+<text x="64" y="86" font-size="10" font-weight="bold" fill="#1565C0" font-family="NotoSansBengali, Roboto" text-anchor="middle">জোয়ার</text>
+<text x="120" y="70" font-size="9.5" font-weight="bold" fill="#5E35B1" font-family="NotoSansBengali, Roboto" text-anchor="middle">ভাটা</text>
+<text x="120" y="184" font-size="9.5" font-weight="bold" fill="#5E35B1" font-family="NotoSansBengali, Roboto" text-anchor="middle">ভাটা</text>
+<text x="212" y="146" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">চাঁদ</text>
+<text x="22" y="150" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">সূর্য</text>
+<text x="120" y="112" font-size="10" font-weight="bold" fill="#1B5E20" font-family="NotoSansBengali, Roboto" text-anchor="middle">পৃথিবী</text>
+<line x1="232" y1="46" x2="218" y2="118" stroke="#78909C" stroke-width="1"/><circle cx="218" cy="118" r="2" fill="#78909C"/><text x="236" y="50" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">চাঁদ</text><text x="236" y="61" font-size="9.5" fill="#607D8B" font-family="Roboto">Moon - the main cause of tides</text>
+<line x1="232" y1="76" x2="180" y2="112" stroke="#78909C" stroke-width="1"/><circle cx="180" cy="112" r="2" fill="#78909C"/><text x="236" y="80" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">জোয়ার</text><text x="236" y="91" font-size="9.5" fill="#607D8B" font-family="Roboto">High tide - nearest and farthest</text>
+<line x1="232" y1="106" x2="148" y2="86" stroke="#78909C" stroke-width="1"/><circle cx="148" cy="86" r="2" fill="#78909C"/><text x="236" y="110" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ভাটা</text><text x="236" y="121" font-size="9.5" fill="#607D8B" font-family="Roboto">Low tide - at the two sides</text>
+<line x1="232" y1="136" x2="30" y2="116" stroke="#78909C" stroke-width="1"/><circle cx="30" cy="116" r="2" fill="#78909C"/><text x="236" y="140" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">সূর্য</text><text x="236" y="151" font-size="9.5" fill="#607D8B" font-family="Roboto">Sun - smaller pull; spring and neap</text>
+<text x="236" y="170" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">কারণ: চাঁদের মাধ্যাকর্ষণ জলকে টেনে ফোলায়</text>
+<text x="236" y="184" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">পৃথিবী ঘোরে - দিনে ২ বার জোয়ার ২ বার ভাটা</text>
+<text x="236" y="198" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">পর্যায়কাল: ২৪ ঘণ্টা ৫২ মিনিট</text>
+<text x="236" y="212" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">বড় জোয়ার: অমাবস্যা ও পূর্ণিমায় (এক রেখায়)</text>
+<text x="236" y="226" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">ছোট জোয়ার: অষ্টমীতে (সমকোণে)</text>
+</svg>

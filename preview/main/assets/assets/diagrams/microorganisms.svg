@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">অণুজীব: ব্যাকটেরিয়া ও ব্যাকটেরিওফাজ</text>
+<path d="M30,80 C 22,72 16,90 8,80" fill="none" stroke="#2E7D32" stroke-width="1.5"/>
+<rect x="30" y="60" width="100" height="40" rx="20" fill="#A5D6A7" stroke="#2E7D32" stroke-width="2"/>
+<rect x="35" y="65" width="90" height="30" rx="15" fill="#E8F5E9" stroke="#66BB6A" stroke-width="1"/>
+<path d="M62,76 C 66,66 86,68 84,80 C 82,92 64,90 66,80 C 68,74 78,76 76,82" fill="none" stroke="#6A1B9A" stroke-width="2"/>
+<circle cx="48" cy="72" r="1.8" fill="#2E7D32"/>
+<circle cx="100" cy="72" r="1.8" fill="#2E7D32"/>
+<circle cx="106" cy="86" r="1.8" fill="#2E7D32"/>
+<circle cx="52" cy="88" r="1.8" fill="#2E7D32"/>
+<circle cx="94" cy="90" r="1.8" fill="#2E7D32"/>
+<circle cx="72" cy="70" r="1.8" fill="#2E7D32"/>
+<text x="80" y="50" font-size="10.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">ব্যাকটেরিয়া</text>
+<text x="20" y="116" font-size="8.5" font-weight="bold" fill="#2E7D32" font-family="NotoSansBengali, Roboto" text-anchor="middle">ফ্লাজেলা</text>
+<polygon points="70,132 86,142 86,160 70,170 54,160 54,142" fill="#CE93D8" stroke="#5E35B1" stroke-width="1.5"/>
+<rect x="64" y="170" width="12" height="4" fill="#5E35B1"/>
+<path d="M64,176 L76,180 L64,184 L76,188 L64,192 L76,196 L64,200 L76,204" fill="none" stroke="#5E35B1" stroke-width="1.5"/>
+<line x1="56" y1="206" x2="84" y2="206" stroke="#5E35B1" stroke-width="3"/>
+<line x1="58" y1="206" x2="46" y2="222" stroke="#5E35B1" stroke-width="1.5"/>
+<line x1="82" y1="206" x2="94" y2="222" stroke="#5E35B1" stroke-width="1.5"/>
+<line x1="66" y1="206" x2="60" y2="224" stroke="#5E35B1" stroke-width="1.5"/>
+<line x1="74" y1="206" x2="80" y2="224" stroke="#5E35B1" stroke-width="1.5"/>
+<text x="70" y="126" font-size="10.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">ব্যাকটেরিওফাজ</text>
+<text x="104" y="236" font-size="9" fill="#546E7A" font-family="NotoSansBengali, Roboto">আকারে গোলাকার, দণ্ডাকার, পেঁচানো</text>
+<line x1="232" y1="46" x2="128" y2="70" stroke="#78909C" stroke-width="1"/><circle cx="128" cy="70" r="2" fill="#78909C"/><text x="236" y="50" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ব্যাকটেরিয়া</text><text x="236" y="61" font-size="9.5" fill="#607D8B" font-family="Roboto">one-celled, no nucleus</text>
+<line x1="232" y1="72" x2="120" y2="66" stroke="#78909C" stroke-width="1"/><circle cx="120" cy="66" r="2" fill="#78909C"/><text x="236" y="76" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কোষপ্রাচীর ও কোষঝিল্লি</text><text x="236" y="87" font-size="9.5" fill="#607D8B" font-family="Roboto">Cell wall and membrane</text>
+<line x1="232" y1="98" x2="84" y2="80" stroke="#78909C" stroke-width="1"/><circle cx="84" cy="80" r="2" fill="#78909C"/><text x="236" y="102" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">নিউক্লিয়োটিড (DNA)</text><text x="236" y="113" font-size="9.5" fill="#607D8B" font-family="Roboto">Nucleoid - a ring of DNA</text>
+<line x1="232" y1="124" x2="14" y2="80" stroke="#78909C" stroke-width="1"/><circle cx="14" cy="80" r="2" fill="#78909C"/><text x="236" y="128" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ফ্লাজেলা ও রাইবোজোম</text><text x="236" y="139" font-size="9.5" fill="#607D8B" font-family="Roboto">Flagella for moving</text>
+<line x1="232" y1="156" x2="86" y2="150" stroke="#78909C" stroke-width="1"/><circle cx="86" cy="150" r="2" fill="#78909C"/><text x="236" y="160" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ব্যাকটেরিওফাজ</text><text x="236" y="171" font-size="9.5" fill="#607D8B" font-family="Roboto">A virus that infects bacteria</text>
+<line x1="232" y1="182" x2="76" y2="192" stroke="#78909C" stroke-width="1"/><circle cx="76" cy="192" r="2" fill="#78909C"/><text x="236" y="186" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">লেজ ও লেজের আঁশ</text><text x="236" y="197" font-size="9.5" fill="#607D8B" font-family="Roboto">Tail and fibres - like a syringe</text>
+<text x="236" y="214" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">ভাইরাস কোষ ছাড়া বাঁচে না, নিজে বাড়ে না</text>
+<text x="236" y="228" font-size="9.5" fill="#546E7A" font-family="NotoSansBengali, Roboto">উপকার: দই, অ্যান্টিবায়োটিক। অপকার: কলেরা, টিবি</text>
+</svg>
