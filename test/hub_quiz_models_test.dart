@@ -264,7 +264,8 @@ void main() {
           ]));
       expect(isHubQuizIntent(bn.last.prompt), isTrue);
       final bnQuizTurn = hubQuickReplies(bn: true, turnHasQuiz: true);
-      expect(bnQuizTurn.length, 3);
+      expect(bnQuizTurn.length, 4);
+      expect(bnQuizTurn.map((r) => r.label), contains('📊 ছবি দাও'));
       expect(bnQuizTurn.any((r) => r.label.contains('Quiz')), isFalse);
       final en = hubQuickReplies(bn: false, turnHasQuiz: false);
       expect(
@@ -273,6 +274,7 @@ void main() {
             'Explain simpler',
             'Give an example',
             'Exam tip',
+            '📊 Draw it',
             '🎮 Quiz me'
           ]));
       expect(isHubQuizIntent(en.last.prompt), isTrue);

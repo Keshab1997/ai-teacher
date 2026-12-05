@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ai_teacher/chat_studio/hub_chat_engine.dart';
 import 'package:ai_teacher/chat_studio/hub_chat_models.dart';
+import 'package:ai_teacher/chat_studio/hub_diagram_models.dart';
 import 'package:ai_teacher/chat_studio/hub_quiz_models.dart';
 import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/profile_screen.dart';
@@ -328,6 +329,29 @@ final List<Shot> shots = <Shot>[
     },
     build: () => const ChatStudioScreen(),
   ),
+  // Madam's answer with a picture: the photosynthesis flow she drew from
+  // the JSON block (inputs → steps → outputs, note underneath), with the
+  // 📊 chip among the follow-ups.
+  Shot(
+    name: 'chat_diagram_bangla',
+    dark: false,
+    preferences: <String, Object>{
+      'ai_teacher_hub_sessions_v1':
+          jsonEncode(<Object>[_chatDiagramShotSession().toJson()]),
+    },
+    build: () => const ChatStudioScreen(),
+  ),
+  // A ready-made textbook drawing: the student asked about the plant cell
+  // and Madam picked the bundled picture by id.
+  Shot(
+    name: 'chat_diagram_library_bangla',
+    dark: false,
+    preferences: <String, Object>{
+      'ai_teacher_hub_sessions_v1':
+          jsonEncode(<Object>[_chatDiagramLibraryShotSession().toJson()]),
+    },
+    build: () => const ChatStudioScreen(),
+  ),
   Shot(
     name: 'settings',
     build: () => SettingsScreen(
@@ -339,6 +363,85 @@ final List<Shot> shots = <Shot>[
 ];
 
 /// In-memory services for offline screenshot rendering.
+/// A saved session whose answer carries a flow diagram: what the student
+/// sees after asking for the picture.
+HubChatSession _chatDiagramShotSession() {
+  final now = DateTime(2026, 12, 5, 10, 2);
+  final asked = now.subtract(const Duration(minutes: 1));
+  return HubChatSession(
+    id: 'shot-diagram',
+    title: 'সালোকসংশ্লেষণ',
+    subject: 'Science',
+    createdAt: asked,
+    updatedAt: now,
+    messages: <HubChatTurn>[
+      HubChatTurn(
+        id: 'shot-diagram-q',
+        role: HubTurnRole.user,
+        content: 'সালোকসংশ্লেষণ কী? ছবি দিয়ে দেখাও।',
+        createdAt: asked,
+      ),
+      HubChatTurn(
+        id: 'shot-diagram-a',
+        role: HubTurnRole.assistant,
+        content:
+            'সালোকসংশ্লেষণ হলো সবুজ উদ্ভিদের সূর্যালোকের সাহায্যে খাদ্য তৈরির '
+            'প্রক্রিয়া। পাতার ক্লোরোফিল আলো শোষণ করে, আর জল ও কার্বন ডাই-অক্সাইড '
+            'থেকে গ্লুকোজ বানায় — সাথে বেরিয়ে যায় অক্সিজেন।',
+        createdAt: now,
+        meta: const HubTurnMeta(model: 'gemini-test'),
+        diagram: HubDiagram.parseJson(
+                '{"kind":"flow","title":"সালোকসংশ্লেষণ প্রক্রিয়া",'
+                '"inputs":[{"label":"জল (H₂O)","sub":"শিকড় থেকে আসে"},'
+                '{"label":"কার্বন ডাই-অক্সাইড","sub":"বাতাস থেকে আসে"}],'
+                '"steps":[{"label":"ক্লোরোপ্লাস্ট","sub":"পাতার সবুজ অংশ"},'
+                '{"label":"ক্লোরোফিল + সূর্যালোক","sub":"আলোর শক্তি শোষণ"}],'
+                '"outputs":[{"label":"গ্লুকোজ","sub":"উদ্ভিদের খাদ্য"},'
+                '{"label":"অক্সিজেন (O₂)","sub":"বাতাসে ছাড়ে"}],'
+                '"note":"সূর্যালোক থাকলেই সবুজ পাতায় খাদ্য তৈরি হয় — এটাই সালোকসংশ্লেষণ।"}') ??
+            const HubDiagram(kind: HubDiagramKind.flow, title: 'সালোকসংশ্লেষণ'),
+        replies: hubQuickReplies(bn: true, turnHasQuiz: false),
+      ),
+    ],
+  );
+}
+
+/// The same question about the plant cell, answered with the bundled drawing.
+HubChatSession _chatDiagramLibraryShotSession() {
+  final now = DateTime(2026, 12, 5, 10, 6);
+  final asked = now.subtract(const Duration(minutes: 1));
+  return HubChatSession(
+    id: 'shot-diagram-library',
+    title: 'উদ্ভিদ কোষ',
+    subject: 'Science',
+    createdAt: asked,
+    updatedAt: now,
+    messages: <HubChatTurn>[
+      HubChatTurn(
+        id: 'shot-diagram-lib-q',
+        role: HubTurnRole.user,
+        content: 'উদ্ভিদ কোষের গঠন বোঝাও',
+        createdAt: asked,
+      ),
+      HubChatTurn(
+        id: 'shot-diagram-lib-a',
+        role: HubTurnRole.assistant,
+        content: 'উদ্ভিদ কোষের চারপাশে মোটা কোষপ্রাচীর থাকে, ভেতরে কোষঝিল্লি। '
+            'মাঝখানে বড় ভ্যাকুওল, আর সবুজ ক্লোরোপ্লাস্টেই সালোকসংশ্লেষণ হয়। '
+            'ছবিতে অংশগুলো দেখে নাও।',
+        createdAt: now,
+        meta: const HubTurnMeta(model: 'gemini-test'),
+        diagram: HubDiagram.parseJson('{"kind":"library","id":"plant_cell"}') ??
+            const HubDiagram(
+                kind: HubDiagramKind.library,
+                title: 'উদ্ভিদ কোষের গঠন',
+                libraryId: 'plant_cell'),
+        replies: hubQuickReplies(bn: true, turnHasQuiz: false),
+      ),
+    ],
+  );
+}
+
 /// The login screen in Bangla, which is the default for the home market and the
 /// layout most likely to overflow: Bangla strings run longer than English.
 class _BanglaLoginShot extends StatelessWidget {

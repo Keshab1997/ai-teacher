@@ -431,12 +431,15 @@ void main() {
 
     expect(find.byKey(const ValueKey<String>('studio-quick-replies')),
         findsOneWidget);
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 5; i++) {
       expect(find.byKey(ValueKey<String>('studio-quick-reply-$i')),
           findsOneWidget);
     }
+    expect(find.byKey(const ValueKey<String>('studio-quick-reply-5')),
+        findsNothing);
     expect(find.text('আরও সহজ করো'), findsOneWidget);
     expect(find.text('উদাহরণ দাও'), findsOneWidget);
+    expect(find.text('📊 ছবি দাও'), findsOneWidget);
     expect(find.text('পরীক্ষার টিপস'), findsOneWidget);
 
     // The quiz chip is one JSON call → a card, not a streamed reply.

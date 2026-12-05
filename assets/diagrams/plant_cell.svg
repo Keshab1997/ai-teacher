@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<rect x="15" y="28" width="195" height="186" rx="18" fill="#C8E6C9" stroke="#2E7D32" stroke-width="5"/>
+<rect x="22" y="35" width="181" height="172" rx="14" fill="#F1F8E9" stroke="#66BB6A" stroke-width="1.5"/>
+<ellipse cx="150" cy="95" rx="38" ry="32" fill="#E3F2FD" stroke="#42A5F5" stroke-width="1.5"/>
+<circle cx="68" cy="118" r="24" fill="#D1C4E9" stroke="#5E35B1" stroke-width="1.5"/>
+<circle cx="68" cy="118" r="8" fill="#9575CD"/>
+<g fill="#81C784" stroke="#2E7D32" stroke-width="1.2">
+<ellipse cx="45" cy="58" rx="14" ry="7" transform="rotate(-20 45 58)"/>
+<ellipse cx="176" cy="166" rx="14" ry="7" transform="rotate(25 176 166)"/>
+<ellipse cx="44" cy="182" rx="14" ry="7" transform="rotate(15 44 182)"/>
+<ellipse cx="122" cy="190" rx="14" ry="7" transform="rotate(-10 122 190)"/>
+<ellipse cx="186" cy="52" rx="14" ry="7" transform="rotate(30 186 52)"/>
+</g>
+<g fill="#FFCCBC" stroke="#D84315" stroke-width="1.2">
+<ellipse cx="120" cy="145" rx="12" ry="6"/>
+<ellipse cx="58" cy="163" rx="12" ry="6" transform="rotate(-30 58 163)"/>
+</g>
+<text x="60" y="18" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">উদ্ভিদ কোষ</text>
+<line x1="232" y1="36" x2="212" y2="62" stroke="#78909C" stroke-width="1"/><circle cx="212" cy="62" r="2" fill="#78909C"/><text x="236" y="40" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কোষপ্রাচীর</text><text x="236" y="51" font-size="9.5" fill="#607D8B" font-family="Roboto">Cell wall</text>
+<line x1="232" y1="60" x2="203" y2="80" stroke="#78909C" stroke-width="1"/><circle cx="203" cy="80" r="2" fill="#78909C"/><text x="236" y="64" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কোষঝিল্লি</text><text x="236" y="75" font-size="9.5" fill="#607D8B" font-family="Roboto">Cell membrane</text>
+<line x1="232" y1="84" x2="188" y2="95" stroke="#78909C" stroke-width="1"/><circle cx="188" cy="95" r="2" fill="#78909C"/><text x="236" y="88" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ভ্যাকুওল</text><text x="236" y="99" font-size="9.5" fill="#607D8B" font-family="Roboto">Vacuole</text>
+<line x1="232" y1="108" x2="187" y2="162" stroke="#78909C" stroke-width="1"/><circle cx="187" cy="162" r="2" fill="#78909C"/><text x="236" y="112" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ক্লোরোপ্লাস্ট</text><text x="236" y="123" font-size="9.5" fill="#607D8B" font-family="Roboto">Chloroplast</text>
+<line x1="232" y1="132" x2="150" y2="150" stroke="#78909C" stroke-width="1"/><circle cx="150" cy="150" r="2" fill="#78909C"/><text x="236" y="136" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">সাইটোপ্লাজম</text><text x="236" y="147" font-size="9.5" fill="#607D8B" font-family="Roboto">Cytoplasm</text>
+<line x1="232" y1="156" x2="130" y2="145" stroke="#78909C" stroke-width="1"/><circle cx="130" cy="145" r="2" fill="#78909C"/><text x="236" y="160" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মাইটোকন্ড্রিয়া</text><text x="236" y="171" font-size="9.5" fill="#607D8B" font-family="Roboto">Mitochondria</text>
+<line x1="232" y1="180" x2="92" y2="118" stroke="#78909C" stroke-width="1"/><circle cx="92" cy="118" r="2" fill="#78909C"/><text x="236" y="184" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">নিউক্লিয়াস</text><text x="236" y="195" font-size="9.5" fill="#607D8B" font-family="Roboto">Nucleus</text>
+</svg>

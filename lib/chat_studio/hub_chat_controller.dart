@@ -14,6 +14,8 @@ import '../services/scan_store.dart';
 import '../services/study_progress.dart';
 import '../services/subject_catalog.dart';
 import 'hub_chat_engine.dart';
+import 'hub_diagram_models.dart';
+import '../services/hub_diagram_library.dart';
 import 'hub_chat_models.dart';
 import 'hub_quiz_models.dart';
 
@@ -1395,6 +1397,9 @@ class HubChatStudioController extends ChangeNotifier {
     final subjLine = _activeSubject.isEmpty ? '' : '\nSubject: $_activeSubject';
     final baseSystem = <String>[
       TeacherPrompts.system(langCode),
+      // How to ask for a picture; the app draws it. Sits in the cached
+      // prefix of the system prompt, so it costs little on later turns.
+      hubDiagramProtocolBlock(),
       if (studentCtx.isNotEmpty) studentCtx,
       if (subjLine.isNotEmpty) subjLine.trim(),
     ].join('\n');
@@ -1495,7 +1500,11 @@ class HubChatStudioController extends ChangeNotifier {
           } else if (event.isDelta) {
             ttftMs ??= DateTime.now().difference(startedAt).inMilliseconds;
             streamedText = event.accumulatedText;
-            _replaceTurn(assistantId, (t) => t.copyWith(content: streamedText));
+            // The picture block is kept out of sight while it streams in.
+            _replaceTurn(
+              assistantId,
+              (t) => t.copyWith(content: HubDiagram.extract(streamedText).text),
+            );
           } else if (event.isDone) {
             final res = event.response;
             final finalText = (res?.text.isNotEmpty == true
@@ -1534,9 +1543,15 @@ class HubChatStudioController extends ChangeNotifier {
                 cacheSavedTokens: cacheSaved,
               ),
             );
+            final picture = _pictureFor(finalText, cleanPrompt);
             _replaceTurn(
               assistantId,
-              (t) => t.copyWith(content: finalText, meta: finalMeta),
+              (t) => t.copyWith(
+                content: picture.text,
+                meta: finalMeta,
+                apiText: picture.apiText,
+                diagram: picture.diagram,
+              ),
             );
           }
         },
@@ -1581,11 +1596,14 @@ class HubChatStudioController extends ChangeNotifier {
         ecoMode: _ecoMode,
         modelTier: _modelTier,
       );
+      final picture = _pictureFor(res.text, cleanPrompt);
       final finalTurn = HubChatTurn(
         id: assistantId,
         role: HubTurnRole.assistant,
-        content: res.text.trim(),
+        content: picture.text,
+        apiText: picture.apiText,
         createdAt: DateTime.now(),
+        diagram: picture.diagram,
         meta: HubTurnMeta(
           provider: res.provider,
           model: res.model,
@@ -1619,6 +1637,36 @@ class HubChatStudioController extends ChangeNotifier {
       _sending = false;
       _safeNotify();
     }
+  }
+
+  /// The reply without its picture block, the picture itself (Madam's own
+  /// drawing, else a ready-made one that matches the student's question), and
+  /// what the model is told back about it on later turns.
+  ({String text, HubDiagram? diagram, String? apiText}) _pictureFor(
+    String raw,
+    String studentQuestion,
+  ) {
+    final extracted = HubDiagram.extract(raw);
+    var diagram = extracted.diagram;
+    if (diagram == null && studentQuestion.trim().isNotEmpty) {
+      final entry = HubDiagramLibrary.match(studentQuestion);
+      if (entry != null) {
+        diagram = HubDiagram(
+          kind: HubDiagramKind.library,
+          title: isBanglaResolver() ? entry.titleBn : entry.titleEn,
+          libraryId: entry.id,
+        );
+      }
+    }
+    if (diagram == null) {
+      return (text: extracted.text, diagram: null, apiText: null);
+    }
+    return (
+      text: extracted.text,
+      diagram: diagram,
+      apiText: '${extracted.text}\n\n[A picture was shown to the student: '
+          '${diagram.apiSummary()}. Do not describe it again unless asked.]',
+    );
   }
 
   String _friendlyError(Object error) {

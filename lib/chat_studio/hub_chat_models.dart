@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 
+import 'hub_diagram_models.dart';
 import 'hub_quiz_models.dart';
 
 /// Categories for persistent Long-Term AI Memories (matching `ai_key_hub`).
@@ -239,6 +240,7 @@ class HubChatTurn {
     this.meta,
     this.quiz,
     this.replies = const <HubQuickReply>[],
+    this.diagram,
   });
 
   final String id;
@@ -252,6 +254,9 @@ class HubChatTurn {
   final HubQuizState? quiz;
   final List<HubQuickReply> replies;
 
+  /// The picture Madam drew with this answer, if any.
+  final HubDiagram? diagram;
+
   HubChatTurn copyWith({
     String? content,
     String? apiText,
@@ -259,6 +264,8 @@ class HubChatTurn {
     HubTurnMeta? meta,
     HubQuizState? quiz,
     List<HubQuickReply>? replies,
+    HubDiagram? diagram,
+    bool clearDiagram = false,
   }) {
     return HubChatTurn(
       id: id,
@@ -271,6 +278,7 @@ class HubChatTurn {
       meta: meta ?? this.meta,
       quiz: quiz ?? this.quiz,
       replies: replies ?? this.replies,
+      diagram: clearDiagram ? null : (diagram ?? this.diagram),
     );
   }
 
@@ -283,6 +291,7 @@ class HubChatTurn {
         'created_at': createdAt.toIso8601String(),
         if (meta != null) 'meta': meta!.toJson(),
         if (quiz != null) 'quiz': quiz!.toJson(),
+        if (diagram != null) 'diagram': diagram!.toJson(),
         if (replies.isNotEmpty)
           'replies': replies
               .map((r) =>
@@ -305,6 +314,10 @@ class HubChatTurn {
       quiz: json['quiz'] is Map<String, dynamic>
           ? HubQuizState.fromJson(
               Map<String, dynamic>.from(json['quiz'] as Map))
+          : null,
+      diagram: json['diagram'] is Map<String, dynamic>
+          ? HubDiagram.fromJson(
+              Map<String, dynamic>.from(json['diagram'] as Map))
           : null,
       replies: (json['replies'] is List ? json['replies'] as List : const [])
           .whereType<Map<Object?, Object?>>()

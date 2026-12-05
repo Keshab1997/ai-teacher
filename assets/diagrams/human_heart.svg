@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+
+
+<path d="M95 75 C 95 35, 60 30, 60 50" fill="none" stroke="#1565C0" stroke-width="12" stroke-linecap="round"/>
+<path d="M140 75 C 140 40, 100 25, 85 35" fill="none" stroke="#3949AB" stroke-width="10" stroke-linecap="round"/>
+<path d="M200 75 C 200 30, 265 25, 265 60" fill="none" stroke="#C62828" stroke-width="11" stroke-linecap="round"/>
+<path d="M230 80 C 250 60, 285 55, 300 70" fill="none" stroke="#E53935" stroke-width="8" stroke-linecap="round"/>
+<path d="M170 70 C 130 25, 45 45, 45 115 C 45 170, 120 205, 170 222 C 220 205, 295 170, 295 115 C 295 45, 210 25, 170 70 Z" fill="#FFEBEE" stroke="#B71C1C" stroke-width="3"/>
+<path d="M62 110 C 62 72, 110 62, 165 90 L 165 128 L 70 128 Z" fill="#BBDEFB" stroke="#1565C0" stroke-width="1.5"/>
+<path d="M175 90 C 230 62, 280 72, 280 110 L 272 128 L 175 128 Z" fill="#FFCDD2" stroke="#C62828" stroke-width="1.5"/>
+<path d="M70 136 L 165 136 L 165 208 C 110 195, 75 170, 70 136 Z" fill="#90CAF9" stroke="#1565C0" stroke-width="1.5"/>
+<path d="M175 136 L 272 136 C 268 172, 230 198, 175 208 Z" fill="#EF9A9A" stroke="#C62828" stroke-width="1.5"/>
+<line x1="170" y1="78" x2="170" y2="214" stroke="#B71C1C" stroke-width="3"/>
+<line x1="75" y1="132" x2="165" y2="132" stroke="#37474F" stroke-width="2" stroke-dasharray="4 3"/>
+<line x1="175" y1="132" x2="270" y2="132" stroke="#37474F" stroke-width="2" stroke-dasharray="4 3"/>
+<line x1="100" y1="100" x2="113.6" y2="145.2" stroke="#1565C0" stroke-width="2"/><polygon points="115.0,150.0 109.6,144.3 116.3,142.3" fill="#1565C0"/>
+<line x1="240" y1="100" x2="226.4" y2="145.2" stroke="#C62828" stroke-width="2"/><polygon points="225.0,150.0 223.7,142.3 230.4,144.3" fill="#C62828"/>
+<line x1="120" y1="175" x2="146.2" y2="153.2" stroke="#1565C0" stroke-width="2"/><polygon points="150.0,150.0 146.9,157.2 142.4,151.8" fill="#1565C0"/>
+<line x1="220" y1="175" x2="203.1" y2="153.9" stroke="#C62828" stroke-width="2"/><polygon points="200.0,150.0 207.1,153.3 201.6,157.7" fill="#C62828"/>
+<text x="135" y="18" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মানব হৃদপিণ্ড</text>
+<line x1="296" y1="36" x2="60" y2="45" stroke="#78909C" stroke-width="1"/><circle cx="60" cy="45" r="2" fill="#78909C"/><text x="300" y="40" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মহাশিরা (দেহ থেকে)</text><text x="300" y="51" font-size="9.5" fill="#607D8B" font-family="Roboto">Vena cava</text>
+<line x1="296" y1="62" x2="95" y2="38" stroke="#78909C" stroke-width="1"/><circle cx="95" cy="38" r="2" fill="#78909C"/><text x="300" y="66" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ফুসফুসীয় ধমনী</text><text x="300" y="77" font-size="9.5" fill="#607D8B" font-family="Roboto">Pulmonary artery</text>
+<line x1="296" y1="88" x2="262" y2="36" stroke="#78909C" stroke-width="1"/><circle cx="262" cy="36" r="2" fill="#78909C"/><text x="300" y="92" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মহাধমনী (দেহে যায়)</text><text x="300" y="103" font-size="9.5" fill="#607D8B" font-family="Roboto">Aorta</text>
+<line x1="296" y1="114" x2="300" y2="70" stroke="#78909C" stroke-width="1"/><circle cx="300" cy="70" r="2" fill="#78909C"/><text x="300" y="118" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ফুসফুসীয় শিরা</text><text x="300" y="129" font-size="9.5" fill="#607D8B" font-family="Roboto">Pulmonary vein</text>
+<line x1="296" y1="140" x2="120" y2="110" stroke="#78909C" stroke-width="1"/><circle cx="120" cy="110" r="2" fill="#78909C"/><text x="300" y="144" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ডান অলিন্দ</text><text x="300" y="155" font-size="9.5" fill="#607D8B" font-family="Roboto">Right atrium</text>
+<line x1="296" y1="166" x2="230" y2="110" stroke="#78909C" stroke-width="1"/><circle cx="230" cy="110" r="2" fill="#78909C"/><text x="300" y="170" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বাম অলিন্দ</text><text x="300" y="181" font-size="9.5" fill="#607D8B" font-family="Roboto">Left atrium</text>
+<line x1="296" y1="192" x2="115" y2="170" stroke="#78909C" stroke-width="1"/><circle cx="115" cy="170" r="2" fill="#78909C"/><text x="300" y="196" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ডান নিলয়</text><text x="300" y="207" font-size="9.5" fill="#607D8B" font-family="Roboto">Right ventricle</text>
+<line x1="296" y1="218" x2="225" y2="170" stroke="#78909C" stroke-width="1"/><circle cx="225" cy="170" r="2" fill="#78909C"/><text x="300" y="222" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বাম নিলয়</text><text x="300" y="233" font-size="9.5" fill="#607D8B" font-family="Roboto">Left ventricle</text>
+<text x="10" y="232" font-size="10" font-weight="bold" fill="#546E7A" font-family="NotoSansBengali, Roboto">নীল = বিশুদ্ধ রক্ত, লাল = বিশুদ্ধ রক্ত</text>
+</svg>

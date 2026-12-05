@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<path d="M180 232 C 178 200, 182 185, 180 172" fill="none" stroke="#558B2F" stroke-width="6" stroke-linecap="round"/>
+<ellipse cx="180" cy="172" rx="14" ry="8" fill="#8BC34A" stroke="#33691E" stroke-width="1.5"/>
+<path d="M180 170 C 150 160, 140 140, 150 128 C 165 135, 178 150, 180 170 Z" fill="#A5D6A7" stroke="#33691E" stroke-width="1.5" transform="rotate(-40 180 170)"/>
+<path d="M180 170 C 150 160, 140 140, 150 128 C 165 135, 178 150, 180 170 Z" fill="#A5D6A7" stroke="#33691E" stroke-width="1.5" transform="rotate(-15 180 170)"/>
+<path d="M180 170 C 150 160, 140 140, 150 128 C 165 135, 178 150, 180 170 Z" fill="#A5D6A7" stroke="#33691E" stroke-width="1.5" transform="rotate(15 180 170)"/>
+<path d="M180 170 C 150 160, 140 140, 150 128 C 165 135, 178 150, 180 170 Z" fill="#A5D6A7" stroke="#33691E" stroke-width="1.5" transform="rotate(40 180 170)"/>
+<path d="M180 165 C 120 140, 110 70, 160 50 C 175 45, 180 60, 180 70 C 180 60, 185 45, 200 50 C 250 70, 240 140, 180 165 Z" fill="#F8BBD0" stroke="#C2185B" stroke-width="1.5" transform="rotate(-70 180 168)"/>
+<path d="M180 165 C 120 140, 110 70, 160 50 C 175 45, 180 60, 180 70 C 180 60, 185 45, 200 50 C 250 70, 240 140, 180 165 Z" fill="#F8BBD0" stroke="#C2185B" stroke-width="1.5" transform="rotate(-35 180 168)"/>
+<path d="M180 165 C 120 140, 110 70, 160 50 C 175 45, 180 60, 180 70 C 180 60, 185 45, 200 50 C 250 70, 240 140, 180 165 Z" fill="#F8BBD0" stroke="#C2185B" stroke-width="1.5" transform="rotate(0 180 168)"/>
+<path d="M180 165 C 120 140, 110 70, 160 50 C 175 45, 180 60, 180 70 C 180 60, 185 45, 200 50 C 250 70, 240 140, 180 165 Z" fill="#F8BBD0" stroke="#C2185B" stroke-width="1.5" transform="rotate(35 180 168)"/>
+<path d="M180 165 C 120 140, 110 70, 160 50 C 175 45, 180 60, 180 70 C 180 60, 185 45, 200 50 C 250 70, 240 140, 180 165 Z" fill="#F8BBD0" stroke="#C2185B" stroke-width="1.5" transform="rotate(70 180 168)"/>
+<line x1="180" y1="95" x2="180" y2="150" stroke="#6A1B9A" stroke-width="3"/>
+<circle cx="180" cy="92" r="6" fill="#CE93D8" stroke="#6A1B9A" stroke-width="1.5"/>
+<ellipse cx="180" cy="160" rx="12" ry="14" fill="#E1BEE7" stroke="#6A1B9A" stroke-width="1.5"/>
+<circle cx="176" cy="158" r="2.5" fill="#4A148C"/><circle cx="184" cy="162" r="2.5" fill="#4A148C"/><circle cx="179" cy="166" r="2.5" fill="#4A148C"/>
+<path d="M180 150 C 150 140, 128 125, 128 110" fill="none" stroke="#558B2F" stroke-width="2"/>
+<ellipse cx="128" cy="106" rx="5" ry="8" fill="#FFE082" stroke="#FF8F00" stroke-width="1.2"/>
+<path d="M180 150 C 210 140, 232 125, 232 110" fill="none" stroke="#558B2F" stroke-width="2"/>
+<ellipse cx="232" cy="106" rx="5" ry="8" fill="#FFE082" stroke="#FF8F00" stroke-width="1.2"/>
+<text x="100" y="18" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ফুলের একটি প্রস্থচ্ছেদ</text>
+<line x1="296" y1="36" x2="236" y2="92" stroke="#78909C" stroke-width="1"/><circle cx="236" cy="92" r="2" fill="#78909C"/><text x="300" y="40" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">পাপড়ি</text><text x="300" y="51" font-size="9.5" fill="#607D8B" font-family="Roboto">Petal</text>
+<line x1="296" y1="60" x2="186" y2="92" stroke="#78909C" stroke-width="1"/><circle cx="186" cy="92" r="2" fill="#78909C"/><text x="300" y="64" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বৃন্তিকাগ্র</text><text x="300" y="75" font-size="9.5" fill="#607D8B" font-family="Roboto">Stigma</text>
+<line x1="296" y1="84" x2="182" y2="125" stroke="#78909C" stroke-width="1"/><circle cx="182" cy="125" r="2" fill="#78909C"/><text x="300" y="88" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বৃন্তিকা</text><text x="300" y="99" font-size="9.5" fill="#607D8B" font-family="Roboto">Style</text>
+<line x1="296" y1="108" x2="190" y2="160" stroke="#78909C" stroke-width="1"/><circle cx="190" cy="160" r="2" fill="#78909C"/><text x="300" y="112" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ডিম্বাশয়</text><text x="300" y="123" font-size="9.5" fill="#607D8B" font-family="Roboto">Ovary</text>
+<line x1="296" y1="132" x2="184" y2="162" stroke="#78909C" stroke-width="1"/><circle cx="184" cy="162" r="2" fill="#78909C"/><text x="300" y="136" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ডিম্বাণু</text><text x="300" y="147" font-size="9.5" fill="#607D8B" font-family="Roboto">Ovule</text>
+<line x1="296" y1="156" x2="234" y2="106" stroke="#78909C" stroke-width="1"/><circle cx="234" cy="106" r="2" fill="#78909C"/><text x="300" y="160" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">পুংকেশর (পরাগধানী + তন্তু)</text><text x="300" y="171" font-size="9.5" fill="#607D8B" font-family="Roboto">Stamen</text>
+<line x1="296" y1="180" x2="212" y2="166" stroke="#78909C" stroke-width="1"/><circle cx="212" cy="166" r="2" fill="#78909C"/><text x="300" y="184" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বৃত্তক</text><text x="300" y="195" font-size="9.5" fill="#607D8B" font-family="Roboto">Sepal</text>
+<line x1="296" y1="204" x2="190" y2="172" stroke="#78909C" stroke-width="1"/><circle cx="190" cy="172" r="2" fill="#78909C"/><text x="300" y="208" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">পুষ্পধার</text><text x="300" y="219" font-size="9.5" fill="#607D8B" font-family="Roboto">Receptacle</text>
+<line x1="296" y1="228" x2="182" y2="205" stroke="#78909C" stroke-width="1"/><circle cx="182" cy="205" r="2" fill="#78909C"/><text x="300" y="232" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">দণ্ড</text><text x="300" y="243" font-size="9.5" fill="#607D8B" font-family="Roboto">Stem</text>
+</svg>

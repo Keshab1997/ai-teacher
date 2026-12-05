@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<rect x="0" y="0" width="420" height="240" fill="#ECEFF1"/>
+<circle cx="30" cy="120" r="28" fill="#FFEB3B" stroke="#F9A825" stroke-width="2"/>
+<path d="M78 120 A 48 48 0 0 1 -18 120" fill="none" stroke="#B0BEC5" stroke-width="1"/>
+<circle cx="63.9" cy="86.1" r="3" fill="#9E9E9E" stroke="#37474F" stroke-width="1"/>
+<text x="70" y="90" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বুধ</text>
+<path d="M102 120 A 72 72 0 0 1 -42 120" fill="none" stroke="#B0BEC5" stroke-width="1"/>
+<circle cx="80.9" cy="69.1" r="5" fill="#FFB74D" stroke="#37474F" stroke-width="1"/>
+<text x="89" y="73" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">শুক্র</text>
+<path d="M128 120 A 98 98 0 0 1 -68 120" fill="none" stroke="#B0BEC5" stroke-width="1"/>
+<circle cx="99.3" cy="50.7" r="5.5" fill="#42A5F5" stroke="#37474F" stroke-width="1"/>
+<text x="108" y="55" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">পৃথিবী</text>
+<path d="M154 120 A 124 124 0 0 1 -94 120" fill="none" stroke="#B0BEC5" stroke-width="1"/>
+<circle cx="117.7" cy="32.3" r="4" fill="#EF5350" stroke="#37474F" stroke-width="1"/>
+<text x="125" y="36" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মঙ্গল</text>
+<path d="M188 120 A 158 158 0 0 1 -128 120" fill="none" stroke="#B0BEC5" stroke-width="1"/>
+<circle cx="141.7" cy="8.3" r="11" fill="#D4A373" stroke="#37474F" stroke-width="1"/>
+<text x="156" y="12" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বৃহস্পতি</text>
+<path d="M228 120 A 198 198 0 0 1 -168 120" fill="none" stroke="#B0BEC5" stroke-width="1"/>
+<circle cx="170.0" cy="-20.0" r="9" fill="#E6C200" stroke="#37474F" stroke-width="1"/>
+<text x="182" y="-16" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">শনি</text>
+<path d="M266 120 A 236 236 0 0 1 -206 120" fill="none" stroke="#B0BEC5" stroke-width="1"/>
+<circle cx="196.9" cy="-46.9" r="7" fill="#80DEEA" stroke="#37474F" stroke-width="1"/>
+<text x="207" y="-43" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ইউরেনাস</text>
+<path d="M300 120 A 270 270 0 0 1 -240 120" fill="none" stroke="#B0BEC5" stroke-width="1"/>
+<circle cx="220.9" cy="-70.9" r="7" fill="#5C6BC0" stroke="#37474F" stroke-width="1"/>
+<text x="231" y="-67" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">নেপচুন</text>
+<ellipse cx="170.0" cy="-20.0" rx="15" ry="4" fill="none" stroke="#FDD835" stroke-width="1.5" transform="rotate(-20 170.0 -20.0)"/>
+<circle cx="109.3" cy="56.7" r="1.8" fill="#90A4AE"/>
+<text x="230" y="28" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">সৌরজগৎ (মাপ নয়, ক্রম)</text>
+<text x="14" y="165" font-size="12" font-weight="bold" fill="#F9A825" font-family="NotoSansBengali, Roboto">সূর্য</text>
+<text x="150" y="232" font-size="9.5" font-weight="bold" fill="#546E7A" font-family="NotoSansBengali, Roboto">পৃথিবীর কক্ষপথের বাইরে মঙ্গল, বৃহস্পতি, শনি, ইউরেনাস, নেপচুন</text>
+</svg>

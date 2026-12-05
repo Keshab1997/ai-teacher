@@ -5,6 +5,7 @@ import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:bangla_kit/bangla_kit.dart';
 
 import '../models/ai_language.dart';
+import '../services/hub_diagram_library.dart';
 import '../services/subject_catalog.dart';
 import '../utils/chat_ux_helpers.dart';
 import 'hub_chat_models.dart';
@@ -677,6 +678,43 @@ String hubQuizSubjectFromTopic(String topic, List<String> knownSubjects) {
 /// JSON-only quiz brief. Same envelope as `createMcqHomework`, so the model
 /// has seen the shape before; `correct_index` + `explanation` ride inside the
 /// card and are never shown until the student answers. [fromChatLesson] marks
+/// How Madam asks for a picture: one fenced `diagram` block at the end of
+/// the reply, one JSON object in one of the shapes the app can draw. Part of
+/// the system prompt, so it sits in the cached prefix.
+String hubDiagramProtocolBlock() {
+  return 'PICTURES YOU CAN DRAW: many school topics are clearer as a picture. '
+      'When the answer is about a process, a cycle, a classification, a number '
+      'line, data, or a geometry figure — or the student asks for a '
+      'picture/diagram/ছবি — end your reply with exactly ONE fenced code block '
+      'tagged diagram holding ONE JSON object in one of these shapes. Labels '
+      'in the student\'s language (Bangla when you write Bangla), at most 5 '
+      'words each, numbers written as digits, no markdown inside the JSON. '
+      'The reply must still make sense without the picture.\n'
+      '{"kind":"flow","title":"…","inputs":[{"label":"…","sub":"…"}],'
+      '"steps":[{"label":"…","sub":"…"}],"outputs":[{"label":"…","sub":"…"}],'
+      '"note":"…"}  inputs then steps (in order) then outputs, 1-3 of each; '
+      '"sub" is an optional short second line, "note" one optional line\n'
+      '{"kind":"cycle","title":"…","steps":[{"label":"…","sub":"…"}],"note":"…"}  '
+      '2-6 steps in order; arrows run clockwise\n'
+      '{"kind":"tree","title":"…","root":{"label":"…","children":[{"label":"…",'
+      '"children":[]}]},"note":"…"}  classification or hierarchy; at most 16 '
+      'boxes and 4 levels\n'
+      '{"kind":"numberLine","title":"…","min":-5,"max":5,"marks":[{"value":-3,'
+      '"label":"-3"}],"note":"…"}  integers only, max-min at most 20\n'
+      '{"kind":"barChart","title":"…","unit":"…","bars":[{"label":"…",'
+      '"value":120}],"note":"…"}  2-8 bars\n'
+      '{"kind":"geometry","title":"…","points":{"A":[0,0],"B":[3,0],"C":[0,4]},'
+      '"segments":[["A","B","3 cm"],["B","C"],["A","C","4 cm"]],'
+      '"rightAngles":[["A","B","C"]],"polygon":["A","B","C"],"note":"…"}  '
+      'points in any unit, drawn to scale; a segment\'s third item is its '
+      'label; a right angle is [vertex, point1, point2]\n'
+      '{"kind":"library","id":"plant_cell"}  one of the ready-made drawings, '
+      'when it fits the topic better than your own: '
+      '${HubDiagramLibrary.catalogLine()}\n'
+      'Rules: one picture per reply; never in a quiz reply; keep "note" to one '
+      'line or leave it out.';
+}
+
 /// a lesson that is Madam's own explanation from this chat: the questions must
 /// test exactly what was explained, not the wider subject.
 String buildHubQuizSystemPrompt({
@@ -753,6 +791,10 @@ List<HubQuickReply> hubQuickReplies({
               label: 'পরের টপিক',
               prompt: 'এর পরে কোন টপিক পড়া উচিত? সেটা সহজ করে শুরু করো।',
             ),
+            HubQuickReply(
+              label: '📊 ছবি দাও',
+              prompt: 'এই বিষয়টা একটা ডায়াগ্রাম বা ছক এঁকে দেখাও।',
+            ),
           ]
         : const <HubQuickReply>[
             HubQuickReply(
@@ -768,6 +810,10 @@ List<HubQuickReply> hubQuickReplies({
               label: 'Next topic',
               prompt: 'Which topic should I read next? Start it simply.',
             ),
+            HubQuickReply(
+              label: '📊 Draw it',
+              prompt: 'Show this topic as a diagram or picture.',
+            ),
           ];
   }
   if (bn) {
@@ -779,6 +825,10 @@ List<HubQuickReply> hubQuickReplies({
       const HubQuickReply(
         label: 'উদাহরণ দাও',
         prompt: 'এটা একটা বাস্তব উদাহরণ দিয়ে বুঝিয়ে দাও।',
+      ),
+      const HubQuickReply(
+        label: '📊 ছবি দাও',
+        prompt: 'এই বিষয়টা একটা ডায়াগ্রাম বা ছক এঁকে দেখাও।',
       ),
       const HubQuickReply(
         label: 'পরীক্ষার টিপস',
@@ -799,6 +849,10 @@ List<HubQuickReply> hubQuickReplies({
     const HubQuickReply(
       label: 'Give an example',
       prompt: 'Explain this with a real-life example.',
+    ),
+    const HubQuickReply(
+      label: '📊 Draw it',
+      prompt: 'Show this topic as a diagram or picture.',
     ),
     const HubQuickReply(
       label: 'Exam tip',

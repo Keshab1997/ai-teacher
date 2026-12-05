@@ -1,0 +1,498 @@
+import 'dart:convert';
+
+import 'package:bangla_kit/bangla_kit.dart';
+
+import '../services/hub_diagram_library.dart';
+
+/// The kinds of picture Madam can draw. Each has a tiny JSON shape — small
+/// enough that a model gets it right first time, strict enough that a wrong
+/// one is simply not shown ([HubDiagram.fromJson] returns null).
+enum HubDiagramKind {
+  flow,
+  cycle,
+  tree,
+  numberLine,
+  barChart,
+  geometry,
+  library
+}
+
+HubDiagramKind? _kindFromWire(String? raw) {
+  switch ((raw ?? '').trim().toLowerCase()) {
+    case 'flow':
+    case 'process':
+      return HubDiagramKind.flow;
+    case 'cycle':
+      return HubDiagramKind.cycle;
+    case 'tree':
+    case 'hierarchy':
+    case 'classification':
+      return HubDiagramKind.tree;
+    case 'numberline':
+    case 'number_line':
+      return HubDiagramKind.numberLine;
+    case 'barchart':
+    case 'bar_chart':
+    case 'bar':
+      return HubDiagramKind.barChart;
+    case 'geometry':
+    case 'figure':
+      return HubDiagramKind.geometry;
+    case 'library':
+      return HubDiagramKind.library;
+  }
+  return null;
+}
+
+String _clean(Object? raw, int max) {
+  var s =
+      '${raw ?? ''}'.replaceAll('`', '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (s.length > max) s = '${s.substring(0, max - 1).trimRight()}…';
+  return s;
+}
+
+/// A number that may have arrived as Bangla numerals ("৫") or with a unit
+/// glued on ("3 cm"); null when there is no number in it at all.
+double? _num(Object? raw) {
+  if (raw is num) return raw.toDouble();
+  if (raw == null) return null;
+  final s =
+      BanglaDigits.toEnglish('$raw').replaceAll('−', '-').replaceAll(',', '');
+  final m = RegExp(r'-?\d+(?:\.\d+)?').firstMatch(s);
+  if (m == null) return null;
+  return double.tryParse(m.group(0)!);
+}
+
+/// One box in a flow / cycle / tree picture: a bold label, an optional
+/// smaller second line, and (trees only) children.
+class HubDiagramNode {
+  const HubDiagramNode({
+    required this.label,
+    this.sub = '',
+    this.children = const <HubDiagramNode>[],
+  });
+
+  factory HubDiagramNode.fromJson(Map<String, dynamic> json) {
+    final kids = json['children'];
+    return HubDiagramNode(
+      label: _clean(json['label'], 60),
+      sub: _clean(json['sub'] ?? json['detail'] ?? '', 70),
+      children: kids is List
+          ? kids
+              .whereType<Map<String, dynamic>>()
+              .map(HubDiagramNode.fromJson)
+              .where((n) => n.label.isNotEmpty)
+              .toList()
+          : const <HubDiagramNode>[],
+    );
+  }
+
+  final String label;
+  final String sub;
+  final List<HubDiagramNode> children;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'label': label,
+        if (sub.isNotEmpty) 'sub': sub,
+        if (children.isNotEmpty)
+          'children': children.map((c) => c.toJson()).toList(),
+      };
+
+  int get count => 1 + children.fold<int>(0, (n, c) => n + c.count);
+
+  int get depth =>
+      1 +
+      (children.isEmpty
+          ? 0
+          : children.map((c) => c.depth).reduce((a, b) => a > b ? a : b));
+}
+
+class HubDiagramMark {
+  const HubDiagramMark({required this.value, this.label = ''});
+  final double value;
+  final String label;
+}
+
+class HubDiagramBar {
+  const HubDiagramBar({required this.label, required this.value});
+  final String label;
+  final double value;
+}
+
+/// A diagram as Madam specified it — and as it is stored with the turn.
+class HubDiagram {
+  const HubDiagram({
+    required this.kind,
+    required this.title,
+    this.note = '',
+    this.inputs = const <HubDiagramNode>[],
+    this.steps = const <HubDiagramNode>[],
+    this.outputs = const <HubDiagramNode>[],
+    this.root,
+    this.min = 0,
+    this.max = 10,
+    this.marks = const <HubDiagramMark>[],
+    this.bars = const <HubDiagramBar>[],
+    this.unit = '',
+    this.points = const <String, List<double>>{},
+    this.segments = const <List<String>>[],
+    this.rightAngles = const <List<String>>[],
+    this.polygon = const <String>[],
+    this.libraryId = '',
+  });
+
+  final HubDiagramKind kind;
+  final String title;
+  final String note;
+
+  /// flow: inputs → steps (in order) → outputs. cycle: steps around a ring.
+  /// tree: [root].
+  final List<HubDiagramNode> inputs;
+  final List<HubDiagramNode> steps;
+  final List<HubDiagramNode> outputs;
+  final HubDiagramNode? root;
+
+  /// numberLine: [min] .. [max] with [marks] on it.
+  final double min;
+  final double max;
+  final List<HubDiagramMark> marks;
+
+  /// barChart.
+  final List<HubDiagramBar> bars;
+  final String unit;
+
+  /// geometry: named points in any unit (drawn to scale), segments between
+  /// them as [from, to, label?], right angles as [vertex, p1, p2], and an
+  /// optional filled polygon (point names in order).
+  final Map<String, List<double>> points;
+  final List<List<String>> segments;
+  final List<List<String>> rightAngles;
+  final List<String> polygon;
+
+  /// library: the id of a ready-made picture in [HubDiagramLibrary].
+  final String libraryId;
+
+  /// Builds from decoded JSON, or null when the shape is wrong for its kind —
+  /// the one and only place that decides whether a picture is shown.
+  static HubDiagram? fromJson(Map<String, dynamic> json) {
+    final kind = _kindFromWire('${json['kind']}');
+    if (kind == null) return null;
+    final title = _clean(json['title'] ?? '', 60);
+    final note = _clean(json['note'] ?? json['caption'] ?? '', 140);
+    List<HubDiagramNode> nodes(String key) =>
+        (json[key] is List ? json[key] as List : const [])
+            .whereType<Map<String, dynamic>>()
+            .map(HubDiagramNode.fromJson)
+            .where((n) => n.label.isNotEmpty)
+            .toList();
+    switch (kind) {
+      case HubDiagramKind.flow:
+        final ins = nodes('inputs').take(3).toList();
+        final sts = nodes('steps').take(3).toList();
+        final outs = nodes('outputs').take(3).toList();
+        if (ins.isEmpty || sts.isEmpty || outs.isEmpty) return null;
+        return HubDiagram(
+            kind: kind,
+            title: title,
+            note: note,
+            inputs: ins,
+            steps: sts,
+            outputs: outs);
+      case HubDiagramKind.cycle:
+        final sts = nodes('steps').take(6).toList();
+        if (sts.length < 2) return null;
+        return HubDiagram(kind: kind, title: title, note: note, steps: sts);
+      case HubDiagramKind.tree:
+        final r = json['root'];
+        if (r is! Map<String, dynamic>) return null;
+        final root = HubDiagramNode.fromJson(r);
+        if (root.label.isEmpty ||
+            root.children.isEmpty ||
+            root.count > 16 ||
+            root.depth > 4) {
+          return null;
+        }
+        return HubDiagram(kind: kind, title: title, note: note, root: root);
+      case HubDiagramKind.numberLine:
+        final lo = _num(json['min']);
+        final hi = _num(json['max']);
+        if (lo == null || hi == null || hi <= lo || hi - lo > 24) return null;
+        final marks = <HubDiagramMark>[];
+        for (final m
+            in (json['marks'] is List ? json['marks'] as List : const [])) {
+          if (m is! Map<String, dynamic>) continue;
+          final v = _num(m['value'] ?? m['at']);
+          if (v == null || v < lo || v > hi) continue;
+          marks.add(
+              HubDiagramMark(value: v, label: _clean(m['label'] ?? '', 30)));
+          if (marks.length == 8) break;
+        }
+        return HubDiagram(
+            kind: kind,
+            title: title,
+            note: note,
+            min: lo,
+            max: hi,
+            marks: marks);
+      case HubDiagramKind.barChart:
+        final bars = <HubDiagramBar>[];
+        for (final b
+            in (json['bars'] is List ? json['bars'] as List : const [])) {
+          if (b is! Map<String, dynamic>) continue;
+          final v = _num(b['value']);
+          final l = _clean(b['label'] ?? b['name'] ?? '', 24);
+          if (v == null || v < 0 || l.isEmpty) continue;
+          bars.add(HubDiagramBar(label: l, value: v));
+          if (bars.length == 8) break;
+        }
+        if (bars.length < 2) return null;
+        return HubDiagram(
+            kind: kind,
+            title: title,
+            note: note,
+            bars: bars,
+            unit: _clean(json['unit'] ?? '', 16));
+      case HubDiagramKind.geometry:
+        final rawPts = json['points'];
+        if (rawPts is! Map<String, dynamic> ||
+            rawPts.length < 2 ||
+            rawPts.length > 10) {
+          return null;
+        }
+        final pts = <String, List<double>>{};
+        rawPts.forEach((k, v) {
+          final name = _clean(k, 3).toUpperCase();
+          final xy = v is List ? v : const [];
+          final x = _num(xy.isNotEmpty ? xy[0] : null);
+          final y = _num(xy.length > 1 ? xy[1] : null);
+          if (name.isNotEmpty && x != null && y != null) {
+            pts[name] = <double>[x, y];
+          }
+        });
+        if (pts.length < 2) return null;
+        String up(Object? p) => '$p'.trim().toUpperCase();
+        final segs = <List<String>>[];
+        for (final s in (json['segments'] is List
+            ? json['segments'] as List
+            : const [])) {
+          if (s is! List || s.length < 2) continue;
+          if (!pts.containsKey(up(s[0])) || !pts.containsKey(up(s[1]))) {
+            continue;
+          }
+          segs.add(
+              <String>[up(s[0]), up(s[1]), if (s.length > 2) _clean(s[2], 40)]);
+          if (segs.length == 14) break;
+        }
+        if (segs.isEmpty) return null;
+        final ras = <List<String>>[];
+        final rawRightAngles = json['rightAngles'] ?? json['right_angles'];
+        final rawRightAngleList =
+            rawRightAngles is List ? rawRightAngles : const <Object?>[];
+        for (final s in rawRightAngleList) {
+          if (s is List &&
+              s.length == 3 &&
+              s.every((p) => pts.containsKey(up(p)))) {
+            ras.add(s.map(up).toList());
+          }
+        }
+        final poly = <String>[];
+        for (final p
+            in (json['polygon'] is List ? json['polygon'] as List : const [])) {
+          if (pts.containsKey(up(p))) poly.add(up(p));
+        }
+        return HubDiagram(
+            kind: kind,
+            title: title,
+            note: note,
+            points: pts,
+            segments: segs,
+            rightAngles: ras,
+            polygon: poly);
+      case HubDiagramKind.library:
+        final id = HubDiagramLibrary.normaliseId(
+            '${json['id'] ?? json['diagram'] ?? ''}');
+        if (id == null) return null;
+        return HubDiagram(kind: kind, title: title, note: note, libraryId: id);
+    }
+  }
+
+  /// Stored form — the parsed fields, not the model's raw text — so a
+  /// re-opened chat draws the same picture without asking the model again.
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'kind': kind.name,
+        'title': title,
+        if (note.isNotEmpty) 'note': note,
+        if (inputs.isNotEmpty) 'inputs': inputs.map((n) => n.toJson()).toList(),
+        if (steps.isNotEmpty) 'steps': steps.map((n) => n.toJson()).toList(),
+        if (outputs.isNotEmpty)
+          'outputs': outputs.map((n) => n.toJson()).toList(),
+        if (root != null) 'root': root!.toJson(),
+        if (kind == HubDiagramKind.numberLine) ...<String, dynamic>{
+          'min': min,
+          'max': max
+        },
+        if (marks.isNotEmpty)
+          'marks': marks
+              .map((m) => <String, dynamic>{
+                    'value': m.value,
+                    if (m.label.isNotEmpty) 'label': m.label
+                  })
+              .toList(),
+        if (bars.isNotEmpty)
+          'bars': bars
+              .map((b) => <String, dynamic>{'label': b.label, 'value': b.value})
+              .toList(),
+        if (unit.isNotEmpty) 'unit': unit,
+        if (points.isNotEmpty) 'points': points.map((k, v) => MapEntry(k, v)),
+        if (segments.isNotEmpty) 'segments': segments,
+        if (rightAngles.isNotEmpty) 'right_angles': rightAngles,
+        if (polygon.isNotEmpty) 'polygon': polygon,
+        if (libraryId.isNotEmpty) 'id': libraryId,
+      };
+
+  /// What the model is told on later turns, in place of the picture.
+  String apiSummary() {
+    String n(num v) => v == v.roundToDouble() ? '${v.toInt()}' : '$v';
+    switch (kind) {
+      case HubDiagramKind.flow:
+        return 'flow diagram "$title": ${inputs.map((e) => e.label).join(' + ')} → '
+            '${steps.map((e) => e.label).join(' → ')} → ${outputs.map((e) => e.label).join(' + ')}';
+      case HubDiagramKind.cycle:
+        return 'cycle diagram "$title": ${steps.map((e) => e.label).join(' → ')} → (back to start)';
+      case HubDiagramKind.tree:
+        return 'tree diagram "$title" rooted at "${root?.label ?? ''}" (${root?.count ?? 0} boxes)';
+      case HubDiagramKind.numberLine:
+        return 'number line "$title" from ${n(min)} to ${n(max)}'
+            '${marks.isEmpty ? '' : ', marks at ${marks.map((m) => n(m.value)).join(', ')}'}';
+      case HubDiagramKind.barChart:
+        return 'bar chart "$title": ${bars.map((b) => '${b.label}=${n(b.value)}').join(', ')}';
+      case HubDiagramKind.geometry:
+        return 'geometry figure "$title" with points ${points.keys.join(', ')} '
+            'and ${segments.length} side(s)';
+      case HubDiagramKind.library:
+        final entry = HubDiagramLibrary.byId(libraryId);
+        return 'picture "${entry?.titleBn ?? title}" (${entry?.titleEn ?? libraryId})';
+    }
+  }
+
+  /// Decodes a JSON string and builds the diagram; null when it is not one.
+  static HubDiagram? parseJson(String raw) {
+    final d = _decode(raw);
+    return d == null ? null : fromJson(d);
+  }
+
+  // ---- extraction from the reply text --------------------------------------
+
+  static bool _looksLikeDiagram(Object? decoded) =>
+      decoded is Map<String, dynamic> &&
+      _kindFromWire('${decoded['kind']}') != null;
+
+  static Map<String, dynamic>? _decode(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return null;
+    try {
+      final d = jsonDecode(s);
+      if (_looksLikeDiagram(d)) return Map<String, dynamic>.from(d as Map);
+    } catch (_) {
+      // Not JSON on its own — the outermost {...} slice below may still be.
+    }
+    final a = s.indexOf('{');
+    final b = s.lastIndexOf('}');
+    if (a < 0 || b <= a) return null;
+    try {
+      final d = jsonDecode(s.substring(a, b + 1));
+      if (_looksLikeDiagram(d)) return Map<String, dynamic>.from(d as Map);
+    } catch (_) {}
+    return null;
+  }
+
+  static final RegExp _fenced =
+      RegExp(r'```[ \t]*(diagram|json|jsonc)?[ \t]*\r?\n([\s\S]*?)\r?\n```');
+  static final RegExp _anyDiagramFence =
+      RegExp(r'```[ \t]*diagram[ \t]*\r?\n[\s\S]*?\r?\n```');
+  static final RegExp _openDiagramFence =
+      RegExp(r'```[ \t]*diagram[ \t]*(?:\r?\n[\s\S]*)?$');
+
+  /// The outermost `{...}` object that starts at or before [from] and
+  /// carries a "kind" — brace-counted so nested objects stay inside.
+  static ({int start, int end})? _bareObject(String text) {
+    final km = RegExp(r'"kind"\s*:').firstMatch(text);
+    if (km == null) return null;
+    var start = -1;
+    for (var i = km.start; i >= 0; i--) {
+      if (text[i] == '}') return null;
+      if (text[i] == '{') {
+        start = i;
+        break;
+      }
+    }
+    if (start < 0) return null;
+    var depth = 0;
+    var inStr = false;
+    for (var i = start; i < text.length; i++) {
+      final c = text[i];
+      if (inStr) {
+        if (c == '\\') {
+          i++;
+        } else if (c == '"') {
+          inStr = false;
+        }
+        continue;
+      }
+      if (c == '"') {
+        inStr = true;
+      } else if (c == '{') {
+        depth++;
+      } else if (c == '}') {
+        depth--;
+        if (depth == 0) return (start: start, end: i + 1);
+      }
+    }
+    return null;
+  }
+
+  /// Splits a reply into what the student reads and the picture in it.
+  ///
+  /// Fenced blocks tagged `diagram` always leave the text (a half-arrived one
+  /// during streaming too); the first one that decodes into a valid
+  /// [HubDiagram] becomes the picture. A ```json block counts only when it
+  /// is a diagram (quiz JSON stays untouched), and a bare object with a
+  /// "kind" is picked up when the model forgot the fence altogether.
+  static ({String text, HubDiagram? diagram}) extract(String raw) {
+    var text = raw;
+    HubDiagram? diagram;
+    void take(String block) {
+      text = text.replaceFirst(block, '');
+      final decoded = _decode(block);
+      if (decoded != null) diagram ??= HubDiagram.fromJson(decoded);
+    }
+
+    for (final m in _fenced.allMatches(raw)) {
+      final tag = (m.group(1) ?? '').toLowerCase();
+      if (tag == 'diagram') {
+        take(raw.substring(m.start, m.end));
+      } else if (tag == 'json' || tag == 'jsonc') {
+        final decoded = _decode(m.group(2) ?? '');
+        if (decoded != null) take(raw.substring(m.start, m.end));
+      }
+    }
+    text = text.replaceAll(_anyDiagramFence, '');
+    text = text.replaceAll(_openDiagramFence, '');
+    final bare = _bareObject(text);
+    if (bare != null) {
+      final block = text.substring(bare.start, bare.end);
+      if (_decode(block) != null) {
+        diagram ??= HubDiagram.fromJson(_decode(block)!);
+        text = text.replaceFirst(block, '');
+      }
+    }
+    // A fence that only held the picture leaves an empty ``` ``` pair.
+    text =
+        text.replaceAll(RegExp(r'```[ \t]*\r?\n[\t\r\n]*```[ \t]*\r?\n?'), '');
+    text = text
+        .replaceAll(RegExp(r'[ \t]+\n'), '\n')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .trim();
+    return (text: text, diagram: diagram);
+  }
+}

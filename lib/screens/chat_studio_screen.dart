@@ -19,6 +19,7 @@ import '../services/subject_catalog.dart';
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import '../utils/chat_ux_helpers.dart';
+import '../widgets/hub_diagram_card.dart';
 import '../widgets/hub_quiz_card.dart';
 import '../widgets/lesson_rich_text.dart';
 import '../widgets/premium_gate.dart';
@@ -887,6 +888,24 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
                     context,
                     quiz: quiz,
                     isBangla: bn,
+                  ),
+                ),
+              if (!isUser && !isError && !streaming && turn.diagram != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: HubDiagramCard(
+                    diagram: turn.diagram!,
+                    isBangla: bn,
+                    onZoom: () => showHubDiagramSheet(
+                      context,
+                      diagram: turn.diagram!,
+                      isBangla: bn,
+                    ),
+                    onShare: () => showHubDiagramShareSheet(
+                      context,
+                      diagram: turn.diagram!,
+                      isBangla: bn,
+                    ),
                   ),
                 ),
               if (!isUser && !isError && !streaming)
