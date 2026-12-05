@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<text x="236" y="64" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বাহু অনুযায়ী</text><text x="236" y="76" font-size="9.5" fill="#607D8B" font-family="NotoSansBengali, Roboto">By sides</text>
+<text x="236" y="184" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কোণ অনুযায়ী</text><text x="236" y="196" font-size="9.5" fill="#607D8B" font-family="NotoSansBengali, Roboto">By angles</text>
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ত্রিভুজের প্রকার</text>
+<polygon points="50,52 20,112 80,112" fill="#C8E6C9" stroke="#37474F" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="140,50 110,112 170,112" fill="#BBDEFB" stroke="#37474F" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="200,60 176,112 228,108" fill="#FFECB3" stroke="#37474F" stroke-width="2" stroke-linejoin="round"/>
+<text x="50" y="130" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">সমবাহু</text>
+<text x="50" y="142" font-size="9" fill="#607D8B" font-family="NotoSansBengali, Roboto" text-anchor="middle">Equilateral</text>
+<text x="140" y="130" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">সমদ্বিবাহু</text>
+<text x="140" y="142" font-size="9" fill="#607D8B" font-family="NotoSansBengali, Roboto" text-anchor="middle">Isosceles</text>
+<text x="202" y="130" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">বিষমবাহু</text>
+<text x="202" y="142" font-size="9" fill="#607D8B" font-family="NotoSansBengali, Roboto" text-anchor="middle">Scalene</text>
+<polygon points="55,164 30,206 80,206" fill="#C8E6C9" stroke="#37474F" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="130,164 130,206 178,206" fill="#BBDEFB" stroke="#37474F" stroke-width="2" stroke-linejoin="round"/>
+<path d="M130 196 L 140 196 L 140 206" fill="none" stroke="#C62828" stroke-width="1.5"/>
+<polygon points="183,174 186,206 228,206" fill="#FFECB3" stroke="#37474F" stroke-width="2" stroke-linejoin="round"/>
+<path d="M186 196 A 10 10 0 0 1 196 206" fill="none" stroke="#C62828" stroke-width="1.5"/>
+<text x="55" y="222" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">সূক্ষ্মকোণী</text>
+<text x="55" y="234" font-size="9" fill="#607D8B" font-family="NotoSansBengali, Roboto" text-anchor="middle">Acute</text>
+<text x="154" y="222" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">সমকোণী</text>
+<text x="154" y="234" font-size="9" fill="#607D8B" font-family="NotoSansBengali, Roboto" text-anchor="middle">Right</text>
+<text x="207" y="222" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">স্থূলকোণী</text>
+<text x="207" y="234" font-size="9" fill="#607D8B" font-family="NotoSansBengali, Roboto" text-anchor="middle">Obtuse</text>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+
+<text x="8" y="16" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">শিলা চক্র</text>
+<line x1="88" y1="88" x2="113.0" y2="88.0" stroke="#5D4037" stroke-width="2"/><polygon points="118.0,88.0 111.0,91.5 111.0,84.5" fill="#5D4037"/>
+<text x="103" y="124" font-size="9" font-weight="bold" fill="#5D4037" font-family="NotoSansBengali, Roboto" text-anchor="middle">শীতলীকরণ</text>
+<text x="103" y="135" font-size="8" fill="#78909C" font-family="NotoSansBengali, Roboto" text-anchor="middle">Cooling</text>
+<line x1="198" y1="88" x2="223.0" y2="88.0" stroke="#5D4037" stroke-width="2"/><polygon points="228.0,88.0 221.0,91.5 221.0,84.5" fill="#5D4037"/>
+<text x="213" y="124" font-size="9" font-weight="bold" fill="#5D4037" font-family="NotoSansBengali, Roboto" text-anchor="middle">ক্ষয়, সঞ্চয়, চাপ</text>
+<text x="213" y="135" font-size="8" fill="#78909C" font-family="NotoSansBengali, Roboto" text-anchor="middle">Weathering, deposition</text>
+<line x1="308" y1="88" x2="333.0" y2="88.0" stroke="#5D4037" stroke-width="2"/><polygon points="338.0,88.0 331.0,91.5 331.0,84.5" fill="#5D4037"/>
+<text x="323" y="124" font-size="9" font-weight="bold" fill="#5D4037" font-family="NotoSansBengali, Roboto" text-anchor="middle">তাপ ও চাপ</text>
+<text x="323" y="135" font-size="8" fill="#78909C" font-family="NotoSansBengali, Roboto" text-anchor="middle">Heat, pressure</text>
+<path d="M378 106 L 378 172 L 48 172 L 48 108" fill="none" stroke="#5D4037" stroke-width="2"/><polygon points="48.0,108.0 51.5,115.0 44.5,115.0" fill="#5D4037"/>
+<text x="218" y="190" font-size="9" font-weight="bold" fill="#5D4037" font-family="NotoSansBengali, Roboto" text-anchor="middle">গলন (Melting)</text>
+<path d="M54 70 C 54 44, 384 44, 384 70" fill="none" stroke="#5D4037" stroke-width="2"/><polygon points="384.0,70.0 380.5,63.0 387.5,63.0" fill="#5D4037"/>
+<text x="230" y="30" font-size="9" font-weight="bold" fill="#5D4037" font-family="NotoSansBengali, Roboto" text-anchor="middle">তাপ ও চাপ</text>
+<text x="230" y="41" font-size="8" fill="#78909C" font-family="NotoSansBengali, Roboto" text-anchor="middle">Heat, pressure</text>
+<rect x="8" y="70" width="80" height="36" rx="8" fill="#FFAB91" stroke="#BF360C" stroke-width="1.5"/><text x="48" y="86" font-size="10.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">ম্যাগমা</text><text x="48" y="99" font-size="8.5" fill="#546E7A" font-family="NotoSansBengali, Roboto" text-anchor="middle">Magma</text>
+<rect x="118" y="70" width="80" height="36" rx="8" fill="#FFCCBC" stroke="#BF360C" stroke-width="1.5"/><text x="158" y="86" font-size="10.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">আগ্নেয় শিলা</text><text x="158" y="99" font-size="8.5" fill="#546E7A" font-family="NotoSansBengali, Roboto" text-anchor="middle">Igneous</text>
+<rect x="228" y="70" width="80" height="36" rx="8" fill="#FFF9C4" stroke="#F9A825" stroke-width="1.5"/><text x="268" y="86" font-size="10.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">পাললিক শিলা</text><text x="268" y="99" font-size="8.5" fill="#546E7A" font-family="NotoSansBengali, Roboto" text-anchor="middle">Sedimentary</text>
+<rect x="338" y="70" width="80" height="36" rx="8" fill="#D1C4E9" stroke="#4527A0" stroke-width="1.5"/><text x="378" y="86" font-size="10.5" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">রূপান্তরিত শিলা</text><text x="378" y="99" font-size="8.5" fill="#546E7A" font-family="NotoSansBengali, Roboto" text-anchor="middle">Metamorphic</text>
+<text x="8" y="216" font-size="10" font-weight="bold" fill="#546E7A" font-family="NotoSansBengali, Roboto">শিলা কখনো নষ্ট হয় না — এক রূপ থেকে আরেক রূপে বদলায়।</text>
+<text x="8" y="230" font-size="10" font-weight="bold" fill="#546E7A" font-family="NotoSansBengali, Roboto">পাললিক শিলা গলেও ম্যাগমা হতে পারে।</text>
+</svg>

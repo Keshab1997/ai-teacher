@@ -473,8 +473,8 @@ void main() {
 
   group('HubDiagramLibrary', () {
     test('16 unique ids, each with its SVG on disk', () {
-      expect(HubDiagramLibrary.all, hasLength(16));
-      expect(HubDiagramLibrary.all.map((e) => e.id).toSet().length, 16);
+      expect(HubDiagramLibrary.all, hasLength(28));
+      expect(HubDiagramLibrary.all.map((e) => e.id).toSet().length, 28);
       for (final e in HubDiagramLibrary.all) {
         expect(File(e.asset).existsSync(), isTrue, reason: e.asset);
         expect(e.titleBn, isNotEmpty);
@@ -503,6 +503,28 @@ void main() {
           'photosynthesis_leaf');
       expect(HubDiagramLibrary.match('আমার হৃদপিণ্ড কীভাবে কাজ করে?')?.id,
           'human_heart');
+      // Physics, maths, geography — and the words that must NOT trigger one.
+      expect(HubDiagramLibrary.match('দণ্ডক কীভাবে কাজ করে?')?.id, 'lever');
+      expect(HubDiagramLibrary.match('convex lens image formation')?.id,
+          'convex_lens');
+      expect(HubDiagramLibrary.match('ত্রিভুজের প্রকার কতগুলো?')?.id,
+          'triangle_types');
+      expect(HubDiagramLibrary.match('বৃত্তের পরিধি কীভাবে বের করে?')?.id,
+          'circle_parts');
+      expect(HubDiagramLibrary.match('পিথাগোরাসের উপপাদ্য প্রমাণ')?.id,
+          'pythagoras_theorem');
+      expect(HubDiagramLibrary.match('আগ্নেয় পর্বত কেন হয়?')?.id, 'volcano');
+      expect(HubDiagramLibrary.match('বায়ুমণ্ডলের স্তরগুলো লিখো')?.id,
+          'atmosphere_layers');
+      expect(HubDiagramLibrary.match('নদীর গতিপথ ব্যাখ্যা করো')?.id,
+          'river_course');
+      // 'আগ্নেয় শিলা' is the rock cycle's, even though the volcano also
+      // lists 'আগ্নেয়'; and a near-miss word must not fire at all.
+      expect(HubDiagramLibrary.match('আগ্নেয় শিলা কীভাবে তৈরি হয়?')?.id,
+          'rock_cycle');
+      expect(HubDiagramLibrary.match('আমি গ্রহণ করতে পারলাম না'), isNull);
+      expect(HubDiagramLibrary.match('এই জিনিসটা বুঝিয়ে দাও'), isNull);
+      expect(HubDiagramLibrary.match('general knowledge question'), isNull);
       expect(HubDiagramLibrary.match('দ্বিতীয় বিশ্বযুদ্ধ কবে হয়?'), isNull);
       expect(HubDiagramLibrary.match(''), isNull);
     });
@@ -510,7 +532,7 @@ void main() {
     test('catalogLine lists id + both titles', () {
       final line = HubDiagramLibrary.catalogLine();
       expect(line, contains('plant_cell (উদ্ভিদ কোষের গঠন; Plant cell)'));
-      expect(line.split(', '), hasLength(16));
+      expect(line.split(', '), hasLength(28));
     });
   });
 

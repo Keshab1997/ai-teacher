@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">আগ্নেয় পর্বতের গঠন</text>
+<circle cx="98" cy="44" r="9" fill="#BDBDBD" opacity="0.85"/>
+<circle cx="118" cy="34" r="11" fill="#BDBDBD" opacity="0.85"/>
+<circle cx="138" cy="46" r="8" fill="#BDBDBD" opacity="0.85"/>
+<circle cx="110" cy="56" r="7" fill="#BDBDBD" opacity="0.85"/>
+<circle cx="128" cy="58" r="7" fill="#BDBDBD" opacity="0.85"/>
+<path d="M118 60 C 112 45, 120 30, 118 22 M118 60 C 126 48, 132 40, 136 30" stroke="#FF7043" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+<rect x="0" y="215" width="232" height="25" fill="#5D4037"/>
+<ellipse cx="115" cy="228" rx="48" ry="12" fill="#FF7043" stroke="#BF360C" stroke-width="1.2"/>
+<path d="M25 215 L 100 66 L 110 78 L 126 78 L 136 62 L 205 215 Z" fill="#8D6E63" stroke="#4E342E" stroke-width="1.5"/>
+<path d="M108 78 L 128 78 L 134 222 L 96 222 Z" fill="#FF7043" stroke="#BF360C" stroke-width="1"/>
+<path d="M128 62 C 142 100, 150 140, 178 215" stroke="#E53935" stroke-width="4" fill="none" stroke-linecap="round"/>
+<line x1="0" y1="215" x2="232" y2="215" stroke="#3E2723" stroke-width="1.5"/>
+<line x1="232" y1="40" x2="138" y2="40" stroke="#78909C" stroke-width="1"/><circle cx="138" cy="40" r="2" fill="#78909C"/><text x="236" y="44" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ছাই ও ধোঁয়ার মেঘ</text><text x="236" y="55" font-size="9.5" fill="#607D8B" font-family="Roboto">Ash and smoke cloud</text>
+<line x1="232" y1="68" x2="118" y2="74" stroke="#78909C" stroke-width="1"/><circle cx="118" cy="74" r="2" fill="#78909C"/><text x="236" y="72" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">গর্ত (ক্রেটার)</text><text x="236" y="83" font-size="9.5" fill="#607D8B" font-family="Roboto">Crater — the opening</text>
+<line x1="232" y1="96" x2="152" y2="128" stroke="#78909C" stroke-width="1"/><circle cx="152" cy="128" r="2" fill="#78909C"/><text x="236" y="100" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">লাভা</text><text x="236" y="111" font-size="9.5" fill="#607D8B" font-family="Roboto">Lava — magma on the surface</text>
+<line x1="232" y1="124" x2="118" y2="170" stroke="#78909C" stroke-width="1"/><circle cx="118" cy="170" r="2" fill="#78909C"/><text x="236" y="128" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">চিম্নি (ম্যাগমার নল)</text><text x="236" y="139" font-size="9.5" fill="#607D8B" font-family="Roboto">Conduit (vent)</text>
+<line x1="232" y1="152" x2="150" y2="228" stroke="#78909C" stroke-width="1"/><circle cx="150" cy="228" r="2" fill="#78909C"/><text x="236" y="156" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ম্যাগমা চেম্বার</text><text x="236" y="167" font-size="9.5" fill="#607D8B" font-family="Roboto">Magma chamber</text>
+<line x1="232" y1="188" x2="136" y2="30" stroke="#78909C" stroke-width="1"/><circle cx="136" cy="30" r="2" fill="#78909C"/><text x="236" y="192" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">অগ্নুৎপাত: গলিত শিলা, ছাই ও গ্যাস বের হয়</text><text x="236" y="203" font-size="9.5" fill="#607D8B" font-family="Roboto">Eruption</text>
+<text x="236" y="224" font-size="9.5" font-weight="bold" fill="#546E7A" font-family="NotoSansBengali, Roboto">শীতল হয়ে লাভা আগ্নেয় শিলা তৈরি করে</text>
+</svg>

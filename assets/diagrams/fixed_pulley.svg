@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+
+<rect x="40" y="18" width="150" height="12" fill="#BDBDBD"/>
+<line x1="44" y1="18" x2="36" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="54" y1="18" x2="46" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="64" y1="18" x2="56" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="74" y1="18" x2="66" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="84" y1="18" x2="76" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="94" y1="18" x2="86" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="104" y1="18" x2="96" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="114" y1="18" x2="106" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="124" y1="18" x2="116" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="134" y1="18" x2="126" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="144" y1="18" x2="136" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="154" y1="18" x2="146" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="164" y1="18" x2="156" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="174" y1="18" x2="166" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="184" y1="18" x2="176" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>
+<line x1="115" y1="30" x2="115" y2="52" stroke="#546E7A" stroke-width="2.5"/>
+<circle cx="115" cy="80" r="28" fill="#E3F2FD" stroke="#1565C0" stroke-width="2.5"/>
+<line x1="115" y1="80" x2="133.4" y2="98.4" stroke="#90CAF9" stroke-width="1.5"/>
+<line x1="115" y1="80" x2="96.6" y2="98.4" stroke="#90CAF9" stroke-width="1.5"/>
+<line x1="115" y1="80" x2="96.6" y2="61.6" stroke="#90CAF9" stroke-width="1.5"/>
+<line x1="115" y1="80" x2="133.4" y2="61.6" stroke="#90CAF9" stroke-width="1.5"/>
+<circle cx="115" cy="80" r="4" fill="#1565C0"/>
+<path d="M87 80 L 87 150" stroke="#6D4C41" stroke-width="2" fill="none"/>
+<path d="M143 80 L 143 138" stroke="#6D4C41" stroke-width="2" fill="none"/>
+<rect x="70" y="150" width="34" height="28" fill="#90CAF9" stroke="#1565C0" stroke-width="1.5"/>
+<line x1="143" y1="140" x2="143.0" y2="173.0" stroke="#C62828" stroke-width="2.5"/><polygon points="143.0,178.0 139.5,171.0 146.5,171.0" fill="#C62828"/>
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">স্থির কপিকল</text>
+<line x1="82" y1="112" x2="86" y2="118" stroke="#78909C" stroke-width="1"/><circle cx="86" cy="118" r="2" fill="#78909C"/><text x="78" y="116" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="end">দড়ি</text><text x="78" y="127" font-size="9.5" fill="#607D8B" font-family="Roboto" text-anchor="end">Rope</text>
+<line x1="232" y1="52" x2="143" y2="68" stroke="#78909C" stroke-width="1"/><circle cx="143" cy="68" r="2" fill="#78909C"/><text x="236" y="56" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কপিকলের চাকা</text><text x="236" y="67" font-size="9.5" fill="#607D8B" font-family="Roboto">Pulley wheel</text>
+<line x1="232" y1="80" x2="104" y2="164" stroke="#78909C" stroke-width="1"/><circle cx="104" cy="164" r="2" fill="#78909C"/><text x="236" y="84" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ভার</text><text x="236" y="95" font-size="9.5" fill="#607D8B" font-family="Roboto">Load</text>
+<line x1="232" y1="108" x2="143" y2="162" stroke="#78909C" stroke-width="1"/><circle cx="143" cy="162" r="2" fill="#78909C"/><text x="236" y="112" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">চেষ্টা — নিচে টান</text><text x="236" y="123" font-size="9.5" fill="#607D8B" font-family="Roboto">Effort — pull down</text>
+<line x1="232" y1="136" x2="134" y2="24" stroke="#78909C" stroke-width="1"/><circle cx="134" cy="24" r="2" fill="#78909C"/><text x="236" y="140" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ছাদে আটকানো (স্থির)</text><text x="236" y="151" font-size="9.5" fill="#607D8B" font-family="Roboto">Fixed to the ceiling</text>
+<text x="236" y="176" font-size="9.5" font-weight="bold" fill="#546E7A" font-family="NotoSansBengali, Roboto">দিক বদলায় (নিচে টানলে ভার ওঠে),</text>
+<text x="236" y="189" font-size="9.5" font-weight="bold" fill="#546E7A" font-family="NotoSansBengali, Roboto">কিন্তু লাগা বল কমায় না</text>
+<text x="236" y="214" font-size="10" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">চেষ্টা = ভার (ঘর্ষণ বাদে)</text>
+</svg>

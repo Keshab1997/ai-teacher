@@ -724,6 +724,384 @@ def dna() -> str:
     return wrap("\n".join(b))
 
 
+
+def label_end(bn: str, en: str, lx: float, ly: float, tx: float, ty: float) -> str:
+    """Like `label`, but the text sits to the LEFT of the part it names."""
+    return (
+        f'<line x1="{lx + 4:.0f}" y1="{ly - 4:.0f}" x2="{tx:.0f}" y2="{ty:.0f}" stroke="{LEAD}" stroke-width="1"/>'
+        f'<circle cx="{tx:.0f}" cy="{ty:.0f}" r="2" fill="{LEAD}"/>'
+        f'<text x="{lx:.0f}" y="{ly:.0f}" font-size="12" font-weight="bold" fill="{INK}" {FONT} text-anchor="end">{bn}</text>'
+        f'<text x="{lx:.0f}" y="{ly + 11:.0f}" font-size="9.5" fill="#607D8B" {FONT_EN} text-anchor="end">{en}</text>'
+    )
+
+
+def tri(pts, fill: str, stroke: str = "#37474F", w: float = 2) -> str:
+    return (f'<polygon points="{" ".join(f"{x},{y}" for x, y in pts)}" fill="{fill}" '
+            f'stroke="{stroke}" stroke-width="{w}" stroke-linejoin="round"/>')
+
+
+# -------------------------------------------------------------------- physics
+def lever() -> str:
+    b = [arrow_defs("arrE", "#C62828")]
+    # ground
+    b.append('<line x1="8" y1="196" x2="226" y2="196" stroke="#6D4C41" stroke-width="2"/>')
+    for x in range(14, 226, 10):
+        b.append(f'<line x1="{x}" y1="196" x2="{x - 6}" y2="204" stroke="#8D6E63" stroke-width="1"/>')
+    # fulcrum, beam, load, effort
+    b.append('<polygon points="115,152 97,196 133,196" fill="#FFCC80" stroke="#E65100" stroke-width="1.5"/>')
+    b.append('<rect x="20" y="146" width="200" height="7" rx="2" fill="#8D6E63"/>')
+    b.append('<rect x="22" y="118" width="30" height="28" fill="#90CAF9" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<line x1="200" y1="100" x2="200" y2="144" stroke="#C62828" stroke-width="2.5" marker-end="url(#arrE)"/>')
+    b.append(text("ভার", 37, 106, 11, anchor="middle") + text("Load", 37, 116, 9, weight="", fill="#607D8B", anchor="middle"))
+    b.append(text("চেষ্টা", 200, 84, 11, anchor="middle") + text("Effort", 200, 94, 9, weight="", fill="#607D8B", anchor="middle"))
+    # arms
+    b.append('<path d="M37 210 L 37 215 L 115 215 L 115 210" fill="none" stroke="#546E7A" stroke-width="1"/>')
+    b.append('<path d="M115 210 L 115 215 L 200 215 L 200 210" fill="none" stroke="#546E7A" stroke-width="1"/>')
+    b.append(text("ভার-বাহু", 76, 229, 10, fill="#37474F", anchor="middle"))
+    b.append(text("চেষ্টা-বাহু", 157, 229, 10, fill="#37474F", anchor="middle"))
+    b.append(text("দণ্ডক (লেভার)", 8, 22, 13))
+    labels = [
+        ("দণ্ড", "Beam (rod)", 236, 60, 165, 150),
+        ("কোটর (আলম্ব)", "Fulcrum — the pivot", 236, 88, 118, 178),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("চেষ্টা × চেষ্টা-বাহু", 236, 130, 11))
+    b.append(text("= ভার × ভার-বাহু", 236, 147, 11))
+    b.append(text("Effort × effort arm", 236, 160, 9, weight="", fill="#607D8B"))
+    b.append(text("= Load × load arm", 236, 171, 9, weight="", fill="#607D8B"))
+    b.append(text("চেষ্টা-বাহু যত লম্বা, তত কম চেষ্টা লাগে", 236, 198, 9.5, fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def fixed_pulley() -> str:
+    b = [arrow_defs("arrE", "#C62828")]
+    # ceiling + hook
+    b.append('<rect x="40" y="18" width="150" height="12" fill="#BDBDBD"/>')
+    for x in range(44, 190, 10):
+        b.append(f'<line x1="{x}" y1="18" x2="{x - 8}" y2="8" stroke="#9E9E9E" stroke-width="1.2"/>')
+    b.append('<line x1="115" y1="30" x2="115" y2="52" stroke="#546E7A" stroke-width="2.5"/>')
+    # wheel
+    b.append('<circle cx="115" cy="80" r="28" fill="#E3F2FD" stroke="#1565C0" stroke-width="2.5"/>')
+    for a in (45, 135, 225, 315):
+        import math
+        r = 26
+        b.append(f'<line x1="115" y1="80" x2="{115 + r * math.cos(math.radians(a)):.1f}" '
+                 f'y2="{80 + r * math.sin(math.radians(a)):.1f}" stroke="#90CAF9" stroke-width="1.5"/>')
+    b.append('<circle cx="115" cy="80" r="4" fill="#1565C0"/>')
+    # rope (left side down to the load, right side down for the pull)
+    b.append('<path d="M87 80 L 87 150" stroke="#6D4C41" stroke-width="2" fill="none"/>')
+    b.append('<path d="M143 80 L 143 138" stroke="#6D4C41" stroke-width="2" fill="none"/>')
+    b.append('<rect x="70" y="150" width="34" height="28" fill="#90CAF9" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<line x1="143" y1="140" x2="143" y2="178" stroke="#C62828" stroke-width="2.5" marker-end="url(#arrE)"/>')
+    b.append(text("স্থির কপিকল", 8, 22, 13))
+    b.append(label_end("দড়ি", "Rope", 78, 116, 86, 118))
+    labels = [
+        ("কপিকলের চাকা", "Pulley wheel", 236, 56, 143, 68),
+        ("ভার", "Load", 236, 84, 104, 164),
+        ("চেষ্টা — নিচে টান", "Effort — pull down", 236, 112, 143, 162),
+        ("ছাদে আটকানো (স্থির)", "Fixed to the ceiling", 236, 140, 134, 24),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("দিক বদলায় (নিচে টানলে ভার ওঠে),", 236, 176, 9.5, fill="#546E7A"))
+    b.append(text("কিন্তু লাগা বল কমায় না", 236, 189, 9.5, fill="#546E7A"))
+    b.append(text("চেষ্টা = ভার (ঘর্ষণ বাদে)", 236, 214, 10))
+    return wrap("\n".join(b))
+
+
+def convex_lens() -> str:
+    b = [arrow_defs("arrY", "#F9A825"), arrow_defs("arrO", "#C62828")]
+    # principal axis
+    b.append('<line x1="12" y1="130" x2="228" y2="130" stroke="#546E7A" stroke-width="1.2"/>')
+    for x, name, anchor, tx in ((40, "2F", "end", 34), (80, "F", "end", 74), (160, "F", "start", 166), (200, "2F", "start", 206)):
+        b.append(f'<line x1="{x}" y1="125" x2="{x}" y2="135" stroke="#546E7A" stroke-width="1.2"/>')
+        b.append(text(name, tx, 147, 10, fill="#37474F", anchor=anchor))
+    # lens
+    b.append('<path d="M120 46 Q 134 130 120 214 Q 106 130 120 46 Z" fill="#BBDEFB" stroke="#1565C0" stroke-width="1.5"/>')
+    b.append('<circle cx="120" cy="130" r="2.5" fill="#263238"/>')
+    b.append(text("O", 125, 145, 10, fill="#37474F"))
+    # object (up arrow at 2F left) and image (down arrow at 2F right)
+    b.append('<line x1="40" y1="130" x2="40" y2="84" stroke="#C62828" stroke-width="3" marker-end="url(#arrO)"/>')
+    b.append('<line x1="200" y1="130" x2="200" y2="176" stroke="#C62828" stroke-width="3" marker-end="url(#arrO)"/>')
+    b.append(text("বস্তু", 40, 62, 11, anchor="middle") + text("Object", 40, 73, 9, weight="", fill="#607D8B", anchor="middle"))
+    # rays: parallel then through F; through the optical centre
+    b.append('<path d="M40 82 L 120 82" stroke="#F9A825" stroke-width="2" fill="none"/>')
+    b.append('<path d="M120 82 L 216 197" stroke="#F9A825" stroke-width="2" fill="none" marker-end="url(#arrY)"/>')
+    b.append('<path d="M40 82 L 216 187" stroke="#F9A825" stroke-width="2" fill="none" marker-end="url(#arrY)"/>')
+    b.append(text("উত্তল লেন্সে আলোক রশ্মির পথ", 8, 22, 13))
+    labels = [
+        ("উত্তল লেন্স", "Convex lens", 236, 50, 129, 66),
+        ("আলোক রশ্মি", "Light rays", 236, 76, 168, 140),
+        ("প্রতিবিম্ব — বাস্তব, উল্টো", "Real, inverted image", 236, 102, 200, 160),
+        ("মুখ্য অক্ষ", "Principal axis", 236, 128, 222, 130),
+        ("ফোকাস F ও 2F", "Focus F, twice focal length 2F", 236, 154, 160, 133),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("বস্তু 2F-এ থাকলে প্রতিবিম্ব অপর পাশে 2F-তে —", 236, 192, 9.5, fill="#546E7A"))
+    b.append(text("সমান দৈর্ঘ্যের, উল্টো ও বাস্তব", 236, 205, 9.5, fill="#546E7A"))
+    b.append(text("লেন্স সূত্র: 1/v - 1/u = 1/f", 236, 230, 10, fill="#37474F"))
+    return wrap("\n".join(b))
+
+
+def bar_magnet() -> str:
+    b = [arrow_defs("arrF", "#C62828")]
+    # field lines above the magnet, N (left) to S (right) outside it
+    for d in ("M62 120 C 10 60, 165 0, 168 120",
+              "M62 122 C 30 85, 160 45, 168 122",
+              "M62 124 C 45 108, 155 95, 168 124"):
+        b.append(f'<path d="{d}" fill="none" stroke="#C62828" stroke-width="1.5" marker-end="url(#arrF)"/>')
+    # the magnet
+    b.append('<rect x="60" y="118" width="55" height="30" fill="#E53935" stroke="#B71C1C" stroke-width="1.5"/>')
+    b.append('<rect x="115" y="118" width="55" height="30" fill="#1E88E5" stroke="#0D47A1" stroke-width="1.5"/>')
+    b.append(text("N", 87, 139, 15, fill="#FFFFFF", anchor="middle"))
+    b.append(text("S", 143, 139, 15, fill="#FFFFFF", anchor="middle"))
+    b.append(text("উত্তর মেরু (N)", 80, 170, 11, anchor="middle") + text("North pole", 80, 181, 9, weight="", fill="#607D8B", anchor="middle"))
+    b.append(text("দক্ষিণ মেরু (S)", 150, 198, 11, anchor="middle") + text("South pole", 150, 209, 9, weight="", fill="#607D8B", anchor="middle"))
+    b.append(text("দণ্ড চুম্বকের চুম্বক ক্ষেত্র", 8, 22, 13))
+    labels = [
+        ("চুম্বক ক্ষেত্র রেখা", "Magnetic field line", 236, 56, 151, 68),
+        ("দণ্ড চুম্বক", "Bar magnet", 236, 84, 150, 134),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("চুম্বকের বাইরে ক্ষেত্র N থেকে S-এর দিকে যায়,", 236, 112, 9.5, fill="#546E7A"))
+    b.append(text("ভেতরে S থেকে N-এ।", 236, 125, 9.5, fill="#546E7A"))
+    b.append(text("মেরুর কাছে রেখা ঘন — ক্ষেত্র সেখানেই সবচেয়ে শক্ত।", 236, 148, 9.5, fill="#546E7A"))
+    b.append(text("লাল তীর দিক দেখায়", 236, 176, 9.5, fill="#C62828"))
+    return wrap("\n".join(b))
+
+
+# ---------------------------------------------------------------------- maths
+def triangle_types() -> str:
+    b = []
+    b.append(text("বাহু অনুযায়ী", 236, 64, 12) + text("By sides", 236, 76, 9.5, weight="", fill="#607D8B"))
+    b.append(text("কোণ অনুযায়ী", 236, 184, 12) + text("By angles", 236, 196, 9.5, weight="", fill="#607D8B"))
+    b.append(text("ত্রিভুজের প্রকার", 8, 22, 13))
+    # row 1 — by sides
+    b.append(tri([(50, 52), (20, 112), (80, 112)], "#C8E6C9"))
+    b.append(tri([(140, 50), (110, 112), (170, 112)], "#BBDEFB"))
+    b.append(tri([(200, 60), (176, 112), (228, 108)], "#FFECB3"))
+    for x, bn_, en in ((50, "সমবাহু", "Equilateral"), (140, "সমদ্বিবাহু", "Isosceles"), (202, "বিষমবাহু", "Scalene")):
+        b.append(text(bn_, x, 130, 11, anchor="middle"))
+        b.append(text(en, x, 142, 9, weight="", fill="#607D8B", anchor="middle"))
+    # row 2 — by angles
+    b.append(tri([(55, 164), (30, 206), (80, 206)], "#C8E6C9"))
+    b.append(tri([(130, 164), (130, 206), (178, 206)], "#BBDEFB"))
+    b.append('<path d="M130 196 L 140 196 L 140 206" fill="none" stroke="#C62828" stroke-width="1.5"/>')
+    b.append(tri([(183, 174), (186, 206), (228, 206)], "#FFECB3"))
+    b.append('<path d="M186 196 A 10 10 0 0 1 196 206" fill="none" stroke="#C62828" stroke-width="1.5"/>')
+    for x, bn_, en in ((55, "সূক্ষ্মকোণী", "Acute"), (154, "সমকোণী", "Right"), (207, "স্থূলকোণী", "Obtuse")):
+        b.append(text(bn_, x, 222, 11, anchor="middle"))
+        b.append(text(en, x, 234, 9, weight="", fill="#607D8B", anchor="middle"))
+    return wrap("\n".join(b))
+
+
+def circle_parts() -> str:
+    cx, cy, r = 115, 120, 80
+    b = []
+    b.append(text("বৃত্তের অংশসমূহ", 8, 22, 13))
+    # sector + arc (right side), then the circle
+    b.append(f'<path d="M{cx} {cy} L155 189 A {r} {r} 0 0 1 184 80 Z" fill="#FFCDD2" stroke="none"/>')
+    b.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="#1565C0" stroke-width="2.5"/>')
+    b.append(f'<path d="M155 189 A {r} {r} 0 0 1 184 80" fill="none" stroke="#C62828" stroke-width="3.5"/>')
+    # diameter, radius, chord, tangent
+    b.append(f'<line x1="35" y1="{cy}" x2="195" y2="{cy}" stroke="#37474F" stroke-width="1.5"/>')
+    b.append(f'<line x1="{cx}" y1="{cy}" x2="189" y2="90" stroke="#2E7D32" stroke-width="2"/>')
+    b.append(f'<line x1="46" y1="80" x2="101" y2="41" stroke="#6A1B9A" stroke-width="2"/>')
+    b.append(f'<line x1="60" y1="200" x2="170" y2="200" stroke="#E65100" stroke-width="2.5"/>')
+    b.append(f'<line x1="{cx}" y1="{cy}" x2="{cx}" y2="200" stroke="#37474F" stroke-width="1" stroke-dasharray="3 3"/>')
+    b.append(f'<circle cx="{cx}" cy="{cy}" r="3" fill="#263238"/>')
+    b.append(text("O", 120, 116, 11))
+    labels = [
+        ("কেন্দ্র O", "Centre", 236, 46, cx, cy),
+        ("ব্যাসার্ধ r", "Radius — centre to circle", 236, 72, 152, 105),
+        ("ব্যাস d = 2r", "Diameter — through centre", 236, 98, 62, cy),
+        ("জ্যা", "Chord — both ends on circle", 236, 124, 73, 61),
+        ("বৃত্তচাপ", "Arc — part of circle", 236, 150, 192, 139),
+        ("খাত (বৃত্তকলা)", "Sector — two radii + arc", 236, 176, 163, 133),
+        ("স্পর্শক", "Tangent — touches one point", 236, 202, 140, 200),
+    ]
+    b += [label(*l) for l in labels]
+    return wrap("\n".join(b))
+
+
+def pythagoras_theorem() -> str:
+    b = []
+    b.append(text("পিথাগোরাসের উপপাদ্য", 8, 22, 13))
+    b.append(tri([(50, 80), (50, 200), (210, 200)], "#E3F2FD", "#1565C0", 2.5))
+    b.append('<path d="M50 188 L 62 188 L 62 200" fill="none" stroke="#C62828" stroke-width="1.5"/>')
+    b.append(text("a = ৩", 44, 145, 12, anchor="end"))
+    b.append(text("b = ৪", 130, 217, 12, anchor="middle"))
+    b.append(text("c = ৫ (অতিভুজ)", 150, 128, 11, anchor="middle"))
+    b.append(text("A", 44, 76, 11, fill="#1565C0") + text("B", 44, 214, 11, fill="#1565C0") + text("C", 216, 214, 11, fill="#1565C0"))
+    labels = [
+        ("অতিভুজ c", "Hypotenuse — longest side", 236, 70, 170, 170),
+        ("সমকোণ (৯০°)", "Right angle", 236, 98, 56, 194),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("c² = a² + b²", 236, 146, 17))
+    b.append(text("৫² = ৩² + ৪² = ৯ + ১৬ = ২৫", 236, 170, 11))
+    b.append(text("Pythagoras: the square on the hypotenuse", 236, 186, 8.5, weight="", fill="#607D8B"))
+    b.append(text("equals the sum of the squares on the other two sides", 236, 196, 8.5, weight="", fill="#607D8B"))
+    b.append(text("শুধু সমকোণী ত্রিভুজে খাটে", 236, 222, 10, fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def cartesian_plane() -> str:
+    b = [arrow_defs("arrA", "#37474F")]
+    ox, oy = 115, 120
+    b.append(text("স্থানাঙ্ক ব্যবস্থা (কার্তেসীয়)", 8, 22, 13))
+    for x in range(ox - 90, ox + 100, 20):
+        b.append(f'<line x1="{x}" y1="{oy - 3}" x2="{x}" y2="{oy + 3}" stroke="#90A4AE" stroke-width="1"/>')
+    for y in range(oy - 90, oy + 100, 20):
+        b.append(f'<line x1="{ox - 3}" y1="{y}" x2="{ox + 3}" y2="{y}" stroke="#90A4AE" stroke-width="1"/>')
+    b.append(f'<line x1="{ox - 95}" y1="{oy}" x2="{ox + 95}" y2="{oy}" stroke="#37474F" stroke-width="1.5" marker-end="url(#arrA)"/>')
+    b.append(f'<line x1="{ox}" y1="{oy + 95}" x2="{ox}" y2="{oy - 95}" stroke="#37474F" stroke-width="1.5" marker-end="url(#arrA)"/>')
+    b.append(text("x", ox + 100, oy + 4, 12, fill="#1565C0"))
+    b.append(text("y", ox + 5, oy - 98, 12, fill="#1565C0"))
+    b.append(text("O", ox - 10, oy + 14, 10, fill="#546E7A"))
+    for (x, y), name in (((175, 95), "I"), ((65, 95), "II"), ((65, 150), "III"), ((175, 150), "IV")):
+        b.append(text(name, x, y, 11, fill="#78909C", anchor="middle"))
+    # point P(3, 2)
+    b.append(f'<circle cx="{ox + 60}" cy="{oy - 40}" r="4" fill="#C62828"/>')
+    b.append(f'<line x1="{ox + 60}" y1="{oy}" x2="{ox + 60}" y2="{oy - 40}" stroke="#C62828" stroke-width="1" stroke-dasharray="3 3"/>')
+    b.append(f'<line x1="{ox}" y1="{oy - 40}" x2="{ox + 60}" y2="{oy - 40}" stroke="#C62828" stroke-width="1" stroke-dasharray="3 3"/>')
+    b.append(text("P", ox + 66, oy - 44, 11, fill="#C62828"))
+    labels = [
+        ("বিন্দু P(৩, ২)", "Point P — x = 3, y = 2", 236, 50, ox + 60, oy - 40),
+        ("প্রথম পাদ (+, +)", "Quadrant I", 236, 76, 182, 88),
+        ("দ্বিতীয় পাদ (−, +)", "Quadrant II", 236, 102, 58, 88),
+        ("তৃতীয় পাদ (−, −)", "Quadrant III", 236, 128, 58, 158),
+        ("চতুর্থ পাদ (+, −)", "Quadrant IV", 236, 154, 182, 158),
+        ("x-অক্ষ ও y-অক্ষ", "The two axes meet at O", 236, 180, ox, oy),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("x-অক্ষের ডানে ধনাত্মক, y-অক্ষের উপরে ধনাত্মক", 236, 214, 9.5, fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+# ------------------------------------------------------------------ geography
+def rock_cycle() -> str:
+    b = [arrow_defs("arrR", "#5D4037")]
+    b.append(text("শিলা চক্র", 8, 16, 13))
+
+    def box(x, y, w, h, fill, stroke, bn_, en):
+        return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/>'
+                + text(bn_, x + w / 2, y + 16, 10.5, anchor="middle")
+                + text(en, x + w / 2, y + 29, 8.5, weight="", fill="#546E7A", anchor="middle"))
+
+    y0, hgt = 70, 36
+    xs = (8, 118, 228, 338)
+    # chain arrows (gap centres), captions below the chain
+    for i, (cap, en) in enumerate((("শীতলীকরণ", "Cooling"), ("ক্ষয়, সঞ্চয়, চাপ", "Weathering, deposition"), ("তাপ ও চাপ", "Heat, pressure"))):
+        gx = xs[i] + 80
+        b.append(f'<line x1="{gx}" y1="{y0 + hgt / 2}" x2="{gx + 30}" y2="{y0 + hgt / 2}" stroke="#5D4037" stroke-width="2" marker-end="url(#arrR)"/>')
+        b.append(text(cap, gx + 15, y0 + hgt + 18, 9, fill="#5D4037", anchor="middle"))
+        b.append(text(en, gx + 15, y0 + hgt + 29, 8, weight="", fill="#78909C", anchor="middle"))
+    # return loop: metamorphic melts back into magma
+    b.append(f'<path d="M{xs[3] + 40} {y0 + hgt} L {xs[3] + 40} 172 L {xs[0] + 40} 172 L {xs[0] + 40} {y0 + hgt + 2}" '
+             f'fill="none" stroke="#5D4037" stroke-width="2" marker-end="url(#arrR)"/>')
+    b.append(text("গলন (Melting)", xs[1] + 100, 190, 9, fill="#5D4037", anchor="middle"))
+    # igneous can turn straight into metamorphic
+    b.append(f'<path d="M{xs[0] + 46} {y0} C {xs[0] + 46} 44, {xs[3] + 46} 44, {xs[3] + 46} {y0}" '
+             f'fill="none" stroke="#5D4037" stroke-width="2" marker-end="url(#arrR)"/>')
+    b.append(text("তাপ ও চাপ", xs[1] + 112, 30, 9, fill="#5D4037", anchor="middle"))
+    b.append(text("Heat, pressure", xs[1] + 112, 41, 8, weight="", fill="#78909C", anchor="middle"))
+    b.append(box(xs[0], y0, 80, hgt, "#FFAB91", "#BF360C", "ম্যাগমা", "Magma"))
+    b.append(box(xs[1], y0, 80, hgt, "#FFCCBC", "#BF360C", "আগ্নেয় শিলা", "Igneous"))
+    b.append(box(xs[2], y0, 80, hgt, "#FFF9C4", "#F9A825", "পাললিক শিলা", "Sedimentary"))
+    b.append(box(xs[3], y0, 80, hgt, "#D1C4E9", "#4527A0", "রূপান্তরিত শিলা", "Metamorphic"))
+    b.append(text("শিলা কখনো নষ্ট হয় না — এক রূপ থেকে আরেক রূপে বদলায়।", 8, 216, 10, fill="#546E7A"))
+    b.append(text("পাললিক শিলা গলেও ম্যাগমা হতে পারে।", 8, 230, 10, fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def atmosphere_layers() -> str:
+    b = []
+    b.append(text("বায়ুমণ্ডলের স্তর", 8, 16, 13))
+    bands = [
+        (26, 52, "#FAFAFA", "#B0BEC5", "এক্সোমণ্ডল", "Exosphere", "উপগ্রহ ঘোরে"),
+        (52, 90, "#ECEFF1", "#90A4AE", "থার্মোমণ্ডল", "Thermosphere", "মহাকাশ যাত্রা, অরোরা"),
+        (90, 128, "#E1F5FE", "#4FC3F7", "মেসোমণ্ডল", "Mesosphere", "উল্কা এখানে জ্বলে"),
+        (128, 170, "#B3E5FC", "#29B6F6", "স্ট্রেটোমণ্ডল", "Stratosphere", "ওজোন স্তর"),
+        (170, 215, "#81D4FA", "#039BE5", "সমতাপমণ্ডল", "Troposphere", "আবহাওয়া, মেঘ, বৃষ্টি"),
+    ]
+    for y0, y1, fill, stroke, bn_, en, fact in bands:
+        b.append(f'<rect x="14" y="{y0}" width="212" height="{y1 - y0}" fill="{fill}" stroke="{stroke}" stroke-width="1.2"/>')
+        mid = (y0 + y1) / 2
+        b.append(text(bn_, 22, mid + 1, 11) + text(en, 22, mid + 12, 9, weight="", fill="#546E7A"))
+        b.append(text(fact, 222, mid + 4, 9.5, fill="#37474F", anchor="end"))
+    b.append('<rect x="14" y="215" width="212" height="25" fill="#8D6E63"/>')
+    b.append(text("পৃথিবীর ভূপৃষ্ঠ", 120, 232, 10, fill="#FFFFFF", anchor="middle"))
+    labels = [
+        ("আবহাওয়া এখানে হয়", "Weather happens here", 236, 52, 225, 192),
+        ("ওজোন স্তর — ক্ষতিকর UV শোষণ করে", "Ozone layer blocks UV", 236, 80, 225, 150),
+        ("উল্কা পুড়ে ছাই হয়", "Meteors burn up", 236, 108, 225, 110),
+        ("~ ৮০০° গরম, বাতাস খুব পাতলা", "Very hot, very thin air", 236, 136, 225, 72),
+        ("বায়ুর ৭৫% নিচের স্তরে", "Most air is in the lowest layer", 236, 164, 225, 200),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("উপরে উঠলে বাতাস কমে, চাপ কমে", 236, 206, 9.5, fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def volcano() -> str:
+    b = []
+    b.append(text("আগ্নেয় পর্বতের গঠন", 8, 22, 13))
+    # ash cloud
+    for (x, y, r) in ((98, 44, 9), (118, 34, 11), (138, 46, 8), (110, 56, 7), (128, 58, 7)):
+        b.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#BDBDBD" opacity="0.85"/>')
+    # lava fountain
+    b.append('<path d="M118 60 C 112 45, 120 30, 118 22 M118 60 C 126 48, 132 40, 136 30" stroke="#FF7043" stroke-width="2.5" fill="none" stroke-linecap="round"/>')
+    # underground + chamber
+    b.append('<rect x="0" y="215" width="232" height="25" fill="#5D4037"/>')
+    b.append('<ellipse cx="115" cy="228" rx="48" ry="12" fill="#FF7043" stroke="#BF360C" stroke-width="1.2"/>')
+    # the mountain with a crater, cutaway conduit
+    b.append('<path d="M25 215 L 100 66 L 110 78 L 126 78 L 136 62 L 205 215 Z" fill="#8D6E63" stroke="#4E342E" stroke-width="1.5"/>')
+    b.append('<path d="M108 78 L 128 78 L 134 222 L 96 222 Z" fill="#FF7043" stroke="#BF360C" stroke-width="1"/>')
+    b.append('<path d="M128 62 C 142 100, 150 140, 178 215" stroke="#E53935" stroke-width="4" fill="none" stroke-linecap="round"/>')
+    b.append('<line x1="0" y1="215" x2="232" y2="215" stroke="#3E2723" stroke-width="1.5"/>')
+    labels = [
+        ("ছাই ও ধোঁয়ার মেঘ", "Ash and smoke cloud", 236, 44, 138, 40),
+        ("গর্ত (ক্রেটার)", "Crater — the opening", 236, 72, 118, 74),
+        ("লাভা", "Lava — magma on the surface", 236, 100, 152, 128),
+        ("চিম্নি (ম্যাগমার নল)", "Conduit (vent)", 236, 128, 118, 170),
+        ("ম্যাগমা চেম্বার", "Magma chamber", 236, 156, 150, 228),
+        ("অগ্নুৎপাত: গলিত শিলা, ছাই ও গ্যাস বের হয়", "Eruption", 236, 192, 136, 30),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("শীতল হয়ে লাভা আগ্নেয় শিলা তৈরি করে", 236, 224, 9.5, fill="#546E7A"))
+    return wrap("\n".join(b))
+
+
+def river_course() -> str:
+    b = [arrow_defs("arrW", "#1E88E5")]
+    b.append(text("নদীর গতিপথ", 8, 22, 13))
+    b.append(text("ঊর্ধ্বগতি", 40, 40, 10, fill="#5D4037", anchor="middle") + text("Upper", 40, 50, 8.5, weight="", fill="#78909C", anchor="middle"))
+    b.append(text("মধ্যগতি", 140, 40, 10, fill="#5D4037", anchor="middle") + text("Middle", 140, 50, 8.5, weight="", fill="#78909C", anchor="middle"))
+    b.append(text("নিম্নগতি", 205, 40, 10, fill="#5D4037", anchor="middle") + text("Lower", 205, 50, 8.5, weight="", fill="#78909C", anchor="middle"))
+    # sea, plain, plateau, mountains
+    b.append('<rect x="188" y="182" width="44" height="58" fill="#90CAF9"/>')
+    b.append('<path d="M0 150 C 40 140, 80 145, 120 150 C 160 155, 180 170, 232 185 L 232 240 L 0 240 Z" fill="#A5D6A7"/>')
+    b.append('<path d="M118 162 L 118 134 C 132 128, 160 128, 184 134 L 184 166 L 118 166 Z" fill="#D7CCC8"/>')
+    b.append('<path d="M0 150 L 0 100 L 22 70 L 40 100 L 58 56 L 78 92 L 96 74 L 118 128 L 126 150 Z" fill="#8D6E63"/>')
+    b.append('<path d="M58 56 L 66 68 L 58 72 L 50 66 Z" fill="#FAFAFA"/>')
+    b.append('<path d="M22 70 L 28 78 L 22 81 L 16 77 Z" fill="#FAFAFA"/>')
+    # the river: source in the mountains, a waterfall, meanders on the plain, delta
+    b.append('<path d="M70 86 C 80 100, 94 104, 94 118 L 94 128 C 94 140, 112 146, 128 150 C 150 156, 160 150, 170 160 C 180 170, 190 176, 204 184" '
+             'stroke="#1E88E5" stroke-width="3.5" fill="none" stroke-linecap="round" marker-end="url(#arrW)"/>')
+    b.append('<path d="M196 178 L 214 172 L 222 186 L 206 194 Z" fill="#C5E1A5" stroke="#7CB342" stroke-width="1"/>')
+    b.append(text("সমুদ্র", 214, 214, 10, fill="#0D47A1", anchor="middle"))
+    labels = [
+        ("উৎস — পাহাড়ের ঝরনা/হিমবাহ", "Source in the mountains", 236, 70, 72, 88),
+        ("জলপ্রপাত, V-আকৃতির উপত্যকা", "Waterfall, V-shaped valley", 236, 98, 94, 122),
+        ("ব-দ্বীপ — সমভূমিতে বাঁক", "Meanders on the plain", 236, 126, 168, 158),
+        ("বদ্বীপ (মোহনা)", "Delta at the mouth", 236, 154, 212, 182),
+        ("ব-দ্বীপে বন্যা হয়, পলি জমে", "Flood plain — fertile silt", 236, 182, 150, 172),
+    ]
+    b += [label(*l) for l in labels]
+    b.append(text("ঊর্ধ্বগতিতে স্রোত জোরালো, নিম্নগতিতে ধীর", 236, 214, 9.5, fill="#546E7A"))
+    b.append(text("ভারী পলি নিচে নদীর তল ভরাট করে", 236, 227, 9.5, fill="#546E7A"))
+    return wrap("\n".join(b))
+
 BUILDERS = {
     "plant_cell": plant_cell,
     "animal_cell": animal_cell,
@@ -741,6 +1119,18 @@ BUILDERS = {
     "light_reflection": light_reflection,
     "earth_layers": earth_layers,
     "dna": dna,
+    "lever": lever,
+    "fixed_pulley": fixed_pulley,
+    "convex_lens": convex_lens,
+    "bar_magnet": bar_magnet,
+    "triangle_types": triangle_types,
+    "circle_parts": circle_parts,
+    "pythagoras_theorem": pythagoras_theorem,
+    "cartesian_plane": cartesian_plane,
+    "rock_cycle": rock_cycle,
+    "atmosphere_layers": atmosphere_layers,
+    "volcano": volcano,
+    "river_course": river_course,
 }
 
 
