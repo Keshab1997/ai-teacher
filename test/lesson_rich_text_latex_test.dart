@@ -79,4 +79,39 @@ void main() {
       expect(stray, isNot(contains('\\')));
     });
   });
+
+  group('formatIndicMathToUnicode', () {
+    test('the parallel-resistance formulas from the phone', () {
+      expect(
+          LessonRichText.formatIndicMathToUnicode(
+              r'R_{\text{মোট}} = R_1 + R_2 + \ldots'),
+          'R(মোট) = R₁ + R₂ + …');
+      expect(
+          LessonRichText.formatIndicMathToUnicode(
+              r'\dfrac{1}{R_{\text{মোট}}} = \dfrac{1}{R_1} + \dfrac{1}{R_2} + \cdots'),
+          '1 / R(মোট) = 1 / R₁ + 1 / R₂ + …');
+    });
+
+    test('brace-less arguments, nested fractions, roots, leftovers', () {
+      expect(LessonRichText.formatIndicMathToUnicode(r'\frac12 + \frac1x'),
+          '1 / 2 + 1 / x');
+      expect(LessonRichText.formatIndicMathToUnicode(r'\frac{a+b}{c}'),
+          '(a+b) / c');
+      expect(
+          LessonRichText.formatIndicMathToUnicode(
+              r'\frac{1}{\frac{1}{R_1} + \frac{1}{R_2}}'),
+          '1 / (1 / R₁ + 1 / R₂)');
+      expect(LessonRichText.formatIndicMathToUnicode(r'\sqrt[3]{27} = 3'),
+          '³√(27) = 3');
+      expect(LessonRichText.formatIndicMathToUnicode(r'P = \frac{V^2}{R}'),
+          'P = V² / R');
+      expect(
+          LessonRichText.formatIndicMathToUnicode(
+              r'\displaystyle x \left( y \right)'),
+          'x ( y )');
+      expect(LessonRichText.formatIndicMathToUnicode(r'5\%'), '5%');
+      expect(
+          LessonRichText.formatIndicMathToUnicode(r'a \leftarrow b'), 'a ← b');
+    });
+  });
 }

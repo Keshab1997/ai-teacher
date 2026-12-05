@@ -98,6 +98,11 @@ class LessonRichText extends StatelessWidget {
       );
     }
 
+    // \dfrac1x, \frac12, \sqrt[3]x: one token may stand for a braced
+    // argument in LaTeX; the passes below want the braces, and \dfrac,
+    // \tfrac, \cfrac are \frac.
+    out = _braceLatexArgs(out);
+
     // \xrightarrow[below]{above} or \xrightarrow{above}
     out = out.replaceAllMapped(
       RegExp(r'\\xrightarrow(?:\[([^\]]*)\])?\{([^{}]*)\}'),
@@ -125,23 +130,23 @@ class LessonRichText extends StatelessWidget {
       },
     );
 
-    // \frac{num}{den}
-    for (var pass = 0; pass < 2; pass++) {
-      out = out.replaceAllMapped(
-        RegExp(r'\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}'),
-        (Match m) {
-          final numPart = (m.group(1) ?? '').trim();
-          final denPart = (m.group(2) ?? '').trim();
-          final n = numPart.contains(' ') ? '($numPart)' : numPart;
-          final d = denPart.contains(' ') ? '($denPart)' : denPart;
-          return '$n / $d';
-        },
-      );
+    // \frac{num}{den} - an argument may itself hold one brace group
+    // (\dfrac{1}{R_{মোট}}); three passes unwind nested fractions.
+    final fracRe = RegExp(
+        r'\\frac\s*\{((?:[^{}]|\{[^{}]*\})+)\}\s*\{((?:[^{}]|\{[^{}]*\})+)\}');
+    for (var pass = 0; pass < 3; pass++) {
+      out = out.replaceAllMapped(fracRe, (Match m) {
+        final numPart = (m.group(1) ?? '').trim();
+        final denPart = (m.group(2) ?? '').trim();
+        final n = _paren(numPart);
+        final d = _paren(denPart);
+        return '$n / $d';
+      });
     }
 
     // \sqrt{x}
     out = out.replaceAllMapped(
-      RegExp(r'\\sqrt\s*\{([^{}]+)\}'),
+      RegExp(r'\\sqrt\s*\{((?:[^{}]|\{[^{}]*\})+)\}'),
       (Match m) => '√(${(m.group(1) ?? '').trim()})',
     );
 
@@ -182,16 +187,43 @@ class LessonRichText extends StatelessWidget {
       r'\;': ' ',
       r'\quad': '  ',
       r'\qquad': '   ',
+      r'\angle': '∠',
+      r'\triangle': '△',
+      r'\parallel': '∥',
+      r'\perp': '⊥',
+      r'\because': '∵',
+      r'\therefore': '∴',
+      r'\in': '∈',
+      r'\notin': '∉',
+      r'\subset': '⊂',
+      r'\cup': '∪',
+      r'\cap': '∩',
+      r'\ne': '≠',
+      r'\leqslant': '≤',
+      r'\geqslant': '≥',
+      r'\sum': 'Σ',
+      r'\ldots': '…',
+      r'\cdots': '…',
+      r'\dots': '…',
+      r'\!': '',
+      r'\left': '',
+      r'\right': '',
     };
-    replacements.forEach((String k, String v) {
-      out = out.replaceAll(k, v);
-    });
+    // Longest first: `\cdot` must not eat the head of `\cdots`,
+    // `\left` the head of `\leftarrow`.
+    final keys = replacements.keys.toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    for (final k in keys) {
+      out = out.replaceAll(k, replacements[k]!);
+    }
 
     // Subscripts: _{12} or _2
     out = out.replaceAllMapped(RegExp(r'_\{([^{}]+)\}'), (Match m) {
       final inner = (m.group(1) ?? '').trim();
       final mapped = _mapScriptChars(inner, _subscriptDigits);
-      return mapped.isNotEmpty ? mapped : '_($inner)';
+      if (mapped.isNotEmpty) return mapped;
+      // R_{মোট} reads as R(মোট); R_{12a} stays R_(12a).
+      return _indicScriptRe.hasMatch(inner) ? '($inner)' : '_($inner)';
     });
     out = out.replaceAllMapped(RegExp(r'_([0-9+\-=()n])'), (Match m) {
       final inner = m.group(1) ?? '';
@@ -209,13 +241,116 @@ class LessonRichText extends StatelessWidget {
       return _superscriptDigits[inner] ?? '^$inner';
     });
 
-    // Clean remaining braces and stray whitespace
+    // Clean remaining braces and stray whitespace, then whatever is still
+    // a command (\displaystyle, a \frac the passes above could not read):
+    // a backslash word is never shown to a student.
     out = out
         .replaceAll('{', '')
         .replaceAll('}', '')
+        .replaceAll(RegExp(r'\\[a-zA-Z]+'), ' ')
+        .replaceAll(r'\', '')
         .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
+        .replaceAllMapped(RegExp(r' ([,.;:!?])'), (Match m) => m.group(1)!)
         .trim();
     return out;
+  }
+
+  /// Parenthesises [part] when it is a sum, a difference or a product, so
+  /// \frac{a+b}{c} reads (a+b) / c and not a+b / c.
+  static String _paren(String part) {
+    final needs = RegExp(r'[\s+*/]').hasMatch(part) ||
+        (part.contains('-') && !part.startsWith('-'));
+    return needs ? '($part)' : part;
+  }
+
+  static bool _isLetter(String ch) {
+    final c = ch.codeUnitAt(0);
+    return (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A);
+  }
+
+  /// Reads one LaTeX argument at [i]: a brace group (balanced), a command
+  /// token (\alpha) or a single character; null when there is none.
+  static (String, int)? _readArg(String s, int i) {
+    while (i < s.length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n')) {
+      i++;
+    }
+    if (i >= s.length) return null;
+    if (s[i] == '{') {
+      var depth = 0;
+      var j = i;
+      for (; j < s.length; j++) {
+        if (s[j] == '{') depth++;
+        if (s[j] == '}') {
+          depth--;
+          if (depth == 0) break;
+        }
+      }
+      if (depth != 0) return null;
+      return (s.substring(i + 1, j), j + 1);
+    }
+    if (s[i] == r'\') {
+      var j = i + 1;
+      while (j < s.length && _isLetter(s[j])) {
+        j++;
+      }
+      if (j == i + 1) j++;
+      return (s.substring(i, j), j);
+    }
+    return (s[i], i + 1);
+  }
+
+  /// Rewrites \dfrac1x -> \frac{1}{x}, \frac12 -> \frac{1}{2},
+  /// \sqrt[3]{x} -> ^{3}\sqrt{x}; other text is left as it is.
+  static String _braceLatexArgs(String s) {
+    final sb = StringBuffer();
+    var i = 0;
+    while (i < s.length) {
+      if (s[i] != r'\') {
+        sb.write(s[i]);
+        i++;
+        continue;
+      }
+      var k = i + 1;
+      while (k < s.length && _isLetter(s[k])) {
+        k++;
+      }
+      final name = s.substring(i + 1, k);
+      final isFrac = name == 'frac' ||
+          name == 'dfrac' ||
+          name == 'tfrac' ||
+          name == 'cfrac';
+      final isSqrt = name == 'sqrt';
+      if (!isFrac && !isSqrt) {
+        sb.write(s.substring(i, k));
+        i = k;
+        continue;
+      }
+      var p = k;
+      var index = '';
+      final idx = RegExp(r'\s*\[([^\]]*)\]').matchAsPrefix(s, p);
+      if (isSqrt && idx != null) {
+        index = idx.group(1) ?? '';
+        p = idx.end;
+      }
+      final a1 = _readArg(s, p);
+      final a2 = isFrac && a1 != null ? _readArg(s, a1.$2) : null;
+      if (a1 == null || (isFrac && a2 == null)) {
+        sb.write(s.substring(i, k));
+        i = k;
+        continue;
+      }
+      if (isFrac) {
+        sb.write(r'\frac{');
+        sb.write('${a1.$1}}{${a2!.$1}}');
+        i = a2.$2;
+      } else {
+        if (index.isNotEmpty) sb.write('^{$index}');
+        sb.write(r'\sqrt{');
+        sb.write('${a1.$1}}');
+        i = a1.$2;
+      }
+    }
+    return sb.toString();
   }
 
   /// Fixes CommonMark Bangla delimiter edge cases (`**উত্তর:**লোথাল`,
