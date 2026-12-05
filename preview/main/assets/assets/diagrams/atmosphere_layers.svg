@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<text x="8" y="16" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বায়ুমণ্ডলের স্তর</text>
+<rect x="14" y="26" width="212" height="26" fill="#FAFAFA" stroke="#B0BEC5" stroke-width="1.2"/>
+<text x="22" y="40" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">এক্সোমণ্ডল</text><text x="22" y="51" font-size="9" fill="#546E7A" font-family="NotoSansBengali, Roboto">Exosphere</text>
+<text x="222" y="43" font-size="9.5" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto" text-anchor="end">উপগ্রহ ঘোরে</text>
+<rect x="14" y="52" width="212" height="38" fill="#ECEFF1" stroke="#90A4AE" stroke-width="1.2"/>
+<text x="22" y="72" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">থার্মোমণ্ডল</text><text x="22" y="83" font-size="9" fill="#546E7A" font-family="NotoSansBengali, Roboto">Thermosphere</text>
+<text x="222" y="75" font-size="9.5" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto" text-anchor="end">মহাকাশ যাত্রা, অরোরা</text>
+<rect x="14" y="90" width="212" height="38" fill="#E1F5FE" stroke="#4FC3F7" stroke-width="1.2"/>
+<text x="22" y="110" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মেসোমণ্ডল</text><text x="22" y="121" font-size="9" fill="#546E7A" font-family="NotoSansBengali, Roboto">Mesosphere</text>
+<text x="222" y="113" font-size="9.5" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto" text-anchor="end">উল্কা এখানে জ্বলে</text>
+<rect x="14" y="128" width="212" height="42" fill="#B3E5FC" stroke="#29B6F6" stroke-width="1.2"/>
+<text x="22" y="150" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">স্ট্রেটোমণ্ডল</text><text x="22" y="161" font-size="9" fill="#546E7A" font-family="NotoSansBengali, Roboto">Stratosphere</text>
+<text x="222" y="153" font-size="9.5" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto" text-anchor="end">ওজোন স্তর</text>
+<rect x="14" y="170" width="212" height="45" fill="#81D4FA" stroke="#039BE5" stroke-width="1.2"/>
+<text x="22" y="194" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">সমতাপমণ্ডল</text><text x="22" y="204" font-size="9" fill="#546E7A" font-family="NotoSansBengali, Roboto">Troposphere</text>
+<text x="222" y="196" font-size="9.5" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto" text-anchor="end">আবহাওয়া, মেঘ, বৃষ্টি</text>
+<rect x="14" y="215" width="212" height="25" fill="#8D6E63"/>
+<text x="120" y="232" font-size="10" font-weight="bold" fill="#FFFFFF" font-family="NotoSansBengali, Roboto" text-anchor="middle">পৃথিবীর ভূপৃষ্ঠ</text>
+<line x1="232" y1="48" x2="225" y2="192" stroke="#78909C" stroke-width="1"/><circle cx="225" cy="192" r="2" fill="#78909C"/><text x="236" y="52" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">আবহাওয়া এখানে হয়</text><text x="236" y="63" font-size="9.5" fill="#607D8B" font-family="Roboto">Weather happens here</text>
+<line x1="232" y1="76" x2="225" y2="150" stroke="#78909C" stroke-width="1"/><circle cx="225" cy="150" r="2" fill="#78909C"/><text x="236" y="80" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ওজোন স্তর — ক্ষতিকর UV শোষণ করে</text><text x="236" y="91" font-size="9.5" fill="#607D8B" font-family="Roboto">Ozone layer blocks UV</text>
+<line x1="232" y1="104" x2="225" y2="110" stroke="#78909C" stroke-width="1"/><circle cx="225" cy="110" r="2" fill="#78909C"/><text x="236" y="108" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">উল্কা পুড়ে ছাই হয়</text><text x="236" y="119" font-size="9.5" fill="#607D8B" font-family="Roboto">Meteors burn up</text>
+<line x1="232" y1="132" x2="225" y2="72" stroke="#78909C" stroke-width="1"/><circle cx="225" cy="72" r="2" fill="#78909C"/><text x="236" y="136" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">~ ৮০০° গরম, বাতাস খুব পাতলা</text><text x="236" y="147" font-size="9.5" fill="#607D8B" font-family="Roboto">Very hot, very thin air</text>
+<line x1="232" y1="160" x2="225" y2="200" stroke="#78909C" stroke-width="1"/><circle cx="225" cy="200" r="2" fill="#78909C"/><text x="236" y="164" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">বায়ুর ৭৫% নিচের স্তরে</text><text x="236" y="175" font-size="9.5" fill="#607D8B" font-family="Roboto">Most air is in the lowest layer</text>
+<text x="236" y="206" font-size="9.5" font-weight="bold" fill="#546E7A" font-family="NotoSansBengali, Roboto">উপরে উঠলে বাতাস কমে, চাপ কমে</text>
+</svg>

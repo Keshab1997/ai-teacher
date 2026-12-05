@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+
+
+<line x1="12" y1="130" x2="228" y2="130" stroke="#546E7A" stroke-width="1.2"/>
+<line x1="40" y1="125" x2="40" y2="135" stroke="#546E7A" stroke-width="1.2"/>
+<text x="34" y="147" font-size="10" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto" text-anchor="end">2F</text>
+<line x1="80" y1="125" x2="80" y2="135" stroke="#546E7A" stroke-width="1.2"/>
+<text x="74" y="147" font-size="10" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto" text-anchor="end">F</text>
+<line x1="160" y1="125" x2="160" y2="135" stroke="#546E7A" stroke-width="1.2"/>
+<text x="166" y="147" font-size="10" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto">F</text>
+<line x1="200" y1="125" x2="200" y2="135" stroke="#546E7A" stroke-width="1.2"/>
+<text x="206" y="147" font-size="10" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto">2F</text>
+<path d="M120 46 Q 134 130 120 214 Q 106 130 120 46 Z" fill="#BBDEFB" stroke="#1565C0" stroke-width="1.5"/>
+<circle cx="120" cy="130" r="2.5" fill="#263238"/>
+<text x="125" y="145" font-size="10" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto">O</text>
+<line x1="40" y1="130" x2="40.0" y2="89.0" stroke="#C62828" stroke-width="3"/><polygon points="40.0,84.0 43.5,91.0 36.5,91.0" fill="#C62828"/>
+<line x1="200" y1="130" x2="200.0" y2="171.0" stroke="#C62828" stroke-width="3"/><polygon points="200.0,176.0 196.5,169.0 203.5,169.0" fill="#C62828"/>
+<text x="40" y="62" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">বস্তু</text><text x="40" y="73" font-size="9" fill="#607D8B" font-family="NotoSansBengali, Roboto" text-anchor="middle">Object</text>
+<path d="M40 82 L 120 82" stroke="#F9A825" stroke-width="2" fill="none"/>
+<path d="M120 82 L 216 197" stroke="#F9A825" stroke-width="2" fill="none"/><polygon points="216.0,197.0 208.8,193.9 214.2,189.4" fill="#F9A825"/>
+<path d="M40 82 L 216 187" stroke="#F9A825" stroke-width="2" fill="none"/><polygon points="216.0,187.0 208.2,186.4 211.8,180.4" fill="#F9A825"/>
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">উত্তল লেন্সে আলোক রশ্মির পথ</text>
+<line x1="232" y1="46" x2="129" y2="66" stroke="#78909C" stroke-width="1"/><circle cx="129" cy="66" r="2" fill="#78909C"/><text x="236" y="50" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">উত্তল লেন্স</text><text x="236" y="61" font-size="9.5" fill="#607D8B" font-family="Roboto">Convex lens</text>
+<line x1="232" y1="72" x2="168" y2="140" stroke="#78909C" stroke-width="1"/><circle cx="168" cy="140" r="2" fill="#78909C"/><text x="236" y="76" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">আলোক রশ্মি</text><text x="236" y="87" font-size="9.5" fill="#607D8B" font-family="Roboto">Light rays</text>
+<line x1="232" y1="98" x2="200" y2="160" stroke="#78909C" stroke-width="1"/><circle cx="200" cy="160" r="2" fill="#78909C"/><text x="236" y="102" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">প্রতিবিম্ব — বাস্তব, উল্টো</text><text x="236" y="113" font-size="9.5" fill="#607D8B" font-family="Roboto">Real, inverted image</text>
+<line x1="232" y1="124" x2="222" y2="130" stroke="#78909C" stroke-width="1"/><circle cx="222" cy="130" r="2" fill="#78909C"/><text x="236" y="128" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মুখ্য অক্ষ</text><text x="236" y="139" font-size="9.5" fill="#607D8B" font-family="Roboto">Principal axis</text>
+<line x1="232" y1="150" x2="160" y2="133" stroke="#78909C" stroke-width="1"/><circle cx="160" cy="133" r="2" fill="#78909C"/><text x="236" y="154" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ফোকাস F ও 2F</text><text x="236" y="165" font-size="9.5" fill="#607D8B" font-family="Roboto">Focus F, twice focal length 2F</text>
+<text x="236" y="192" font-size="9.5" font-weight="bold" fill="#546E7A" font-family="NotoSansBengali, Roboto">বস্তু 2F-এ থাকলে প্রতিবিম্ব অপর পাশে 2F-তে —</text>
+<text x="236" y="205" font-size="9.5" font-weight="bold" fill="#546E7A" font-family="NotoSansBengali, Roboto">সমান দৈর্ঘ্যের, উল্টো ও বাস্তব</text>
+<text x="236" y="230" font-size="10" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto">লেন্স সূত্র: 1/v - 1/u = 1/f</text>
+</svg>

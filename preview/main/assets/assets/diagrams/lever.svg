@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+
+<line x1="8" y1="196" x2="226" y2="196" stroke="#6D4C41" stroke-width="2"/>
+<line x1="14" y1="196" x2="8" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="24" y1="196" x2="18" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="34" y1="196" x2="28" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="44" y1="196" x2="38" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="54" y1="196" x2="48" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="64" y1="196" x2="58" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="74" y1="196" x2="68" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="84" y1="196" x2="78" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="94" y1="196" x2="88" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="104" y1="196" x2="98" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="114" y1="196" x2="108" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="124" y1="196" x2="118" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="134" y1="196" x2="128" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="144" y1="196" x2="138" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="154" y1="196" x2="148" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="164" y1="196" x2="158" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="174" y1="196" x2="168" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="184" y1="196" x2="178" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="194" y1="196" x2="188" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="204" y1="196" x2="198" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="214" y1="196" x2="208" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<line x1="224" y1="196" x2="218" y2="204" stroke="#8D6E63" stroke-width="1"/>
+<polygon points="115,152 97,196 133,196" fill="#FFCC80" stroke="#E65100" stroke-width="1.5"/>
+<rect x="20" y="146" width="200" height="7" rx="2" fill="#8D6E63"/>
+<rect x="22" y="118" width="30" height="28" fill="#90CAF9" stroke="#1565C0" stroke-width="1.5"/>
+<line x1="200" y1="100" x2="200.0" y2="139.0" stroke="#C62828" stroke-width="2.5"/><polygon points="200.0,144.0 196.5,137.0 203.5,137.0" fill="#C62828"/>
+<text x="37" y="106" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">ভার</text><text x="37" y="116" font-size="9" fill="#607D8B" font-family="NotoSansBengali, Roboto" text-anchor="middle">Load</text>
+<text x="200" y="84" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto" text-anchor="middle">চেষ্টা</text><text x="200" y="94" font-size="9" fill="#607D8B" font-family="NotoSansBengali, Roboto" text-anchor="middle">Effort</text>
+<path d="M37 210 L 37 215 L 115 215 L 115 210" fill="none" stroke="#546E7A" stroke-width="1"/>
+<path d="M115 210 L 115 215 L 200 215 L 200 210" fill="none" stroke="#546E7A" stroke-width="1"/>
+<text x="76" y="229" font-size="10" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto" text-anchor="middle">ভার-বাহু</text>
+<text x="157" y="229" font-size="10" font-weight="bold" fill="#37474F" font-family="NotoSansBengali, Roboto" text-anchor="middle">চেষ্টা-বাহু</text>
+<text x="8" y="22" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">দণ্ডক (লেভার)</text>
+<line x1="232" y1="56" x2="165" y2="150" stroke="#78909C" stroke-width="1"/><circle cx="165" cy="150" r="2" fill="#78909C"/><text x="236" y="60" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">দণ্ড</text><text x="236" y="71" font-size="9.5" fill="#607D8B" font-family="Roboto">Beam (rod)</text>
+<line x1="232" y1="84" x2="118" y2="178" stroke="#78909C" stroke-width="1"/><circle cx="118" cy="178" r="2" fill="#78909C"/><text x="236" y="88" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কোটর (আলম্ব)</text><text x="236" y="99" font-size="9.5" fill="#607D8B" font-family="Roboto">Fulcrum — the pivot</text>
+<text x="236" y="130" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">চেষ্টা × চেষ্টা-বাহু</text>
+<text x="236" y="147" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">= ভার × ভার-বাহু</text>
+<text x="236" y="160" font-size="9" fill="#607D8B" font-family="NotoSansBengali, Roboto">Effort × effort arm</text>
+<text x="236" y="171" font-size="9" fill="#607D8B" font-family="NotoSansBengali, Roboto">= Load × load arm</text>
+<text x="236" y="198" font-size="9.5" font-weight="bold" fill="#546E7A" font-family="NotoSansBengali, Roboto">চেষ্টা-বাহু যত লম্বা, তত কম চেষ্টা লাগে</text>
+</svg>
