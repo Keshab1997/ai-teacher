@@ -6,6 +6,7 @@ import 'package:smart_share_card/smart_share_card.dart';
 import '../app_config.dart';
 import '../chat_studio/hub_diagram_models.dart';
 import '../services/hub_diagram_library.dart';
+import '../services/hub_svg_sanitizer.dart';
 import '../theme/app_theme.dart';
 import 'hub_diagram_painters.dart';
 import 'hub_quiz_card.dart'
@@ -17,7 +18,8 @@ import 'hub_quiz_card.dart'
 
 /// A picture under Madam's answer: a process, a cycle, a classification, a
 /// number line, a bar chart, a geometry figure — drawn from the JSON she
-/// wrote — or one of the ready-made drawings from [HubDiagramLibrary].
+/// wrote — one of the ready-made drawings from [HubDiagramLibrary], or an
+/// SVG she drew herself (sanitised, see [HubSvgSanitizer]).
 ///
 /// Zoom opens it full screen; share sends it as a PNG. The same widget is
 /// what gets rasterised, so what the student sees is what gets shared.
@@ -137,6 +139,8 @@ class HubDiagramCard extends StatelessWidget {
         return Icons.straighten_rounded;
       case HubDiagramKind.library:
         return Icons.image_outlined;
+      case HubDiagramKind.svg:
+        return Icons.brush_outlined;
     }
   }
 }
@@ -185,6 +189,8 @@ class DiagramBody extends StatelessWidget {
             return _GeometryView(diagram: diagram, width: width);
           case HubDiagramKind.library:
             return _LibraryView(diagram: diagram);
+          case HubDiagramKind.svg:
+            return _SvgView(diagram: diagram);
         }
       },
     );
@@ -448,6 +454,38 @@ class _LibraryView extends StatelessWidget {
       key: ValueKey<String>('hub-diagram-svg-${entry.id}'),
       fit: BoxFit.contain,
       semanticsLabel: entry.titleBn,
+      placeholderBuilder: (_) => SizedBox(
+        height: 220,
+        child: Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+                strokeWidth: 2, color: scheme.primary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---- Madam's own drawing ---------------------------------------------------
+
+/// A free SVG drawing, already sanitised by [HubSvgSanitizer] when the
+/// diagram was built — this only draws it.
+class _SvgView extends StatelessWidget {
+  const _SvgView({required this.diagram});
+
+  final HubDiagram diagram;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SvgPicture.string(
+      diagram.svg,
+      key: const ValueKey<String>('hub-diagram-svg-ai'),
+      fit: BoxFit.contain,
+      semanticsLabel: diagram.title,
       placeholderBuilder: (_) => SizedBox(
         height: 220,
         child: Center(

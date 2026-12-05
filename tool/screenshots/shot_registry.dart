@@ -10,6 +10,7 @@ import 'package:ai_teacher/chat_studio/hub_quiz_models.dart';
 import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/profile_screen.dart';
 import 'package:ai_teacher/services/student_profile_service.dart';
+import 'package:ai_teacher/services/hub_svg_sanitizer.dart';
 import 'package:ai_teacher/services/subject_catalog.dart';
 import 'package:ai_teacher/models/scan_record.dart';
 import 'package:ai_teacher/services/scan_store.dart';
@@ -352,6 +353,17 @@ final List<Shot> shots = <Shot>[
     },
     build: () => const ChatStudioScreen(),
   ),
+  // Madam drew this one herself: the student asked for the eclipse and the
+  // answer ended with a fenced svg block, sanitised and drawn in the card.
+  Shot(
+    name: 'chat_diagram_ai_svg_bangla',
+    dark: false,
+    preferences: <String, Object>{
+      'ai_teacher_hub_sessions_v1':
+          jsonEncode(<Object>[_chatDiagramSvgShotSession().toJson()]),
+    },
+    build: () => const ChatStudioScreen(),
+  ),
   Shot(
     name: 'settings',
     build: () => SettingsScreen(
@@ -436,6 +448,88 @@ HubChatSession _chatDiagramLibraryShotSession() {
                 kind: HubDiagramKind.library,
                 title: 'উদ্ভিদ কোষের গঠন',
                 libraryId: 'plant_cell'),
+        replies: hubQuickReplies(bn: true, turnHasQuiz: false),
+      ),
+    ],
+  );
+}
+
+/// What Madam sent for the eclipse question — a free SVG drawing, the kind
+/// of figure none of the JSON shapes or ready-made pictures covers.
+const String _eclipseSvg = '''
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+  <text x="8" y="22" font-family="NotoSansBengali, Roboto" font-size="13" font-weight="bold" fill="#263238">সূর্যগ্রহণ কেন হয়</text>
+  <text x="412" y="22" font-family="NotoSansBengali, Roboto" font-size="8" text-anchor="end" fill="#90A4AE">চিত্রটি মাপ অনুযায়ী নয়</text>
+
+  <!-- sun -->
+  <circle cx="55" cy="120" r="34" fill="#FFB300" stroke="#F57F17" stroke-width="1.5"/>
+  <text x="55" y="66" font-family="NotoSansBengali, Roboto" font-size="11" font-weight="bold" text-anchor="middle" fill="#263238">সূর্য</text>
+  <text x="55" y="77" font-family="NotoSansBengali, Roboto" font-size="8.5" text-anchor="middle" fill="#607D8B">Sun</text>
+
+  <!-- light rays -->
+  <line x1="86" y1="96" x2="189" y2="111" stroke="#F9A825" stroke-width="1.2"/>
+  <line x1="89" y1="120" x2="189" y2="120" stroke="#F9A825" stroke-width="1.2"/>
+  <line x1="86" y1="144" x2="189" y2="129" stroke="#F9A825" stroke-width="1.2"/>
+
+  <!-- penumbra, earth, umbra (umbra drawn over earth so the dark band shows) -->
+  <polygon points="211,109 345,97 345,143 211,131" fill="#B0BEC5" opacity="0.55"/>
+  <circle cx="350" cy="120" r="20" fill="#42A5F5" stroke="#1565C0" stroke-width="1.5"/>
+  <polygon points="211,109 350,113 350,127 211,131" fill="#37474F" opacity="0.8"/>
+
+  <!-- moon -->
+  <circle cx="200" cy="120" r="11" fill="#78909C" stroke="#455A64" stroke-width="1.5"/>
+  <text x="200" y="92" font-family="NotoSansBengali, Roboto" font-size="11" font-weight="bold" text-anchor="middle" fill="#263238">চাঁদ</text>
+  <text x="200" y="103" font-family="NotoSansBengali, Roboto" font-size="8.5" text-anchor="middle" fill="#607D8B">Moon</text>
+
+  <!-- earth label -->
+  <text x="350" y="160" font-family="NotoSansBengali, Roboto" font-size="11" font-weight="bold" text-anchor="middle" fill="#263238">পৃথিবী</text>
+  <text x="350" y="171" font-family="NotoSansBengali, Roboto" font-size="8.5" text-anchor="middle" fill="#607D8B">Earth</text>
+
+  <!-- shadow labels -->
+  <line x1="262" y1="160" x2="262" y2="121" stroke="#37474F" stroke-width="0.8"/>
+  <text x="262" y="170" font-family="NotoSansBengali, Roboto" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#263238">ছায়া</text>
+  <text x="262" y="180" font-family="NotoSansBengali, Roboto" font-size="8.5" text-anchor="middle" fill="#607D8B">umbra — পূর্ণ সূর্যগ্রহণ দেখা যায়</text>
+  <line x1="330" y1="194" x2="318" y2="141" stroke="#607D8B" stroke-width="0.8"/>
+  <text x="330" y="204" font-family="NotoSansBengali, Roboto" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#263238">অর্ধছায়া</text>
+  <text x="330" y="214" font-family="NotoSansBengali, Roboto" font-size="8.5" text-anchor="middle" fill="#607D8B">penumbra — আংশিক সূর্যগ্রহণ</text>
+
+  <text x="8" y="230" font-family="NotoSansBengali, Roboto" font-size="9.5" fill="#546E7A">চাঁদ সূর্য ও পৃথিবীর মাঝে এলে সূর্যের আলো আটকে পৃথিবীর ওপর ছায়া পড়ে — এটাই সূর্যগ্রহণ।</text>
+</svg>
+''';
+
+/// The same exchange as it happens live: the answer ends with the svg block,
+/// which the app sanitises and draws — exactly what extract() would store.
+HubChatSession _chatDiagramSvgShotSession() {
+  final now = DateTime(2026, 12, 5, 11, 2);
+  final asked = now.subtract(const Duration(minutes: 1));
+  final cleaned = HubSvgSanitizer.clean(_eclipseSvg)!;
+  return HubChatSession(
+    id: 'shot-diagram-svg',
+    title: 'সূর্যগ্রহণ',
+    subject: 'Science',
+    createdAt: asked,
+    updatedAt: now,
+    messages: <HubChatTurn>[
+      HubChatTurn(
+        id: 'shot-diagram-svg-q',
+        role: HubTurnRole.user,
+        content: 'সূর্যগ্রহণ কেন হয়? ছবি দিয়ে দেখাও',
+        createdAt: asked,
+      ),
+      HubChatTurn(
+        id: 'shot-diagram-svg-a',
+        role: HubTurnRole.assistant,
+        content: 'সূর্যগ্রহণ হয় যখন চাঁদ ঠিক সূর্য ও পৃথিবীর মাঝখানে চলে আসে। '
+            'তখন চাঁদ সূর্যের আলো আটকে দেয়, আর পৃথিবীর ওপর তার ছায়া পড়ে। '
+            'ছায়ার গাঢ় অংশ (ছায়া) থেকে পূর্ণ সূর্যগ্রহণ দেখা যায়, '
+            'হালকা অংশ (অর্ধছায়া) থেকে আংশিক সূর্যগ্রহণ।',
+        createdAt: now,
+        meta: const HubTurnMeta(model: 'gemini-test'),
+        diagram: HubDiagram(
+          kind: HubDiagramKind.svg,
+          title: 'সূর্যগ্রহণ কেন হয়',
+          svg: cleaned.svg,
+        ),
         replies: hubQuickReplies(bn: true, turnHasQuiz: false),
       ),
     ],

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:bangla_kit/bangla_kit.dart';
 
 import '../services/hub_diagram_library.dart';
+import '../services/hub_svg_sanitizer.dart';
 
 /// The kinds of picture Madam can draw. Each has a tiny JSON shape — small
 /// enough that a model gets it right first time, strict enough that a wrong
@@ -14,7 +15,8 @@ enum HubDiagramKind {
   numberLine,
   barChart,
   geometry,
-  library
+  library,
+  svg
 }
 
 HubDiagramKind? _kindFromWire(String? raw) {
@@ -40,6 +42,8 @@ HubDiagramKind? _kindFromWire(String? raw) {
       return HubDiagramKind.geometry;
     case 'library':
       return HubDiagramKind.library;
+    case 'svg':
+      return HubDiagramKind.svg;
   }
   return null;
 }
@@ -119,6 +123,18 @@ class HubDiagramBar {
   final double value;
 }
 
+/// The first labels of a sanitised SVG drawing — what the model is told the
+/// picture shows on later turns.
+List<String> _svgLabels(String svg) {
+  final out = <String>[];
+  for (final m in RegExp(r'<text[^>]*>([^<]*)</text>').allMatches(svg)) {
+    final s = m.group(1)!.trim();
+    if (s.isNotEmpty) out.add(s);
+    if (out.length == 6) break;
+  }
+  return out;
+}
+
 /// A diagram as Madam specified it — and as it is stored with the turn.
 class HubDiagram {
   const HubDiagram({
@@ -139,6 +155,7 @@ class HubDiagram {
     this.rightAngles = const <List<String>>[],
     this.polygon = const <String>[],
     this.libraryId = '',
+    this.svg = '',
   });
 
   final HubDiagramKind kind;
@@ -171,6 +188,9 @@ class HubDiagram {
 
   /// library: the id of a ready-made picture in [HubDiagramLibrary].
   final String libraryId;
+
+  /// svg: Madam's own drawing, already through [HubSvgSanitizer].
+  final String svg;
 
   /// Builds from decoded JSON, or null when the shape is wrong for its kind —
   /// the one and only place that decides whether a picture is shown.
@@ -313,6 +333,15 @@ class HubDiagram {
             '${json['id'] ?? json['diagram'] ?? ''}');
         if (id == null) return null;
         return HubDiagram(kind: kind, title: title, note: note, libraryId: id);
+      case HubDiagramKind.svg:
+        final cleaned =
+            HubSvgSanitizer.clean('${json['svg'] ?? json['code'] ?? ''}');
+        if (cleaned == null) return null;
+        return HubDiagram(
+            kind: kind,
+            title: title.isNotEmpty ? title : cleaned.title,
+            note: note,
+            svg: cleaned.svg);
     }
   }
 
@@ -348,6 +377,7 @@ class HubDiagram {
         if (rightAngles.isNotEmpty) 'right_angles': rightAngles,
         if (polygon.isNotEmpty) 'polygon': polygon,
         if (libraryId.isNotEmpty) 'id': libraryId,
+        if (svg.isNotEmpty) 'svg': svg,
       };
 
   /// What the model is told on later turns, in place of the picture.
@@ -372,6 +402,10 @@ class HubDiagram {
       case HubDiagramKind.library:
         final entry = HubDiagramLibrary.byId(libraryId);
         return 'picture "${entry?.titleBn ?? title}" (${entry?.titleEn ?? libraryId})';
+      case HubDiagramKind.svg:
+        final labels = _svgLabels(svg);
+        return 'your own SVG drawing "$title"'
+            '${labels.isEmpty ? '' : ' labelled ${labels.join(', ')}'}';
     }
   }
 
@@ -412,6 +446,11 @@ class HubDiagram {
       RegExp(r'```[ \t]*diagram[ \t]*\r?\n[\s\S]*?\r?\n```');
   static final RegExp _openDiagramFence =
       RegExp(r'```[ \t]*diagram[ \t]*(?:\r?\n[\s\S]*)?$');
+  static final RegExp _svgFence = RegExp(
+      r'```[ \t]*svg[ \t]*([^\n`]*)[ \t]*\r?\n([\s\S]*?)\r?\n```',
+      caseSensitive: false);
+  static final RegExp _openSvgFence =
+      RegExp(r'```[ \t]*svg[ \t]*[^\n`]*\r?\n[\s\S]*$', caseSensitive: false);
 
   /// The outermost `{...}` object that starts at or before [from] and
   /// carries a "kind" — brace-counted so nested objects stay inside.
@@ -451,15 +490,48 @@ class HubDiagram {
     return null;
   }
 
+  /// The title a model may put on the fence line itself (```svg সূর্যগ্রহণ),
+  /// without quotes or `title=`.
+  static String _fenceTitle(String info) {
+    var s = info.trim();
+    if (s.toLowerCase().startsWith('title=')) s = s.substring(6).trim();
+    while (s.startsWith('"') || s.startsWith("'") || s.startsWith('`')) {
+      s = s.substring(1);
+    }
+    while (s.endsWith('"') || s.endsWith("'") || s.endsWith('`')) {
+      s = s.substring(0, s.length - 1);
+    }
+    return _clean(s, 60);
+  }
+
   /// Splits a reply into what the student reads and the picture in it.
   ///
   /// Fenced blocks tagged `diagram` always leave the text (a half-arrived one
   /// during streaming too); the first one that decodes into a valid
-  /// [HubDiagram] becomes the picture. A ```json block counts only when it
+  /// [HubDiagram] becomes the picture. A fenced `svg` block (free drawing,
+  /// optionally titled on the fence line) becomes the picture when no diagram
+  /// JSON did, and is sanitised first. A ```json block counts only when it
   /// is a diagram (quiz JSON stays untouched), and a bare object with a
   /// "kind" is picked up when the model forgot the fence altogether.
   static ({String text, HubDiagram? diagram}) extract(String raw) {
-    var text = raw;
+    // Free drawings leave first, so that their fences cannot be mistaken
+    // for the opening of a plain ``` block around a diagram JSON.
+    HubDiagram? svgDiagram;
+    var stripped = raw;
+    for (final m in _svgFence.allMatches(raw)) {
+      stripped = stripped.replaceFirst(raw.substring(m.start, m.end), '');
+      final cleaned = HubSvgSanitizer.clean(m.group(2) ?? '');
+      if (cleaned != null) {
+        final t = _fenceTitle(m.group(1) ?? '');
+        svgDiagram ??= HubDiagram(
+            kind: HubDiagramKind.svg,
+            title: t.isNotEmpty ? t : cleaned.title,
+            svg: cleaned.svg);
+      }
+    }
+    stripped = stripped.replaceAll(_svgFence, '').replaceAll(_openSvgFence, '');
+
+    var text = stripped;
     HubDiagram? diagram;
     void take(String block) {
       text = text.replaceFirst(block, '');
@@ -467,10 +539,10 @@ class HubDiagram {
       if (decoded != null) diagram ??= HubDiagram.fromJson(decoded);
     }
 
-    for (final m in _fenced.allMatches(raw)) {
+    for (final m in _fenced.allMatches(stripped)) {
       final tag = (m.group(1) ?? '').toLowerCase();
       if (tag == 'diagram') {
-        take(raw.substring(m.start, m.end));
+        take(stripped.substring(m.start, m.end));
       } else if (tag == 'json' || tag == 'jsonc') {
         final decoded = _decode(m.group(2) ?? '');
         if (decoded != null) take(raw.substring(m.start, m.end));
@@ -478,6 +550,8 @@ class HubDiagram {
     }
     text = text.replaceAll(_anyDiagramFence, '');
     text = text.replaceAll(_openDiagramFence, '');
+    // A JSON shape beats a free drawing.
+    diagram ??= svgDiagram;
     final bare = _bareObject(text);
     if (bare != null) {
       final block = text.substring(bare.start, bare.end);

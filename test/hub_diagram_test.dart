@@ -12,6 +12,7 @@ import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
 import 'package:ai_teacher/services/entitlement_service.dart';
 import 'package:ai_teacher/services/hub_diagram_library.dart';
+import 'package:ai_teacher/services/hub_svg_sanitizer.dart';
 import 'package:ai_teacher/services/pdf_import_service.dart';
 import 'package:ai_teacher/services/remote_config_service.dart';
 import 'package:ai_teacher/services/scan_store.dart';
@@ -769,6 +770,102 @@ void main() {
       expect(sharedCaption, contains('সালোকসংশ্লেষণ'));
       expect(find.byKey(const ValueKey<String>('hub-diagram-share-canvas')),
           findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('free SVG drawings', () {
+    const kSvg = '<svg viewBox="0 0 420 240"><circle cx="50" cy="50" r="20" '
+        'fill="#FFB300"/><text x="80" y="55" font-size="12">সূর্য</text>'
+        '<script>x</script></svg>';
+
+    test(
+        'a fenced svg block: titled from the fence line, sanitised, '
+        'gone from the text', () {
+      final r = HubDiagram.extract(
+          'চাঁদ মাঝখানে থাকলে ছায়া পড়ে।\n\n```svg সূর্যগ্রহণ কেন হয়\n$kSvg\n```\n');
+      expect(r.text, 'চাঁদ মাঝখানে থাকলে ছায়া পড়ে।');
+      expect(r.diagram?.kind, HubDiagramKind.svg);
+      expect(r.diagram?.title, 'সূর্যগ্রহণ কেন হয়');
+      expect(r.diagram?.svg,
+          contains('<circle cx="50" cy="50" r="20" fill="#FFB300"/>'));
+      expect(r.diagram?.svg, isNot(contains('<script')));
+      expect(r.diagram?.apiSummary(), contains('সূর্য'));
+      // Stored and re-read as the cleaned markup, not the model's.
+      final back = HubDiagram.fromJson(r.diagram!.toJson());
+      expect(back?.svg, r.diagram!.svg);
+    });
+
+    test('a fence without a title uses the svg title, else the card default',
+        () {
+      final plain = HubDiagram.extract('উত্তর\n```svg\n$kSvg\n```');
+      expect(plain.diagram?.title, '');
+      final titled = HubDiagram.extract(
+          'উত্তর\n```svg\n<svg><title>ট্যাংক</title><rect width="5" '
+          'height="5"/></svg>\n```');
+      expect(titled.diagram?.title, 'ট্যাংক');
+    });
+
+    test('half-arrived svg fence while streaming is hidden, text kept', () {
+      final r = HubDiagram.extract(
+          'উত্তর।\n```svg শিরোনাম\n<svg viewBox="0 0 420 240"><rect width="10" '
+          'height="10"/>');
+      expect(r.text, 'উত্তর।');
+      expect(r.diagram, isNull);
+    });
+
+    test('a diagram JSON block beats an svg block; both leave the text', () {
+      final r = HubDiagram.extract(
+          'উত্তর\n```svg\n$kSvg\n```\n```diagram\n$kFlowJson\n```');
+      expect(r.diagram?.kind, HubDiagramKind.flow);
+      expect(r.text, 'উত্তর');
+    });
+
+    test('an svg block with nothing drawable in it is dropped', () {
+      final r = HubDiagram.extract(
+          'উত্তর\n```svg\n<svg><style>.a{}</style></svg>\n```');
+      expect(r.diagram, isNull);
+      expect(r.text, 'উত্তর');
+    });
+
+    test('{"kind":"svg"} in a diagram block works the same way', () {
+      final d = HubDiagram.parseJson(
+          '{"kind":"svg","title":"ট্যাংক","svg":${jsonEncode(kSvg)}}');
+      expect(d?.kind, HubDiagramKind.svg);
+      expect(d?.svg, isNot(contains('<script')));
+      expect(
+          HubDiagram.parseJson('{"kind":"svg","svg":"<svg></svg>"}'), isNull);
+      expect(HubDiagram.parseJson('{"kind":"svg"}'), isNull);
+    });
+
+    testWidgets('the card draws it under its title with zoom and share',
+        (tester) async {
+      final cleaned = HubSvgSanitizer.clean(kSvg)!;
+      await tester.pumpWidget(_host(HubDiagramCard(
+        diagram: HubDiagram(
+            kind: HubDiagramKind.svg, title: 'সূর্যগ্রহণ', svg: cleaned.svg),
+        isBangla: true,
+        onZoom: () => showHubDiagramSheet(
+            tester.element(find.byType(HubDiagramCard)),
+            diagram: HubDiagram(
+                kind: HubDiagramKind.svg,
+                title: 'সূর্যগ্রহণ',
+                svg: cleaned.svg),
+            isBangla: true),
+      )));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('সূর্যগ্রহণ'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('hub-diagram-svg-ai')),
+          findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('hub-diagram-zoom')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester
+          .tap(find.byKey(const ValueKey<String>('hub-diagram-sheet-close')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
     });
   });

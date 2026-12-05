@@ -711,8 +711,31 @@ String hubDiagramProtocolBlock() {
       '{"kind":"library","id":"plant_cell"}  one of the ready-made drawings, '
       'when it fits the topic better than your own: '
       '${HubDiagramLibrary.catalogLine()}\n'
-      'Rules: one picture per reply; never in a quiz reply; keep "note" to one '
-      'line or leave it out.';
+      'FREE DRAWING - only when none of the shapes above and no library id '
+      'fits, and the question is about one specific figure (a triangle with '
+      'given sides, an eclipse, a labelled tank): instead of the diagram '
+      'block end the reply with ONE fenced block tagged svg; the text after '
+      'the tag is the picture title, then the SVG:\n'
+      '```svg সূর্যগ্রহণ কেন হয়\n'
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240">...</svg>\n'
+      '```\n'
+      '(the same as {"kind":"svg","title":"...","svg":"<svg ...</svg>"} '
+      'inside a diagram block is also accepted). SVG rules: viewBox="0 0 420 '
+      '240"; only rect circle ellipse line polyline polygon path text g; '
+      'every text has font-family="NotoSansBengali, Roboto", font-size 9-13, '
+      'optional font-weight="bold", text-anchor start|middle|end; no style, '
+      'script, marker, defs, image, use, foreignObject, animate, CSS classes '
+      'or id attributes; arrowheads are small polygons (markers are '
+      'ignored); never the characters → ← ↑ ↓ ⇒ ∴ ≡ ₂ (not in the font; '
+      'write "->" or draw a polygon); colours as #rrggbb; drawing in '
+      'x 8-225, labels in a right column from x=236 (Bangla label, smaller '
+      'grey English line under it, thin leader line to the part) or right '
+      'beside a part with 12 units of clearance; at most 60 elements; '
+      'nothing outside 0-420 x 0-240; labels never overlap each other.\n'
+      'Rules: one picture per reply; never in a quiz reply; a ready-made '
+      'picture or a JSON shape always beats a free drawing - draw SVG '
+      'yourself only as the last resort; keep "note" to one line or leave it '
+      'out.';
 }
 
 /// a lesson that is Madam's own explanation from this chat: the questions must
