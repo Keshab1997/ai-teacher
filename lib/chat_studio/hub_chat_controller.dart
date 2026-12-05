@@ -1648,17 +1648,27 @@ class HubChatStudioController extends ChangeNotifier {
   ) {
     final extracted = HubDiagram.extract(raw);
     var diagram = extracted.diagram;
-    if (diagram == null) {
-      // Madam added no picture: one that fits the question — else one that
-      // fits what she wrote — goes under the answer anyway.
-      final entry = HubDiagramLibrary.match(studentQuestion) ??
-          HubDiagramLibrary.matchAnswer(extracted.text);
-      if (entry != null) {
-        diagram = HubDiagram(
+    HubDiagram libraryPicture(HubDiagramLibraryEntry entry) => HubDiagram(
           kind: HubDiagramKind.library,
           title: isBanglaResolver() ? entry.titleBn : entry.titleEn,
           libraryId: entry.id,
         );
+    // The student asked for a picture of a topic that has a ready-made
+    // drawing and Madam laid out boxes instead: the drawing is the picture
+    // asked for. Her own flow for an ordinary question stays hers.
+    final named = HubDiagramLibrary.match(studentQuestion);
+    if (diagram != null &&
+        named != null &&
+        diagram.isShape &&
+        _asksForPicture(studentQuestion)) {
+      diagram = libraryPicture(named);
+    }
+    if (diagram == null) {
+      // Madam added no picture: one that fits the question — else one that
+      // fits what she wrote — goes under the answer anyway.
+      final entry = named ?? HubDiagramLibrary.matchAnswer(extracted.text);
+      if (entry != null) {
+        diagram = libraryPicture(entry);
       }
     }
     if (diagram == null) {
@@ -1671,6 +1681,14 @@ class HubChatStudioController extends ChangeNotifier {
           '${diagram.apiSummary()}. Do not describe it again unless asked.]',
     );
   }
+
+  static final RegExp _pictureWordsRe = RegExp(
+      r'ছবি|চিত্র|আঁক|\bdiagrams?\b|\bdraw(?:ing|n)?\b|\bpictures?\b',
+      caseSensitive: false);
+
+  /// "show me a diagram" / "ছবি দাও" — the student wants a picture as such.
+  static bool _asksForPicture(String question) =>
+      _pictureWordsRe.hasMatch(question);
 
   String _friendlyError(Object error) {
     final bn = isBanglaResolver();

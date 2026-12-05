@@ -702,9 +702,11 @@ String hubDiagramProtocolBlock() {
       '"sub" is an optional short second line, "note" one optional line\n'
       '{"kind":"cycle","title":"…","steps":[{"label":"…","sub":"…"}],"note":"…"}  '
       '2-6 steps in order; arrows run clockwise\n'
-      '{"kind":"tree","title":"…","root":{"label":"…","children":[{"label":"…",'
-      '"children":[]}]},"note":"…"}  classification or hierarchy; at most 16 '
-      'boxes and 4 levels\n'
+      '{"kind":"tree","title":"…","root":{"label":"…","sub":"…","children":['
+      '{"label":"…","sub":"…","children":[]}]},"note":"…"}  classification '
+      'or hierarchy only (groups and subgroups) - never for positions, rays '
+      'of light or a process; each box is ONE name, Bangla in "label" and '
+      'the English word in "sub"; at most 16 boxes and 4 levels\n'
       '{"kind":"numberLine","title":"…","min":-5,"max":5,"marks":[{"value":-3,'
       '"label":"-3"}],"note":"…"}  integers only, max-min at most 20\n'
       '{"kind":"barChart","title":"…","unit":"…","bars":[{"label":"…",'
@@ -735,10 +737,11 @@ String hubDiagramProtocolBlock() {
       '${HubDiagramLibrary.catalogLine()}\n'
       'FREE DRAWING - only when none of the shapes above and no library id '
       'fits, and the question is about one specific figure (a triangle with '
-      'given sides, an eclipse, a labelled tank): instead of the diagram '
+      'given sides, a labelled tank, a circuit the student describes): instead '
+      'of the diagram '
       'block end the reply with ONE fenced block tagged svg; the text after '
       'the tag is the picture title, then the SVG:\n'
-      '```svg সূর্যগ্রহণ কেন হয়\n'
+      '```svg শ্রেণি বর্তনী\n'
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240">...</svg>\n'
       '```\n'
       '(the same as {"kind":"svg","title":"...","svg":"<svg ...</svg>"} '
@@ -762,7 +765,13 @@ String hubDiagramProtocolBlock() {
       'Rules: one picture per reply; never in a quiz reply; a ready-made '
       'picture or a JSON shape always beats a free drawing - draw SVG '
       'yourself only as the last resort; keep "note" to one line or leave it '
-      'out.';
+      'out. NEVER write that you cannot draw, show or make a picture - you '
+      'always can, with the blocks above, and when the student asks for a '
+      'picture, diagram or chart the reply contains one. NEVER draw with '
+      'text: no ASCII art, no boxes or arrows made of characters (|, --, '
+      '+--, v, ►, →) in code blocks, and no LaTeX (\\begin{array}, &, \$\$) - '
+      'on a phone they show as broken characters; a diagram block replaces '
+      'all of that.';
 }
 
 /// a lesson that is Madam's own explanation from this chat: the questions must

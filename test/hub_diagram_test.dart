@@ -469,6 +469,16 @@ void main() {
       expect(p, contains('ONE'));
       // Madam decides herself; the student never has to ask.
       expect(p, contains('never has to ask'));
+      // Never "I cannot draw"; never text or LaTeX drawings; a tree is for
+      // classification only, one name per box.
+      expect(p, contains('NEVER write that you cannot draw'));
+      expect(p, contains('NEVER draw with text'));
+      expect(p, contains('no LaTeX'));
+      expect(p, contains('never for positions, rays'));
+      expect(
+          p,
+          contains(
+              'ONE name, Bangla in "label" and the English word in "sub"'));
       expect(p, contains('background stays white'));
       // The geometry example must be a real right angle (at A, not B).
       expect(p, contains('"rightAngles":[["A","B","C"]]'));
@@ -901,6 +911,47 @@ void main() {
     });
   });
 
+  group('node labels', () {
+    test('"সূর্য (Sun)" written as one label becomes label + second line', () {
+      final n = HubDiagramNode.fromJson(<String, dynamic>{
+        'label': 'সূর্য (Sun)',
+      });
+      expect(n.label, 'সূর্য');
+      expect(n.sub, 'Sun');
+      final en = HubDiagramNode.fromJson(<String, dynamic>{
+        'label': 'Water (পানি)',
+      });
+      expect(en.label, 'Water');
+      expect(en.sub, 'পানি');
+      // A given "sub" wins; no brackets, nothing changes; a long bracketed
+      // remark is part of the label.
+      final keep = HubDiagramNode.fromJson(<String, dynamic>{
+        'label': 'সূর্য (Sun)',
+        'sub': 'the star',
+      });
+      expect(keep.label, 'সূর্য (Sun)');
+      expect(keep.sub, 'the star');
+      final plain = HubDiagramNode.fromJson(<String, dynamic>{
+        'label': 'কোষপ্রাচীর',
+      });
+      expect(plain.label, 'কোষপ্রাচীর');
+      expect(plain.sub, '');
+      final long = HubDiagramNode.fromJson(<String, dynamic>{
+        'label':
+            'সালোকসংশ্লেষ (যে প্রক্রিয়ায় সবুজ পাতা সূর্যালোকে খাবার তৈরি করে)',
+      });
+      expect(long.sub, '');
+      expect(long.label, startsWith('সালোকসংশ্লেষ ('));
+      expect(
+          HubDiagram.parseJson(
+                  '{"kind":"flow","inputs":[{"label":"সূর্য (Sun)"}],"steps":[{"label":"পৃথিবী (Earth)"}],"outputs":[{"label":"চাঁদ (Moon)"}]}')!
+              .inputs
+              .first
+              .sub,
+          'Sun');
+    });
+  });
+
   group('line graph, pie chart, Venn, function graph', () {
     test('lineGraph: points in order, labelled point, axis titles', () {
       final d = HubDiagram.parseJson(
@@ -1088,6 +1139,56 @@ void main() {
           findsOneWidget);
       expect(find.text('উদ্ভিদ কোষের গঠন'), findsOneWidget);
       expect(find.textContaining('[A picture was shown'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'the student asks for the picture of a ready-made topic and Madam '
+        'sends boxes instead -> the ready-made drawing',
+        (WidgetTester tester) async {
+      const tree = 'সূর্যগ্রহণের চিত্র নিচে দিলাম।\n\n'
+          '```diagram\n{"kind":"tree","title":"সূর্যগ্রহণ","root":{"label":"সূর্য (Sun) চাঁদ (Moon)",'
+          '"children":[{"label":"ছায়া","sub":"shadow"}]}}\n```';
+      final ai = _DiagramTeacher(tree);
+      final services = await _services(ai);
+      await tester.pumpWidget(_app(services));
+      await tester.pumpAndSettle();
+
+      await _send(tester, 'সূর্যগ্রহণের ছবি দাও');
+      expect(find.byKey(const ValueKey<String>('hub-diagram-svg-eclipse')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('hub-diagram-card')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('hub-diagram-svg-ai')),
+          findsNothing);
+      // Next turn the model is told which picture was shown.
+      await _send(tester, 'আরও বোঝাও');
+      final history = ai.lastStreamMessages!
+          .where((m) => m.role == 'assistant')
+          .map((m) => m.content ?? '')
+          .join('\n');
+      expect(history, contains('eclipse'));
+      expect(history, isNot(contains('"kind"')));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'an ordinary question keeps the flow Madam drew even though a '
+        'ready-made drawing exists', (WidgetTester tester) async {
+      const flow = 'প্রক্রিয়াটি দুই ধাপে।\n\n'
+          '```diagram\n{"kind":"flow","title":"সালোকসংশ্লেষণ","inputs":[{"label":"সূর্যালোক"}],'
+          '"steps":[{"label":"জল","sub":"water"}],"outputs":[{"label":"গ্লুকোজ"}]}\n```';
+      final ai = _DiagramTeacher(flow);
+      final services = await _services(ai);
+      await tester.pumpWidget(_app(services));
+      await tester.pumpAndSettle();
+
+      await _send(tester, 'সালোকসংশ্লেষণ কী?');
+      expect(
+          find.byKey(
+              const ValueKey<String>('hub-diagram-svg-photosynthesis_leaf')),
+          findsNothing);
+      expect(find.text('গ্লুকোজ', findRichText: true), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

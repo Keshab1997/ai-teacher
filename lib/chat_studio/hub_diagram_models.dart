@@ -99,9 +99,24 @@ class HubDiagramNode {
 
   factory HubDiagramNode.fromJson(Map<String, dynamic> json) {
     final kids = json['children'];
+    var label = _clean(json['label'], 60);
+    var sub = _clean(json['sub'] ?? json['detail'] ?? '', 70);
+    // "সূর্য (Sun)" written as one label: the bracketed word is the second
+    // line the card draws under it.
+    if (sub.isEmpty) {
+      final m = _trailingBracketRe.firstMatch(label);
+      if (m != null) {
+        final head = (m.group(1) ?? '').trim();
+        final tail = (m.group(2) ?? '').trim();
+        if (head.isNotEmpty && tail.isNotEmpty && tail.length <= 28) {
+          label = head;
+          sub = tail;
+        }
+      }
+    }
     return HubDiagramNode(
-      label: _clean(json['label'], 60),
-      sub: _clean(json['sub'] ?? json['detail'] ?? '', 70),
+      label: label,
+      sub: sub,
       children: kids is List
           ? kids
               .whereType<Map<String, dynamic>>()
@@ -111,6 +126,9 @@ class HubDiagramNode {
           : const <HubDiagramNode>[],
     );
   }
+
+  static final RegExp _trailingBracketRe =
+      RegExp(r'^(.*?\S)\s*\(([^()]{1,28})\)\s*$');
 
   final String label;
   final String sub;
@@ -270,6 +288,13 @@ class HubDiagram {
 
   /// svg: Madam's own drawing, already through [HubSvgSanitizer].
   final String svg;
+
+  /// flow, cycle or tree: boxes and arrows Madam laid out herself — the
+  /// kinds a ready-made library picture replaces when one fits.
+  bool get isShape =>
+      kind == HubDiagramKind.flow ||
+      kind == HubDiagramKind.cycle ||
+      kind == HubDiagramKind.tree;
 
   /// lineGraph: [series] of (x, y) from the origin; axes titled
   /// [xLabel]/[yLabel]; [xMax]/[yMax] optional.

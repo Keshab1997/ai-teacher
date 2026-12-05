@@ -23,6 +23,11 @@ class LessonRichText extends StatelessWidget {
   static final RegExp _indicScriptRe = RegExp(r'[\u0900-\u0DFF]');
   static final RegExp _fencedBlockRe = RegExp(r'```[\s\S]*?(?:```|$)');
 
+  /// One LaTeX environment (`\begin{array}{lcl} … \end{array}`, `cases`,
+  /// `matrix`, `tabular`, …) with its contents.
+  static final RegExp _latexEnvSpanRe = RegExp(
+      r'\\begin\{[a-zA-Z*]+\}(?:\{[^{}]*\})?[\s\S]*?\\end\{[a-zA-Z*]+\}');
+
   static const Map<String, String> _subscriptDigits = <String, String>{
     '0': '₀',
     '1': '₁',
@@ -218,24 +223,83 @@ class LessonRichText extends StatelessWidget {
   /// preserving fenced code blocks (` ```...``` `) untouched.
   static String normalizeMarkdownForDisplay(String input) {
     if (input.isEmpty) return input;
+    final unfenced = unfenceLatexBlocks(input);
     final buf = StringBuffer();
     var cursor = 0;
-    for (final match in _fencedBlockRe.allMatches(input)) {
+    for (final match in _fencedBlockRe.allMatches(unfenced)) {
       if (match.start > cursor) {
         buf.write(
-            _normalizeNonCodeSegment(input.substring(cursor, match.start)));
+            _normalizeNonCodeSegment(unfenced.substring(cursor, match.start)));
       }
       buf.write(match.group(0));
       cursor = match.end;
     }
-    if (cursor < input.length) {
-      buf.write(_normalizeNonCodeSegment(input.substring(cursor)));
+    if (cursor < unfenced.length) {
+      buf.write(_normalizeNonCodeSegment(unfenced.substring(cursor)));
     }
     return buf.toString();
   }
 
+  /// A fenced block Madam wrote as LaTeX (a `latex`/`tex`/`math` fence, or
+  /// any fence whose body opens a LaTeX environment) is shown as plain rows
+  /// of text; other fences come back unchanged.
+  static String unfenceLatexBlocks(String input) {
+    if (!input.contains('```')) return input;
+    return input.replaceAllMapped(_fencedBlockRe, (Match m) {
+      final block = m.group(0)!;
+      final nl = block.indexOf('\n');
+      if (nl < 0) return block;
+      final info = block.substring(3, nl).trim().toLowerCase();
+      final body = block.substring(nl + 1);
+      final closeIdx = body.lastIndexOf('```');
+      final content = closeIdx >= 0 ? body.substring(0, closeIdx) : body;
+      const latexInfos = <String>{'latex', 'tex', 'math', 'latexmath'};
+      if (!latexInfos.contains(info) && !_latexEnvSpanRe.hasMatch(content)) {
+        return block;
+      }
+      final rows = latexEnvironmentToText(content)
+          .replaceAll(RegExp(r'^(\s*(?:\$\$|\\\[))\s*'), '')
+          .replaceAll(RegExp(r'\s*(?:\$\$|\\\])\s*\$'), '')
+          .trim();
+      return rows.isEmpty ? '' : '\n\n$rows\n\n';
+    });
+  }
+
+  /// Rows of a LaTeX environment as plain text: `\\` ends a row, `&`
+  /// separates cells, the usual commands become Unicode (`→`, `×`, `√`,
+  /// subscripts) through [formatIndicMathToUnicode]; anything left that is
+  /// still a command is dropped, so no backslash ever reaches the student.
+  static String latexEnvironmentToText(String raw) {
+    final body = raw
+        .replaceAllMapped(
+            RegExp(r'\\begin\{[a-zA-Z*]+\}(?:\{[^{}]*\})?'), (Match _) => '')
+        .replaceAll(RegExp(r'\\end\{[a-zA-Z*]+\}'), '')
+        .replaceAll(r'\hline', '');
+    final rows = <String>[];
+    for (final line in body.split(RegExp(r'\\\\(?:\[[^\]]*\])?'))) {
+      final cells =
+          line.split('&').map((c) => c.trim()).where((c) => c.isNotEmpty);
+      final text = cells
+          .map((c) => formatIndicMathToUnicode(c))
+          .where((c) => c.isNotEmpty)
+          .join('  ')
+          .replaceAll(RegExp(r'\\[a-zA-Z]+'), '')
+          .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
+          .trim();
+      if (text.isNotEmpty) rows.add(text);
+    }
+    return rows.join('\n');
+  }
+
   static String _normalizeNonCodeSegment(String seg) {
     var s = seg;
+
+    // 0. A bare LaTeX environment (inside `$$ … $$` or `\[ … \]`) becomes
+    // plain rows as well.
+    if (_latexEnvSpanRe.hasMatch(s)) {
+      s = s.replaceAllMapped(
+          _latexEnvSpanRe, (Match m) => latexEnvironmentToText(m.group(0)!));
+    }
 
     // 1. Prevent 4-space indented `\[ ... \]` lines from being parsed as raw
     // monospace code blocks instead of display math.
