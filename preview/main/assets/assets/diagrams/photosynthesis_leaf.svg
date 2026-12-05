@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+
+
+
+
+<path d="M180 230 C 178 200, 182 180, 180 165" fill="none" stroke="#558B2F" stroke-width="6" stroke-linecap="round"/>
+<path d="M180 165 C 100 160, 45 110, 40 45 C 120 40, 185 80, 180 165 Z" fill="#A5D6A7" stroke="#2E7D32" stroke-width="2.5"/>
+<path d="M180 160 C 130 130, 80 90, 48 50" fill="none" stroke="#2E7D32" stroke-width="1.8"/>
+<line x1="150" y1="140" x2="120" y2="145" stroke="#2E7D32" stroke-width="1.2"/>
+<line x1="125" y1="118" x2="92" y2="118" stroke="#2E7D32" stroke-width="1.2"/>
+<line x1="100" y1="96" x2="70" y2="92" stroke="#2E7D32" stroke-width="1.2"/>
+<line x1="76" y1="76" x2="56" y2="68" stroke="#2E7D32" stroke-width="1.2"/>
+<circle cx="40" cy="222" r="13" fill="#FFEB3B" stroke="#F9A825" stroke-width="1.5"/>
+<line x1="40" y1="208" x2="40" y2="200" stroke="#F9A825" stroke-width="2"/>
+<line x1="50" y1="212" x2="56" y2="206" stroke="#F9A825" stroke-width="2"/>
+<line x1="54" y1="222" x2="62" y2="222" stroke="#F9A825" stroke-width="2"/>
+<line x1="30" y1="212" x2="24" y2="206" stroke="#F9A825" stroke-width="2"/>
+<line x1="26" y1="222" x2="18" y2="222" stroke="#F9A825" stroke-width="2"/>
+<line x1="62" y1="210" x2="97.3" y2="154.2" stroke="#F9A825" stroke-width="2"/><polygon points="100.0,150.0 99.2,157.8 93.3,154.0" fill="#F9A825"/>
+<line x1="70" y1="228" x2="116.7" y2="173.8" stroke="#F9A825" stroke-width="2"/><polygon points="120.0,170.0 118.1,177.6 112.8,173.0" fill="#F9A825"/>
+<line x1="30" y1="125" x2="73.2" y2="111.5" stroke="#37474F" stroke-width="2"/><polygon points="78.0,110.0 72.4,115.4 70.3,108.7" fill="#37474F"/>
+<line x1="150" y1="70" x2="210.5" y2="42.1" stroke="#37474F" stroke-width="2"/><polygon points="215.0,40.0 210.1,46.1 207.2,39.8" fill="#37474F"/>
+<line x1="160" y1="222" x2="160.0" y2="180.0" stroke="#1E88E5" stroke-width="2.5"/><polygon points="160.0,175.0 163.5,182.0 156.5,182.0" fill="#1E88E5"/>
+<line x1="200" y1="175" x2="200.0" y2="217.0" stroke="#43A047" stroke-width="2.5"/><polygon points="200.0,222.0 196.5,215.0 203.5,215.0" fill="#43A047"/>
+<text x="230" y="18" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">সালোকসংশ্লেষণ</text>
+<text x="18" y="196" font-size="11" font-weight="bold" fill="#F9A825" font-family="NotoSansBengali, Roboto">সূর্যালোক</text>
+<text x="236" y="115" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কার্বন ডাই-অক্সাইড (CO2)</text>
+<text x="236" y="42" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">অক্সিজেন (O2)</text>
+<text x="100" y="232" font-size="11" font-weight="bold" fill="#1E88E5" font-family="NotoSansBengali, Roboto">জল (H2O)</text>
+<text x="212" y="232" font-size="11" font-weight="bold" fill="#2E7D32" font-family="NotoSansBengali, Roboto">গ্লুকোজ</text>
+<text x="236" y="150" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">ক্লোরোপ্লাস্টপূর্ণ</text>
+<text x="236" y="164" font-size="11" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">পাতার কোষ</text>
+<line x1="232" y1="146" x2="170" y2="120" stroke="#78909C" stroke-width="1"/>
+<g fill="#81C784" stroke="#2E7D32" stroke-width="1"><ellipse cx="165" cy="118" rx="6" ry="3.5"/><ellipse cx="140" cy="125" rx="6" ry="3.5"/><ellipse cx="150" cy="100" rx="6" ry="3.5"/></g>
+</svg>

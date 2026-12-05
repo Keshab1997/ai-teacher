@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+
+<path d="M95 60 C 160 60, 200 95, 200 120 C 200 145, 160 180, 95 180 C 70 180, 50 150, 50 120 C 50 90, 70 60, 95 60 Z" fill="#FAFAFA" stroke="#455A64" stroke-width="3"/>
+<path d="M98 68 C 155 68, 192 98, 192 120 C 192 142, 155 172, 98 172 C 78 172, 60 148, 60 120 C 60 92, 78 68, 98 68 Z" fill="#EFEBE9" stroke="#6D4C41" stroke-width="5"/>
+<path d="M100 76 C 150 76, 184 102, 184 120 C 184 138, 150 164, 100 164 C 86 164, 70 146, 70 120 C 70 94, 86 76, 100 76 Z" fill="#FFF8E1" stroke="#F48FB1" stroke-width="3"/>
+<path d="M78 86 C 40 95, 40 145, 78 154" fill="#E3F2FD" stroke="#1E88E5" stroke-width="2.5"/>
+<path d="M84 80 L 84 100" stroke="#5D4037" stroke-width="6" stroke-linecap="round"/>
+<path d="M84 140 L 84 160" stroke="#5D4037" stroke-width="6" stroke-linecap="round"/>
+<ellipse cx="92" cy="120" rx="9" ry="20" fill="#B3E5FC" stroke="#0288D1" stroke-width="1.5"/>
+<path d="M96 96 C 104 100, 106 108, 106 112" fill="none" stroke="#8D6E63" stroke-width="3"/>
+<path d="M96 144 C 104 140, 106 132, 106 128" fill="none" stroke="#8D6E63" stroke-width="3"/>
+<path d="M196 150 C 215 160, 230 175, 240 190" fill="none" stroke="#FFCCBC" stroke-width="12" stroke-linecap="round"/>
+<path d="M196 150 C 215 160, 230 175, 240 190" fill="none" stroke="#D84315" stroke-width="1.5"/>
+<line x1="14" y1="120" x2="55.0" y2="120.0" stroke="#F9A825" stroke-width="2"/><polygon points="60.0,120.0 53.0,123.5 53.0,116.5" fill="#F9A825"/>
+<line x1="60" y1="120" x2="182" y2="120" stroke="#F9A825" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="120" y="20" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মানব চক্ষু (অনুপ্রস্থচ্ছেদ)</text>
+<line x1="232" y1="38" x2="48" y2="100" stroke="#78909C" stroke-width="1"/><circle cx="48" cy="100" r="2" fill="#78909C"/><text x="236" y="42" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কর্নিয়া</text><text x="236" y="53" font-size="9.5" fill="#607D8B" font-family="Roboto">Cornea</text>
+<line x1="232" y1="62" x2="84" y2="90" stroke="#78909C" stroke-width="1"/><circle cx="84" cy="90" r="2" fill="#78909C"/><text x="236" y="66" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">আইরিস</text><text x="236" y="77" font-size="9.5" fill="#607D8B" font-family="Roboto">Iris</text>
+<line x1="232" y1="86" x2="84" y2="120" stroke="#78909C" stroke-width="1"/><circle cx="84" cy="120" r="2" fill="#78909C"/><text x="236" y="90" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">পিউপিল (ছাত্র)</text><text x="236" y="101" font-size="9.5" fill="#607D8B" font-family="Roboto">Pupil</text>
+<line x1="232" y1="110" x2="92" y2="112" stroke="#78909C" stroke-width="1"/><circle cx="92" cy="112" r="2" fill="#78909C"/><text x="236" y="114" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">লেন্স (চক্ষু লেন্স)</text><text x="236" y="125" font-size="9.5" fill="#607D8B" font-family="Roboto">Eye lens</text>
+<line x1="232" y1="134" x2="140" y2="120" stroke="#78909C" stroke-width="1"/><circle cx="140" cy="120" r="2" fill="#78909C"/><text x="236" y="138" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কাচভ্রূণ (ভিট্রিয়াস)</text><text x="236" y="149" font-size="9.5" fill="#607D8B" font-family="Roboto">Vitreous humour</text>
+<line x1="232" y1="158" x2="170" y2="152" stroke="#78909C" stroke-width="1"/><circle cx="170" cy="152" r="2" fill="#78909C"/><text x="236" y="162" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">রেটিনা</text><text x="236" y="173" font-size="9.5" fill="#607D8B" font-family="Roboto">Retina</text>
+<line x1="232" y1="182" x2="228" y2="176" stroke="#78909C" stroke-width="1"/><circle cx="228" cy="176" r="2" fill="#78909C"/><text x="236" y="186" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">অপটিক স্নায়ু</text><text x="236" y="197" font-size="9.5" fill="#607D8B" font-family="Roboto">Optic nerve</text>
+<line x1="232" y1="206" x2="104" y2="105" stroke="#78909C" stroke-width="1"/><circle cx="104" cy="105" r="2" fill="#78909C"/><text x="236" y="210" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">সিলিয়ারি পেশি</text><text x="236" y="221" font-size="9.5" fill="#607D8B" font-family="Roboto">Ciliary body</text>
+<text x="14" y="112" font-size="10" font-weight="bold" fill="#F9A825" font-family="NotoSansBengali, Roboto">আলো</text>
+</svg>

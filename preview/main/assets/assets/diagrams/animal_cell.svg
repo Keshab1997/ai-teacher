@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
+<path d="M110 30 C165 28 205 70 203 125 C201 180 165 215 110 216 C55 215 17 180 17 123 C17 68 55 32 110 30 Z" fill="#FFF3E0" stroke="#8D6E63" stroke-width="4"/>
+<path d="M110 36 C160 34 198 72 197 125 C195 176 162 209 110 210 C58 209 23 176 23 123 C23 70 60 38 110 36 Z" fill="#FFF8E1" stroke="#A1887F" stroke-width="1.2"/>
+<circle cx="100" cy="118" r="27" fill="#D1C4E9" stroke="#5E35B1" stroke-width="1.5"/>
+<circle cx="104" cy="116" r="9" fill="#9575CD"/>
+<path d="M60 100 C 40 120, 60 150, 90 160" fill="none" stroke="#8D6E63" stroke-width="1.5"/>
+<path d="M58 104 C 40 126, 60 153, 90 162" fill="none" stroke="#8D6E63" stroke-width="1.5"/>
+<path d="M56 108 C 40 132, 60 156, 90 164" fill="none" stroke="#8D6E63" stroke-width="1.5"/>
+<g fill="#FFCCBC" stroke="#D84315" stroke-width="1.2">
+<ellipse cx="165" cy="60" rx="14" ry="7" transform="rotate(-25 165 60)"/>
+<ellipse cx="165" cy="170" rx="14" ry="7" transform="rotate(20 165 170)"/>
+<ellipse cx="60" cy="190" rx="12" ry="6" transform="rotate(-10 60 190)"/>
+</g>
+<path d="M150 152 C 165 144, 185 144, 198 152" fill="none" stroke="#F57C00" stroke-width="2"/>
+<path d="M150 158 C 165 150, 185 150, 198 158" fill="none" stroke="#F57C00" stroke-width="2"/>
+<path d="M150 164 C 165 156, 185 156, 198 164" fill="none" stroke="#F57C00" stroke-width="2"/>
+<path d="M150 170 C 165 162, 185 162, 198 170" fill="none" stroke="#F57C00" stroke-width="2"/>
+<circle cx="55" cy="70" r="6" fill="#B3E5FC" stroke="#0288D1" stroke-width="1"/>
+<circle cx="70" cy="56" r="4.5" fill="#B3E5FC" stroke="#0288D1" stroke-width="1"/>
+<g fill="#6D4C41">
+<circle cx="130" cy="85" r="1.8"/>
+<circle cx="140" cy="95" r="1.8"/>
+<circle cx="125" cy="100" r="1.8"/>
+<circle cx="150" cy="110" r="1.8"/>
+<circle cx="135" cy="125" r="1.8"/>
+<circle cx="155" cy="135" r="1.8"/>
+<circle cx="140" cy="200" r="1.8"/>
+<circle cx="120" cy="205" r="1.8"/>
+<circle cx="95" cy="188" r="1.8"/>
+</g>
+<rect x="160" y="120" width="4" height="16" fill="#5D4037"/><rect x="167" y="123" width="4" height="16" fill="#5D4037" transform="rotate(90 169 131)"/>
+<text x="80" y="18" font-size="13" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">প্রাণীকোষ</text>
+<line x1="232" y1="36" x2="202" y2="62" stroke="#78909C" stroke-width="1"/><circle cx="202" cy="62" r="2" fill="#78909C"/><text x="236" y="40" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কোষঝিল্লি</text><text x="236" y="51" font-size="9.5" fill="#607D8B" font-family="Roboto">Cell membrane</text>
+<line x1="232" y1="60" x2="150" y2="95" stroke="#78909C" stroke-width="1"/><circle cx="150" cy="95" r="2" fill="#78909C"/><text x="236" y="64" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">কোষগহ্বর (সাইটোপ্লাজম)</text><text x="236" y="75" font-size="9.5" fill="#607D8B" font-family="Roboto">Cytoplasm</text>
+<line x1="232" y1="84" x2="126" y2="118" stroke="#78909C" stroke-width="1"/><circle cx="126" cy="118" r="2" fill="#78909C"/><text x="236" y="88" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">নিউক্লিয়াস</text><text x="236" y="99" font-size="9.5" fill="#607D8B" font-family="Roboto">Nucleus</text>
+<line x1="232" y1="108" x2="55" y2="140" stroke="#78909C" stroke-width="1"/><circle cx="55" cy="140" r="2" fill="#78909C"/><text x="236" y="112" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">এন্ডোপ্লাজমিক জালিকা</text><text x="236" y="123" font-size="9.5" fill="#607D8B" font-family="Roboto">Endoplasmic reticulum</text>
+<line x1="232" y1="132" x2="166" y2="170" stroke="#78909C" stroke-width="1"/><circle cx="166" cy="170" r="2" fill="#78909C"/><text x="236" y="136" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">মাইটোকন্ড্রিয়া</text><text x="236" y="147" font-size="9.5" fill="#607D8B" font-family="Roboto">Mitochondria</text>
+<line x1="232" y1="156" x2="190" y2="162" stroke="#78909C" stroke-width="1"/><circle cx="190" cy="162" r="2" fill="#78909C"/><text x="236" y="160" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">গলজি বডি</text><text x="236" y="171" font-size="9.5" fill="#607D8B" font-family="Roboto">Golgi body</text>
+<line x1="232" y1="180" x2="55" y2="70" stroke="#78909C" stroke-width="1"/><circle cx="55" cy="70" r="2" fill="#78909C"/><text x="236" y="184" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">লাইসোজোম</text><text x="236" y="195" font-size="9.5" fill="#607D8B" font-family="Roboto">Lysosome</text>
+<line x1="232" y1="204" x2="150" y2="110" stroke="#78909C" stroke-width="1"/><circle cx="150" cy="110" r="2" fill="#78909C"/><text x="236" y="208" font-size="12" font-weight="bold" fill="#263238" font-family="NotoSansBengali, Roboto">রাইবোসোম</text><text x="236" y="219" font-size="9.5" fill="#607D8B" font-family="Roboto">Ribosome</text>
+</svg>
