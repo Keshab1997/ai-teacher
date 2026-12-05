@@ -467,6 +467,9 @@ void main() {
       }
       expect(p, contains('never in a quiz reply'));
       expect(p, contains('ONE'));
+      // Madam decides herself; the student never has to ask.
+      expect(p, contains('never has to ask'));
+      expect(p, contains('background stays white'));
       // The geometry example must be a real right angle (at A, not B).
       expect(p, contains('"rightAngles":[["A","B","C"]]'));
     });
@@ -528,6 +531,34 @@ void main() {
       expect(HubDiagramLibrary.match('general knowledge question'), isNull);
       expect(HubDiagramLibrary.match('দ্বিতীয় বিশ্বযুদ্ধ কবে হয়?'), isNull);
       expect(HubDiagramLibrary.match(''), isNull);
+    });
+
+    test(
+        'matchAnswer: a picture for the reply itself, only on a specific '
+        'word in a real explanation', () {
+      const lesson = 'হৃদপিণ্ড আমাদের শরীরের পাম্পের মতো কাজ করে। এর চারটি '
+          'প্রকোষ্ঠ আছে — ডান অলিন্দ, ডান নিলয়, বাম অলিন্দ ও বাম নিলয়। '
+          'লোহিত রক্ত কণিকা অক্সিজেন বহন করে সারা শরীরে সরবরাহ করে।';
+      expect(HubDiagramLibrary.matchAnswer(lesson)?.id, 'human_heart');
+      expect(
+          HubDiagramLibrary.matchAnswer('A long note about photosynthesis '
+                  'in leaves: light energy is turned into chemical energy, '
+                  'chlorophyll absorbs the light, carbon dioxide and water '
+                  'give glucose, and oxygen leaves through the stomata. That '
+                  'is the whole process, step by step, for the student.')
+              ?.id,
+          'photosynthesis_leaf');
+      // Too short to be an explanation.
+      expect(HubDiagramLibrary.matchAnswer('হৃদপিণ্ড পাম্পের মতো।'), isNull);
+      // A passing mention of a generic word is not the topic.
+      expect(
+          HubDiagramLibrary.matchAnswer('নদীর পাড়ে অনেক মানুষ বাস করে, '
+              'কিন্তু প্রশ্নটা ছিল মুঘল আমলের ইতিহাস নিয়ে। সম্রাট আকবরের '
+              'শাসনব্যবস্থা, তার রাজস্ব সংস্কার এবং মনসবদারি প্রথা নিয়ে '
+              'বিস্তারিত আলোচনা করা হচ্ছে, এখানে ভূগোলের কোনো ব্যাখ্যা '
+              'নেই, তাই ছবিরও দরকার নেই।'),
+          isNull);
+      expect(HubDiagramLibrary.matchAnswer(''), isNull);
     });
 
     test('catalogLine lists id + both titles', () {
@@ -907,7 +938,8 @@ void main() {
           .where((m) => m.role == 'system')
           .map((m) => m.content ?? '')
           .join('\n');
-      expect(system, contains('PICTURES YOU CAN DRAW'));
+      expect(system, contains('PICTURES'));
+      expect(system, contains('never has to ask'));
 
       expect(tester.takeException(), isNull);
     });

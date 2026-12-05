@@ -79,7 +79,7 @@ class HubSvgSanitizer {
         continue;
       }
       if (tag == 'desc' || tag == 'metadata') continue;
-      _walk(child, const _Ctx(), shapes, labels, budget);
+      _walk(child, const _Ctx(), shapes, labels, budget, w, h);
     }
     if (shapes.isEmpty && labels.isEmpty) return null;
 
@@ -89,7 +89,7 @@ class HubSvgSanitizer {
       t.fit(w, h);
       var guard = 0;
       while (guard++ < 10 && _hits(labels, i)) {
-        t.y += t.size * 1.3;
+        t.y += t.size * 1.65;
       }
       if (_hits(labels, i) || t.bottom > h - margin) {
         t.alive = false;
@@ -382,6 +382,8 @@ class HubSvgSanitizer {
     List<String> shapes,
     List<_Label> labels,
     _Budget budget,
+    double w,
+    double h,
   ) {
     final tag = el.name.local.toLowerCase();
     if (tag == 'title' || tag == 'desc' || tag == 'metadata') return;
@@ -399,7 +401,7 @@ class HubSvgSanitizer {
             _number(el.getAttribute('stroke-width')) ?? next.strokeWidth,
       );
       for (final child in el.children.whereType<XmlElement>()) {
-        _walk(child, next, shapes, labels, budget);
+        _walk(child, next, shapes, labels, budget, w, h);
       }
       return;
     }
@@ -410,7 +412,7 @@ class HubSvgSanitizer {
       return;
     }
     if (budget.elements >= maxElements) return;
-    final line = _shape(el, tag, ctx);
+    final line = _shape(el, tag, ctx, w, h);
     if (line != null) {
       budget.elements++;
       shapes.add(line);
@@ -422,7 +424,8 @@ class HubSvgSanitizer {
     final s = _text(raw);
     if (s.isEmpty) return null;
     var size = _number(el.getAttribute('font-size')) ?? 11;
-    size = size.clamp(7.0, 16.0).toDouble();
+    // Never below 9: the card is about 300 px wide on a phone.
+    size = size.clamp(9.0, 16.0).toDouble();
     final weight = (el.getAttribute('font-weight') ?? '').trim().toLowerCase();
     final bold = weight == 'bold' ||
         weight == 'bolder' ||
@@ -438,11 +441,25 @@ class HubSvgSanitizer {
       size: size * ctx.scale,
       bold: bold,
       anchor: anchor,
-      fill: _color(el.getAttribute('fill')) ?? defaultText,
+      fill: _readable(_color(el.getAttribute('fill')) ?? defaultText),
     );
   }
 
-  static String? _shape(XmlElement el, String tag, _Ctx ctx) {
+  /// Labels sit on the card's light background, so a colour chosen for a
+  /// dark scene — white, pale grey, orange — becomes the default ink.
+  static String _readable(String fill) {
+    if (fill == 'none') return defaultText;
+    if (fill.length < 7 || !fill.startsWith('#')) return fill;
+    final r = int.tryParse(fill.substring(1, 3), radix: 16);
+    final g = int.tryParse(fill.substring(3, 5), radix: 16);
+    final b = int.tryParse(fill.substring(5, 7), radix: 16);
+    if (r == null || g == null || b == null) return fill;
+    final lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.55 ? defaultText : fill;
+  }
+
+  static String? _shape(
+      XmlElement el, String tag, _Ctx ctx, double w, double h) {
     double? num(String k) => _number(el.getAttribute(k));
     final a = <String, String>{};
     switch (tag) {
@@ -451,6 +468,9 @@ class HubSvgSanitizer {
         if (width == null || height == null || width <= 0 || height <= 0) {
           return null;
         }
+        // A rectangle that is really the background — a navy "space" scene —
+        // goes: the card is light, and everything else was drawn for dark.
+        if (width * height >= 0.8 * w * h) return null;
         a['x'] = _f(num('x') ?? 0);
         a['y'] = _f(num('y') ?? 0);
         a['width'] = _f(width);
@@ -551,10 +571,10 @@ class HubSvgSanitizer {
     for (var j = 0; j < i; j++) {
       final o = all[j];
       if (!o.alive) continue;
-      if (o.left < t.left + t.width - 1 &&
-          t.left < o.left + o.width - 1 &&
-          o.top < t.bottom - 1 &&
-          t.top < o.bottom - 1) {
+      if (o.left < t.left + t.width - 0.5 &&
+          t.left < o.left + o.width - 0.5 &&
+          o.top < t.bottom - 0.5 &&
+          t.top < o.bottom - 0.5) {
         return true;
       }
     }
@@ -675,8 +695,9 @@ class _Label {
   late double left;
   bool alive = true;
 
-  double get top => y - size * 0.95;
-  double get bottom => y + size * 0.3;
+  /// Bangla glyphs are tall (matras above and below): the box is 1.6 em.
+  double get top => y - size * 1.15;
+  double get bottom => y + size * 0.45;
 
   double _leftFor(String a) => a == 'middle'
       ? x - width / 2
@@ -697,7 +718,7 @@ class _Label {
     if (left < margin) left = margin;
     x = left;
     anchor = 'start';
-    if (bottom > h - margin) y = h - margin - size * 0.3;
-    if (top < 0) y = size * 0.95;
+    if (bottom > h - margin) y = h - margin - size * 0.45;
+    if (top < 0) y = size * 1.15;
   }
 }

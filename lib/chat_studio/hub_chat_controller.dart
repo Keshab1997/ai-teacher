@@ -1648,8 +1648,11 @@ class HubChatStudioController extends ChangeNotifier {
   ) {
     final extracted = HubDiagram.extract(raw);
     var diagram = extracted.diagram;
-    if (diagram == null && studentQuestion.trim().isNotEmpty) {
-      final entry = HubDiagramLibrary.match(studentQuestion);
+    if (diagram == null) {
+      // Madam added no picture: one that fits the question — else one that
+      // fits what she wrote — goes under the answer anyway.
+      final entry = HubDiagramLibrary.match(studentQuestion) ??
+          HubDiagramLibrary.matchAnswer(extracted.text);
       if (entry != null) {
         diagram = HubDiagram(
           kind: HubDiagramKind.library,

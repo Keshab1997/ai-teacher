@@ -408,4 +408,27 @@ class HubDiagramLibrary {
     }
     return null;
   }
+
+  /// A picture for what Madam wrote rather than for what the student asked —
+  /// for when she explained a topic without adding one herself. Only a word
+  /// specific enough to be the topic (not a passing mention) counts, and only
+  /// under a reply long enough to be an explanation.
+  static HubDiagramLibraryEntry? matchAnswer(String text) {
+    final t = text.toLowerCase();
+    if (t.length < 120) return null;
+    for (final e in all) {
+      for (final k in e.keywords) {
+        if (_specific(k) && t.contains(k.toLowerCase())) return e;
+      }
+    }
+    return null;
+  }
+
+  /// Bangla words carry more per character: five of them (হৃদপিণ্ড) are as
+  /// specific as eight Latin ones (photosynthesis).
+  static bool _specific(String k) {
+    if (k.isEmpty) return false;
+    final bangla = k.runes.first >= 0x0900;
+    return k.length >= (bangla ? 5 : 8);
+  }
 }

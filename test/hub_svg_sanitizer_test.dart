@@ -150,6 +150,71 @@ void main() {
     test('the title element is kept as the title', () {
       expect(out.title, 'সূর্যগ্রহণ');
     });
+
+    test('font-size never drops below 9', () {
+      final svg = HubSvgSanitizer.clean('<svg viewBox="0 0 420 240">'
+              '<text x="5" y="30" font-size="6">ছোট</text>'
+              '<text x="5" y="60" font-size="8.5px">আরও</text></svg>')!
+          .svg;
+      expect(svg, contains('font-size="9"'));
+      expect('font-size="9"'.allMatches(svg).length, 2);
+    });
+  });
+
+  group('HubSvgSanitizer.clean on a dark scene', () {
+    // What a model writes for an eclipse in space: navy background, pale
+    // labels — unreadable on the light card.
+    const dark = '<svg viewBox="0 0 420 240">'
+        '<rect x="0" y="0" width="420" height="240" fill="#0B1026"/>'
+        '<circle cx="60" cy="120" r="30" fill="#FFD54F"/>'
+        '<rect x="0" y="180" width="420" height="60" fill="#ECEFF1"/>'
+        '<text x="40" y="170" font-size="12" fill="#EEEEEE">সূর্য</text>'
+        '<text x="80" y="170" font-size="12" fill="rgb(255, 255, 255)">Sun</text>'
+        '<text x="120" y="170" font-size="12" fill="none">কিছু</text>'
+        '<text x="160" y="170" font-size="12" fill="#FFB300">কমলা</text>'
+        '<text x="200" y="170" font-size="12" fill="#37474F">গাঢ়</text>'
+        '<text x="240" y="170" font-size="12">ডিফল্ট</text>'
+        '</svg>';
+    late String svg;
+    setUp(() => svg = HubSvgSanitizer.clean(dark)!.svg);
+
+    test('the background rectangle goes, a ground strip stays', () {
+      expect(svg, isNot(contains('#0B1026')));
+      expect(
+          svg,
+          contains('<rect x="0" y="180" width="420" height="60" '
+              'fill="#ECEFF1"/>'));
+      expect(svg, contains('<circle cx="60" cy="120" r="30" fill="#FFD54F"/>'));
+    });
+
+    test('pale label colours become the dark ink; dark ones are kept', () {
+      String fillOf(String label) => RegExp('<text[^>]*fill="([^"]+)">'
+              '[^<]*$label</text>')
+          .firstMatch(svg)!
+          .group(1)!;
+      expect(fillOf('সূর্য'), '#263238');
+      expect(fillOf('Sun'), '#263238');
+      expect(fillOf('কিছু'), '#263238');
+      expect(fillOf('কমলা'), '#263238');
+      expect(fillOf('গাঢ়'), '#37474F');
+      expect(fillOf('ডিফল্ট'), '#263238');
+    });
+
+    test('labels one line apart no longer sit on each other', () {
+      // Two 12px labels 10 units apart overlap once Bangla matras count;
+      // the second is moved down below the first.
+      final out = HubSvgSanitizer.clean('<svg viewBox="0 0 420 240">'
+              '<text x="300" y="100" font-size="12">উপরের ছায়া</text>'
+              '<text x="300" y="110" font-size="12">Moon Shadow</text>'
+              '</svg>')!
+          .svg;
+      final ys = RegExp('y="([0-9.]+)"')
+          .allMatches(out)
+          .map((m) => double.parse(m.group(1)!))
+          .toList();
+      expect(ys, hasLength(2));
+      expect(ys[1] - ys[0], greaterThanOrEqualTo(19));
+    });
   });
 
   group('HubSvgSanitizer.clean rejects', () {
