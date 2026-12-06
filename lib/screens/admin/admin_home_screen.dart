@@ -803,6 +803,7 @@ class _ConfigTabState extends State<_ConfigTab> {
   late final TextEditingController _authSubtitleBn;
   late final TextEditingController _calendarBn;
   late final TextEditingController _calendarEn;
+  late final TextEditingController _syllabus;
   late bool _maintenance;
   late bool _aiEnabled;
   late bool _realtimeSearch;
@@ -844,6 +845,7 @@ class _ConfigTabState extends State<_ConfigTab> {
     _authSubtitleBn = TextEditingController(text: settings.authSubtitleBn);
     _calendarBn = TextEditingController(text: settings.boardCalendarBn);
     _calendarEn = TextEditingController(text: settings.boardCalendarEn);
+    _syllabus = TextEditingController(text: settings.syllabusOverride);
     _maintenance = settings.maintenanceMode;
     _aiEnabled = settings.aiEnabled;
     _realtimeSearch = settings.realtimeSearchEnabled;
@@ -873,6 +875,7 @@ class _ConfigTabState extends State<_ConfigTab> {
     _authSubtitleBn.dispose();
     _calendarBn.dispose();
     _calendarEn.dispose();
+    _syllabus.dispose();
     super.dispose();
   }
 
@@ -905,6 +908,7 @@ class _ConfigTabState extends State<_ConfigTab> {
       hubWebSearchEnabled: _hubSearch,
       boardCalendarBn: _calendarBn.text.trim(),
       boardCalendarEn: _calendarEn.text.trim(),
+      syllabusOverride: _syllabus.text.trim(),
     );
     final ok = await services.admin.saveSettings(settings);
     // Mirror the admin's own change into the live control plane so the app they
@@ -1047,6 +1051,25 @@ class _ConfigTabState extends State<_ConfigTab> {
           controller: _calendarEn,
         ),
         const SizedBox(height: 20),
+        const SizedBox(height: 20),
+        const _SectionTitle('Book contents (NCTB সূচিপত্র) override — JSON'),
+        TextField(
+          key: const ValueKey<String>('admin-syllabus-override'),
+          controller: _syllabus,
+          minLines: 4,
+          maxLines: 10,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            hintText: '{"books":[{"id":"nctb-9-10-math","classLevels":[9,10],'
+                '"subject":"Mathematics","titleBn":"গণিত",'
+                '"chapters":[{"no":1,"nameBn":"বাস্তব সংখ্যা"}]}],"remove":[]}',
+            helperText: 'Same id replaces the bundled book, a new id adds one, '
+                '"remove" drops one. Saved to app_config.syllabus_override '
+                '(migration 0027); students see it on the next launch or resume.',
+            helperMaxLines: 3,
+          ),
+        ),
         const _SectionTitle('Monetisation'),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

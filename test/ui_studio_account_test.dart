@@ -4,6 +4,7 @@ import 'package:ai_teacher/screens/auth_screen.dart';
 import 'package:ai_teacher/screens/premium_screen.dart';
 import 'package:ai_teacher/screens/profile_screen.dart';
 import 'package:ai_teacher/screens/settings_screen.dart';
+import 'package:ai_teacher/screens/syllabus_screen.dart';
 import 'package:ai_teacher/services/admin_service.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
@@ -550,4 +551,47 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+      'a profile subject chip opens the textbook contents of that subject',
+      (WidgetTester tester) async {
+    _configurePhoneViewport(tester);
+    final services = await _buildStudioServices(bangla: true, signedIn: true);
+    services.studentProfile.profile = const StudentProfile(
+      name: 'রিয়া দাস',
+      classLevel: '৯',
+      board: 'NCTB',
+      subjects: <String>['Mathematics', 'Science'],
+    );
+
+    await tester.pumpWidget(
+      _studioApp(services: services, dark: false, home: const ProfileScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    // The hero carries a tappable pill per subject…
+    expect(
+      find.byKey(const ValueKey<String>('profile-subject-toc-Mathematics')),
+      findsOneWidget,
+    );
+    // …and the "Study by subject" card lists every subject as a chip.
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('profile-subject-index-Mathematics')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('profile-subject-index-Mathematics')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SyllabusScreen), findsOneWidget);
+    expect(find.text('গণিত সূচিপত্র'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('syllabus-chapter-nctb-9-10-math-1')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

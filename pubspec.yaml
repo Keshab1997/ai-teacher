@@ -129,6 +129,7 @@ flutter:
     - assets/branding/
     - assets/fonts/
     - assets/diagrams/
+    - assets/syllabus/
   fonts:
     - family: NotoSansBengali
       fonts:

@@ -9,6 +9,7 @@ import 'package:ai_teacher/chat_studio/hub_diagram_models.dart';
 import 'package:ai_teacher/chat_studio/hub_quiz_models.dart';
 import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/profile_screen.dart';
+import 'package:ai_teacher/screens/syllabus_screen.dart';
 import 'package:ai_teacher/services/student_profile_service.dart';
 import 'package:ai_teacher/services/hub_svg_sanitizer.dart';
 import 'package:ai_teacher/services/subject_catalog.dart';
@@ -62,6 +63,7 @@ final ShotEnv env = ShotEnv(
     services: (shot.name == 'home_returning' ||
             shot.name == 'profile_demo' ||
             shot.name == 'subject_picker' ||
+            shot.name == 'syllabus_math' ||
             shot.name.startsWith('saved_'))
         ? _returningServices!
         // The gate itself renders on the plain scope (the demo scope would
@@ -208,6 +210,17 @@ final List<Shot> shots = <Shot>[
           body: SafeArea(
               child: StudentProfileEditor(
                   service: _returningServices!.studentProfile, bn: false)))),
+  Shot(
+      name: 'syllabus_math',
+      dark: false,
+      logicalSize: const Size(390, 1250),
+      build: () =>
+          const SyllabusScreen(subject: 'Mathematics', classLevel: '৯')),
+  Shot(
+      name: 'syllabus_bangla',
+      dark: false,
+      logicalSize: const Size(390, 1250),
+      build: () => const SyllabusScreen(subject: 'গণিত', classLevel: '৯')),
   Shot(
       name: 'saved_lessons',
       dark: false,

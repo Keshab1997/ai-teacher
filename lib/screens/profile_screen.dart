@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../widgets/study_surfaces.dart';
 import 'auth_screen.dart';
 import 'homework_screen.dart';
+import 'syllabus_screen.dart';
 import 'study_memory_screen.dart';
 
 /// Student profile: who Madam is teaching, the streak, the student's own
@@ -202,7 +203,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 10),
                   _aiLanguageCard(context, services: services, bn: bn),
-                  if (subjectSlices.isNotEmpty) ...<Widget>[
+                  if (subjectSlices.isNotEmpty ||
+                      (profile?.subjects.isNotEmpty ?? false)) ...<Widget>[
                     const SizedBox(height: 20),
                     StudySectionHeader(
                       title: bn ? 'বিষয়ভিত্তিক পড়াশোনা' : 'Study by subject',
@@ -216,6 +218,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _subjectBreakdownCard(
                       context,
                       slices: subjectSlices,
+                      subjects: profile?.subjects ?? const <String>[],
+                      classLevel: profile?.classLevel ?? '',
                       bn: bn,
                     ),
                   ],
@@ -292,10 +296,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
     if (hasProfile && profile.subjects.isNotEmpty) {
       for (final subject in profile.subjects.take(_heroSubjectLimit)) {
+        // The subject pill is the way into that subject's textbook contents.
         pills.add(
-          _heroPill(
-            StudySubjectStyle.of(subject).icon,
-            SubjectCatalog.label(subject, bn),
+          GestureDetector(
+            key: ValueKey<String>(
+              'profile-subject-toc-${SubjectCatalog.canonical(subject)}',
+            ),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => SyllabusScreen.open(
+              context,
+              subject: subject,
+              classLevel: profile.classLevel,
+            ),
+            child: _heroPill(
+              StudySubjectStyle.of(subject).icon,
+              SubjectCatalog.label(subject, bn),
+            ),
           ),
         );
       }
@@ -540,6 +556,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _subjectBreakdownCard(
     BuildContext context, {
     required List<ChartSliceDatum> slices,
+    required List<String> subjects,
+    required String classLevel,
     required bool bn,
   }) {
     final double scale = MediaQuery.textScalerOf(context).scale(1.0);
@@ -556,23 +574,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return StudySurfaceCard(
       key: const ValueKey<String>('profile-subject-breakdown'),
       padding: const EdgeInsets.all(14),
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints constraints) {
-          final Widget chart = SmartDonutChart(
-            slices: slices,
-            size: 148,
-            strokeWidth: 20,
-            currencySymbol: '',
-            bangla: bn,
-            strings: bn ? const ChartStrings.bn() : const ChartStrings(),
-          );
-          if (constraints.maxWidth >= minNeeded) return chart;
-          return FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.topCenter,
-            child: SizedBox(width: minNeeded, child: chart),
-          );
-        },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (slices.isNotEmpty)
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final Widget chart = SmartDonutChart(
+                  slices: slices,
+                  size: 148,
+                  strokeWidth: 20,
+                  currencySymbol: '',
+                  bangla: bn,
+                  strings: bn ? const ChartStrings.bn() : const ChartStrings(),
+                );
+                if (constraints.maxWidth >= minNeeded) return chart;
+                return FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(width: minNeeded, child: chart),
+                );
+              },
+            ),
+          if (subjects.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final subject in subjects)
+                  ActionChip(
+                    key: ValueKey<String>(
+                      'profile-subject-index-${SubjectCatalog.canonical(subject)}',
+                    ),
+                    avatar: Icon(StudySubjectStyle.of(subject).icon, size: 16),
+                    label: Text(SubjectCatalog.label(subject, bn)),
+                    onPressed: () => SyllabusScreen.open(
+                      context,
+                      subject: subject,
+                      classLevel: classLevel,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

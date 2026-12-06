@@ -37,6 +37,7 @@ class RemoteAppSettings {
     this.hubWebSearchEnabled = true,
     this.boardCalendarBn = '',
     this.boardCalendarEn = '',
+    this.syllabusOverride = '',
     this.updatedAtIso = '',
     this.updatedBy = '',
   });
@@ -97,6 +98,10 @@ class RemoteAppSettings {
   /// Exam calendar / routine in English, injected into Deepa's prompt — empty = unused.
   final String boardCalendarEn;
 
+  /// Admin override for the bundled NCTB textbook contents
+  /// (`assets/syllabus/nctb.json`), same JSON shape — empty = bundled list only.
+  final String syllabusOverride;
+
   final String updatedAtIso;
   final String updatedBy;
 
@@ -155,6 +160,7 @@ class RemoteAppSettings {
       hubWebSearchEnabled: readBool('hub_web_search_enabled', true),
       boardCalendarBn: readText('board_calendar_bn'),
       boardCalendarEn: readText('board_calendar_en'),
+      syllabusOverride: readText('syllabus_override'),
       updatedAtIso: readText('updated_at'),
       updatedBy: readText('updated_by'),
     );
@@ -185,6 +191,7 @@ class RemoteAppSettings {
         'hub_web_search_enabled': hubWebSearchEnabled,
         'board_calendar_bn': boardCalendarBn,
         'board_calendar_en': boardCalendarEn,
+        'syllabus_override': syllabusOverride,
         'updated_at': updatedAtIso,
         'updated_by': updatedBy,
       };
@@ -214,6 +221,7 @@ class RemoteAppSettings {
     bool? hubWebSearchEnabled,
     String? boardCalendarBn,
     String? boardCalendarEn,
+    String? syllabusOverride,
     String? updatedAtIso,
     String? updatedBy,
   }) {
@@ -243,6 +251,7 @@ class RemoteAppSettings {
       hubWebSearchEnabled: hubWebSearchEnabled ?? this.hubWebSearchEnabled,
       boardCalendarBn: boardCalendarBn ?? this.boardCalendarBn,
       boardCalendarEn: boardCalendarEn ?? this.boardCalendarEn,
+      syllabusOverride: syllabusOverride ?? this.syllabusOverride,
       updatedAtIso: updatedAtIso ?? this.updatedAtIso,
       updatedBy: updatedBy ?? this.updatedBy,
     );

@@ -40,6 +40,7 @@ const ALLOWED_KEYS = [
   "hub_web_search_enabled",
   "board_calendar_bn",
   "board_calendar_en",
+  "syllabus_override",
 ] as const;
 
 Deno.serve(async (req: Request): Promise<Response> => {
