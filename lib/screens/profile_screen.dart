@@ -10,11 +10,12 @@ import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';
 import '../widgets/study_surfaces.dart';
 import 'auth_screen.dart';
-import 'history_screen.dart';
 import 'homework_screen.dart';
 import 'study_memory_screen.dart';
 
-/// Student profile, saved study summary, and attendance calendar register.
+/// Student profile: who Madam is teaching, the streak, the student's own
+/// material, Madam's language and the attendance register — one card per
+/// idea, in the same Warm Study Studio surfaces as the rest of the app.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
   @override
@@ -30,6 +31,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     AppColors.plum,
     AppColors.sky,
   ];
+
+  /// Subjects shown as hero pills before a "+N" pill takes the rest.
+  static const int _heroSubjectLimit = 4;
 
   late DateTime _month = _monthStart(StudentProfileService.indiaNow());
   bool _loaded = false;
@@ -65,9 +69,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            bn
-                ? 'তোমার তথ্য Supabase-এ সেভ হয়েছে।'
-                : 'Your profile is saved to the cloud.',
+            bn ? 'তোমার তথ্য সেভ হয়েছে।' : 'Your profile is saved.',
           ),
         ),
       );
@@ -109,6 +111,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               services.homework.records.map((task) => task.subject),
           bn: bn,
         );
+        final canEdit =
+            signedIn && profileService.configured && !profileService.busy;
 
         return Scaffold(
           appBar: AppBar(
@@ -118,9 +122,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: TextButton.icon(
-                    onPressed: !profileService.configured || profileService.busy
-                        ? null
-                        : () => _openEditor(context),
+                    onPressed: canEdit ? () => _openEditor(context) : null,
                     icon: const Icon(Icons.edit_outlined, size: 18),
                     label: Text(
                       profile == null
@@ -143,8 +145,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     bn: bn,
                     signedIn: signedIn,
                     presentToday: presentToday,
-                    monthCount: monthCount,
+                    canEdit: canEdit,
                   ),
+                  if (profileService.error != null && signedIn) ...<Widget>[
+                    const SizedBox(height: 12),
+                    _syncErrorBanner(context, profileService, bn),
+                  ],
+                  if (!signedIn) ...<Widget>[
+                    const SizedBox(height: 12),
+                    _signInCard(context, bn: bn),
+                  ],
+                  if (streakController != null) ...<Widget>[
+                    const SizedBox(height: 14),
+                    _streakBannerSection(context, streakController, bn),
+                  ],
                   const SizedBox(height: 14),
                   Row(
                     children: <Widget>[
@@ -167,10 +181,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ],
                   ),
-                  if (streakController != null) ...<Widget>[
-                    const SizedBox(height: 14),
-                    _streakBannerSection(context, streakController, bn),
-                  ],
+                  const SizedBox(height: 20),
+                  StudySectionHeader(
+                    title: bn ? 'পড়ার শর্টকাট' : 'Study shortcuts',
+                    icon: Icons.bolt_rounded,
+                    accentColor: AppColors.marigoldDeep,
+                  ),
+                  const SizedBox(height: 10),
+                  _shortcutsCard(context, services: services, bn: bn),
                   const SizedBox(height: 20),
                   StudySectionHeader(
                     title: bn
@@ -201,49 +219,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       bn: bn,
                     ),
                   ],
-                  if (profileService.error != null && signedIn) ...<Widget>[
-                    const SizedBox(height: 14),
-                    _syncErrorBanner(context, profileService, bn),
-                  ],
-                  const SizedBox(height: 20),
-                  StudySectionHeader(
-                    title: bn ? 'পড়াশোনার তথ্য' : 'My study details',
-                    icon: Icons.school_rounded,
-                    accentColor: AppColors.indigo,
-                    trailing: signedIn
-                        ? TextButton(
-                            onPressed: !profileService.configured ||
-                                    profileService.busy
-                                ? null
-                                : () => _openEditor(context),
-                            child: Text(
-                              profile == null
-                                  ? (bn ? 'যোগ করো' : 'Add')
-                                  : (bn ? 'বদলাও' : 'Edit'),
-                            ),
-                          )
-                        : null,
-                  ),
-                  const SizedBox(height: 10),
-                  _studyDetailsCard(
-                    context,
-                    profile: profile,
-                    profileService: profileService,
-                    signedIn: signedIn,
-                    bn: bn,
-                  ),
-                  const SizedBox(height: 20),
-                  StudySectionHeader(
-                    title: bn ? 'পড়ার শর্টকাট' : 'Study shortcuts',
-                    icon: Icons.bolt_rounded,
-                    accentColor: AppColors.marigoldDeep,
-                  ),
-                  const SizedBox(height: 10),
-                  _memoryCard(context, services, bn),
-                  const SizedBox(height: 12),
-                  _homeworkCard(context, services, bn),
-                  const SizedBox(height: 12),
-                  _savedLessonsCard(context, records, bn),
                   const SizedBox(height: 20),
                   StudySectionHeader(
                     title: bn ? 'হাজিরা খাতা' : 'Attendance register',
@@ -260,11 +235,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     todayKey: todayKey,
                     presentToday: presentToday,
                     monthCount: monthCount,
-                    signedIn: signedIn,
                     bn: bn,
                   ),
-                  const SizedBox(height: 16),
-                  _privacyNoteCard(context, signedIn: signedIn, bn: bn),
                 ],
               ),
             ),
@@ -274,94 +246,140 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// Name, class, board, subjects and today's attendance — everything the
+  /// student told Madam, in one place. Tapping it opens the editor.
   Widget _profileHero(
     BuildContext context, {
     required StudentProfile? profile,
     required bool bn,
     required bool signedIn,
     required bool presentToday,
-    required int monthCount,
+    required bool canEdit,
   }) {
     final hasName = profile != null && profile.name.trim().isNotEmpty;
+    final hasProfile = profile != null;
     final initial =
         hasName ? profile.name.trim().characters.first.toUpperCase() : '';
-    final String classPill = profile != null && profile.classLevel.isNotEmpty
-        ? (bn
-            ? 'ক্লাস ${_digits(profile.classLevel, true)}'
-            : 'Class ${profile.classLevel}')
-        : (bn ? 'ক্লাস যোগ করো' : 'Add your class');
-    final String boardPill = profile != null && profile.board.isNotEmpty
-        ? profile.board
-        : (bn ? 'বোর্ড যোগ করো' : 'Add your board');
-    final String attendanceLabel = presentToday
-        ? (bn ? 'আজ উপস্থিত' : 'Present today')
-        : (bn
-            ? 'এই মাসে ${_digits('$monthCount', true)} দিন'
-            : '$monthCount days this month');
 
-    return StudyHeroBanner(
-      badge: bn ? 'আমার পড়ার জগৎ' : 'MY LEARNING SPACE',
-      badgeIcon: Icons.auto_awesome_rounded,
-      title: hasName
-          ? profile.name
-          : (bn ? 'তোমার শেখার গল্প' : 'Your learning story'),
-      subtitle: hasName
-          ? (bn
-              ? 'প্রতিদিন একটু একটু করে এগিয়ে চলো'
-              : 'Building your study habit, one calm session at a time')
-          : (bn
-              ? 'নাম, ক্লাস ও বিষয় জানালে পড়া আরও সহজ হবে'
-              : 'Add your class and subjects for explanations tuned to your level'),
-      trailing: Container(
-        width: 58,
-        height: 58,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[AppColors.marigold, AppColors.marigoldDeep],
-          ),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.35),
-            width: 1.5,
-          ),
-        ),
-        alignment: Alignment.center,
-        child: hasName
-            ? Text(
-                initial,
-                style: const TextStyle(
-                  color: Color(0xFF1F1606),
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                ),
-              )
-            : const Icon(
-                Icons.school_rounded,
-                color: Color(0xFF1F1606),
-                size: 28,
-              ),
-      ),
-      bottom: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: <Widget>[
-          _heroPill(Icons.school_outlined, classPill),
-          _heroPill(Icons.verified_outlined, boardPill),
+    final pills = <Widget>[];
+    if (hasProfile) {
+      if (profile.classLevel.isNotEmpty) {
+        pills.add(
           _heroPill(
-            presentToday
-                ? Icons.check_circle_rounded
-                : Icons.event_available_rounded,
-            attendanceLabel,
-            highlighted: presentToday,
+            Icons.school_outlined,
+            bn
+                ? 'ক্লাস ${_digits(profile.classLevel, true)}'
+                : 'Class ${profile.classLevel}',
           ),
-          if (!signedIn)
-            _heroPill(
-              Icons.cloud_off_rounded,
-              bn ? 'অতিথি মোড' : 'Guest mode',
+        );
+      }
+      if (profile.board.isNotEmpty) {
+        pills.add(_heroPill(Icons.verified_outlined, profile.board));
+      }
+    }
+    if (signedIn) {
+      pills.add(
+        _heroPill(
+          presentToday
+              ? Icons.check_circle_rounded
+              : Icons.event_available_rounded,
+          presentToday
+              ? (bn ? 'আজ উপস্থিত ✓' : 'Present today ✓')
+              : (bn ? 'আজ হাজিরা বাকি' : 'Attendance pending today'),
+          highlighted: presentToday,
+        ),
+      );
+    }
+    if (hasProfile && profile.subjects.isNotEmpty) {
+      for (final subject in profile.subjects.take(_heroSubjectLimit)) {
+        pills.add(
+          _heroPill(
+            StudySubjectStyle.of(subject).icon,
+            SubjectCatalog.label(subject, bn),
+          ),
+        );
+      }
+      if (profile.subjects.length > _heroSubjectLimit) {
+        pills.add(
+          _heroPill(
+            Icons.more_horiz_rounded,
+            '+${_digits('${profile.subjects.length - _heroSubjectLimit}', bn)}',
+          ),
+        );
+      }
+    }
+
+    return GestureDetector(
+      key: const ValueKey<String>('profile-hero'),
+      behavior: HitTestBehavior.opaque,
+      onTap: canEdit ? () => _openEditor(context) : null,
+      child: StudyHeroBanner(
+        badge: bn ? 'আমার পড়ার জগৎ' : 'MY LEARNING SPACE',
+        badgeIcon: Icons.auto_awesome_rounded,
+        title: hasName
+            ? profile.name
+            : (bn ? 'তোমার শেখার গল্প' : 'Your learning story'),
+        subtitle: hasName
+            ? (bn
+                ? 'প্রতিদিন একটু একটু করে এগিয়ে চলো'
+                : 'Building your study habit, one calm session at a time')
+            : (bn
+                ? 'নাম, ক্লাস ও বিষয় জানালে পড়া আরও সহজ হবে'
+                : 'Add your class and subjects for explanations tuned to your level'),
+        trailing: Container(
+          width: 58,
+          height: 58,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[AppColors.marigold, AppColors.marigoldDeep],
             ),
-        ],
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.35),
+              width: 1.5,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: hasName
+              ? Text(
+                  initial,
+                  style: const TextStyle(
+                    color: Color(0xFF1F1606),
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                )
+              : const Icon(
+                  Icons.school_rounded,
+                  color: Color(0xFF1F1606),
+                  size: 28,
+                ),
+        ),
+        bottom: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (pills.isNotEmpty)
+              Wrap(spacing: 8, runSpacing: 8, children: pills),
+            if (signedIn && !hasProfile) ...<Widget>[
+              if (pills.isNotEmpty) const SizedBox(height: 14),
+              FilledButton.icon(
+                key: const ValueKey<String>('profile-set-up'),
+                onPressed: canEdit ? () => _openEditor(context) : null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.marigold,
+                  foregroundColor: const Color(0xFF1F1606),
+                ),
+                icon: const Icon(Icons.edit_note_rounded),
+                label: Text(
+                  bn ? 'আমার প্রোফাইল তৈরি করো' : 'Set up my profile',
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -406,6 +424,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// Guests keep nothing between installs: one line, one button, said once.
+  Widget _signInCard(BuildContext context, {required bool bn}) {
+    final cs = Theme.of(context).colorScheme;
+    return StudySurfaceCard(
+      key: const ValueKey<String>('profile-sign-in'),
+      accentColor: AppColors.plum,
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      child: Row(
+        children: <Widget>[
+          const StudyIconBadge(
+            icon: Icons.cloud_off_rounded,
+            color: AppColors.plum,
+            size: 38,
+            iconSize: 18,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              bn
+                  ? 'অতিথি মোডে আছো — প্রোফাইল ও হাজিরা সেভ রাখতে সাইন ইন করো।'
+                  : "You're in guest mode. Sign in to keep your profile and attendance.",
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey<String>('profile-sign-in-btn'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const AuthScreen()),
+            ),
+            child: Text(bn ? 'সাইন ইন' : 'Sign in'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _streakBannerSection(
     BuildContext context,
     StreakController controller,
@@ -414,6 +470,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final double scale = MediaQuery.textScalerOf(context).scale(1.0);
     final double minNeeded = 320.0 * (scale > 1.0 ? scale : 1.0);
     return StudySurfaceCard(
+      key: const ValueKey<String>('profile-streak'),
       padding: const EdgeInsets.all(10),
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
@@ -554,362 +611,85 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _studyDetailsCard(
+  /// The two places that hold the student's own work and are not a tab of
+  /// their own: Madam's notes and the homework sets.
+  Widget _shortcutsCard(
     BuildContext context, {
-    required StudentProfile? profile,
-    required StudentProfileService profileService,
-    required bool signedIn,
+    required TeacherServices services,
     required bool bn,
   }) {
     final cs = Theme.of(context).colorScheme;
-    if (profile == null) {
-      return StudySurfaceCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                const StudyIconBadge(
-                  icon: Icons.auto_stories_rounded,
-                  color: AppColors.indigo,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    bn
-                        ? 'ক্লাস, বোর্ড ও প্রিয় বিষয় জানালে দিদিমনির উত্তর তোমার স্তরের মতো হবে।'
-                        : 'Share your class, board, and subjects so Madam tunes every explanation to your level.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ),
-              ],
-            ),
-            if (signedIn) ...<Widget>[
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: !profileService.configured || profileService.busy
-                      ? null
-                      : () => _openEditor(context),
-                  icon: const Icon(Icons.edit_note_rounded),
-                  label: Text(
-                    bn ? 'আমার প্রোফাইল তৈরি করো' : 'Set up my profile',
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      );
-    }
+    final notes = services.memory.records.length;
+    final homework = services.homework.records.length;
 
-    return StudySurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          _detailRow(
-            context,
-            Icons.badge_outlined,
-            bn ? 'নাম' : 'Name',
-            profile.name,
-            AppColors.indigo,
-          ),
-          const Divider(height: 22),
-          _detailRow(
-            context,
-            Icons.school_outlined,
-            bn ? 'ক্লাস ও বোর্ড' : 'Class & board',
-            '${bn ? 'ক্লাস ${_digits(profile.classLevel, true)}' : 'Class ${profile.classLevel}'} · ${profile.board}',
-            AppColors.mint,
-          ),
-          if (profile.subjects.isNotEmpty) ...<Widget>[
-            const Divider(height: 22),
-            Text(
-              bn ? 'বিষয়সমূহ' : 'Subjects',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: profile.subjects
-                  .map(
-                    (String subject) => SubjectAccentBadge(
-                      subject: SubjectCatalog.label(subject, bn),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _detailRow(
-    BuildContext context,
-    IconData icon,
-    String label,
-    String value,
-    Color accent,
-  ) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: <Widget>[
-        StudyIconBadge(icon: icon, color: accent, size: 38, iconSize: 18),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
-                    ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _memoryCard(
-    BuildContext context,
-    TeacherServices services,
-    bool bn,
-  ) {
-    final count = services.memory.records.length;
-    return StudySurfaceCard(
-      padding: EdgeInsets.zero,
-      accentColor: AppColors.plum,
-      child: ListTile(
-        key: const ValueKey('profile-memory'),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        leading: const StudyIconBadge(
-          icon: Icons.psychology_outlined,
-          color: AppColors.plum,
-        ),
+    Widget row({
+      required String key,
+      required IconData icon,
+      required Color color,
+      required String title,
+      required String subtitle,
+      required VoidCallback onTap,
+    }) {
+      return ListTile(
+        key: ValueKey<String>(key),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        leading: StudyIconBadge(icon: icon, color: color),
         title: Text(
-          bn ? 'দিদিমনি যা মনে রেখেছেন' : 'What Madam remembers',
+          title,
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
         ),
         subtitle: Text(
-          count == 0
-              ? (bn
-                  ? 'এখনো কোনো পড়ার নোট মনে রাখা হয়নি'
-                  : 'No saved study memory yet')
-              : (bn
-                  ? '${_digits('$count', true)}টি পড়ার নোট সংরক্ষিত'
-                  : '$count study notes remembered'),
+          subtitle,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
         ),
         trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const StudyMemoryScreen()),
-        ),
-      ),
-    );
-  }
+        onTap: onTap,
+      );
+    }
 
-  Widget _homeworkCard(
-    BuildContext context,
-    TeacherServices services,
-    bool bn,
-  ) {
-    final count = services.homework.records.length;
-    final cs = Theme.of(context).colorScheme;
     return StudySurfaceCard(
-      accentColor: AppColors.marigoldDeep,
+      key: const ValueKey<String>('profile-shortcuts'),
+      padding: EdgeInsets.zero,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              const StudyIconBadge(
-                icon: Icons.assignment_turned_in_rounded,
-                color: AppColors.marigoldDeep,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      bn ? 'আমার হোমওয়ার্ক' : 'My homework',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      count == 0
-                          ? (bn
-                              ? 'হোমওয়ার্ক তৈরি হলে এখানে দেখা যাবে'
-                              : 'Practice questions you generate appear here')
-                          : (bn
-                              ? '${_digits('$count', true)}টি অনুশীলন সেট তৈরি আছে'
-                              : '$count practice sets ready to review'),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: cs.onSurfaceVariant,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              key: const ValueKey('profile-homework'),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const HomeworkScreen()),
-              ),
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: Text(bn ? 'হোমওয়ার্ক খুলুন' : 'Open homework'),
+          row(
+            key: 'profile-memory',
+            icon: Icons.psychology_outlined,
+            color: AppColors.plum,
+            title: bn ? 'দীপা ম্যাডাম যা মনে রেখেছেন' : 'What Madam remembers',
+            subtitle: notes == 0
+                ? (bn
+                    ? 'এখনো কোনো পড়ার নোট মনে রাখা হয়নি'
+                    : 'No study notes yet')
+                : (bn
+                    ? '${_digits('$notes', true)}টি পড়ার নোট'
+                    : '$notes study notes'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                  builder: (_) => const StudyMemoryScreen()),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _savedLessonsCard(
-    BuildContext context,
-    List<ScanRecord> records,
-    bool bn,
-  ) {
-    final cs = Theme.of(context).colorScheme;
-    return StudySurfaceCard(
-      accentColor: AppColors.indigo,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              const StudyIconBadge(
-                icon: Icons.menu_book_rounded,
-                color: AppColors.indigo,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  bn ? 'সেভ করা পড়া' : 'My saved learning',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const HistoryScreen(),
-                  ),
-                ),
-                child: Text(bn ? 'সব দেখো' : 'See all'),
-              ),
-            ],
+          const Divider(height: 1, indent: 66, endIndent: 14),
+          row(
+            key: 'profile-homework',
+            icon: Icons.assignment_turned_in_rounded,
+            color: AppColors.marigoldDeep,
+            title: bn ? 'আমার হোমওয়ার্ক' : 'My homework',
+            subtitle: homework == 0
+                ? (bn
+                    ? 'হোমওয়ার্ক তৈরি হলে এখানে দেখা যাবে'
+                    : 'Practice sets you generate appear here')
+                : (bn
+                    ? '${_digits('$homework', true)}টি অনুশীলন সেট'
+                    : '$homework practice sets'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const HomeworkScreen()),
+            ),
           ),
-          const SizedBox(height: 10),
-          if (records.isEmpty)
-            Text(
-              bn
-                  ? 'তুমি যে পড়াগুলো সেভ করবে, এখানে সাজানো থাকবে।'
-                  : 'Lessons you save after studying will appear here for quick revision.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
-            )
-          else
-            ...records.take(3).map(
-                  (ScanRecord r) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => SavedLessonScreen(record: r),
-                        ),
-                      ),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? AppColors.darkElevated
-                              : AppColors.paperTint,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Text(
-                                    r.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 4,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: <Widget>[
-                                      SubjectAccentBadge(
-                                        subject: r.subject,
-                                        compact: true,
-                                      ),
-                                      if (r.pageNumber != null)
-                                        Text(
-                                          bn
-                                              ? 'পাতা ${_digits('${r.pageNumber}', true)}'
-                                              : 'Page ${r.pageNumber}',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelSmall
-                                              ?.copyWith(
-                                                color: cs.onSurfaceVariant,
-                                              ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
         ],
       ),
     );
@@ -921,7 +701,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String todayKey,
     required bool presentToday,
     required int monthCount,
-    required bool signedIn,
     required bool bn,
   }) {
     final cs = Theme.of(context).colorScheme;
@@ -935,12 +714,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         : const <String>['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
     return StudySurfaceCard(
+      key: const ValueKey<String>('profile-attendance'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
               IconButton.filledTonal(
+                key: const ValueKey<String>('attendance-prev-month'),
                 onPressed: () => setState(() {
                   _month = DateTime.utc(_month.year, _month.month - 1, 1);
                 }),
@@ -975,6 +756,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(width: 8),
               IconButton.filledTonal(
+                key: const ValueKey<String>('attendance-next-month'),
                 onPressed: canGoNext
                     ? () => setState(() {
                           _month =
@@ -1064,44 +846,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               );
             },
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: dark ? AppColors.darkElevated : AppColors.paperTint,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  presentToday
-                      ? Icons.check_circle_rounded
-                      : Icons.info_outline_rounded,
-                  size: 18,
-                  color: presentToday ? AppColors.mint : cs.onSurfaceVariant,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    !signedIn
-                        ? (bn
-                            ? 'হাজিরা খাতা সেভ রাখতে সাইন ইন করো।'
-                            : 'Sign in to keep your attendance register saved.')
-                        : presentToday
-                            ? (bn
-                                ? 'আজকের হাজিরা উঠে গেছে! এভাবেই প্রতিদিন একটু একটু পড়ো।'
-                                : 'Today is marked present! Keep your calm study streak going.')
-                            : (bn
-                                ? 'ভারতীয় সময় অনুযায়ী প্রতিদিন অ্যাপ খুললেই হাজিরা উঠবে।'
-                                : 'Attendance is marked automatically each day in India time.'),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),
@@ -1216,72 +960,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
             ],
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => _openAiLanguageSheet(context, services),
-              icon: const Icon(Icons.language_rounded, size: 18),
-              label: Text(
-                bn ? 'সব ১৩টি ভাষা দেখো' : 'Browse all 13 languages',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _privacyNoteCard(
-    BuildContext context, {
-    required bool signedIn,
-    required bool bn,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    return StudySurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              const StudyIconBadge(
-                icon: Icons.verified_user_outlined,
-                color: AppColors.mint,
-                size: 38,
-                iconSize: 18,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  bn
-                      ? 'তোমার প্রোফাইল ও হাজিরা শুধু তোমার অ্যাকাউন্টেই নিরাপদ থাকে।'
-                      : 'Your profile and attendance stay private to your own account.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                ),
-              ),
-            ],
-          ),
-          if (!signedIn) ...<Widget>[
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const AuthScreen()),
-                ),
-                icon: const Icon(Icons.login_rounded),
-                label: Text(
-                  bn
-                      ? 'প্রোফাইল সেভ করতে সাইন ইন করো'
-                      : 'Sign in to save your profile',
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -1564,8 +1242,7 @@ class _ProfileEditorState extends State<StudentProfileEditor> {
                 ),
                 const SizedBox(height: 18),
                 StudySectionHeader(
-                  title:
-                      bn ? '০২ · তোমার বিষয়গুলো' : '02 · Build your book bag',
+                  title: bn ? '০২ · তোমার বিষয়গুলো' : '02 · Your subjects',
                   subtitle: bn
                       ? 'বিষয়গুলো টিক দাও (${_selected.length}/২০)'
                       : 'Choose your subjects (${_selected.length}/20)',
@@ -1579,8 +1256,8 @@ class _ProfileEditorState extends State<StudentProfileEditor> {
                     children: <Widget>[
                       Text(
                         bn
-                            ? 'ক্লাস ও বোর্ড অনুযায়ী কিছু প্রস্তাব। স্কুল/স্ট্রিম অনুযায়ী বিষয় আলাদা হতে পারে—নিজের বিষয়গুলোই বেছে নাও।'
-                            : 'Starter suggestions for your class and board, not an official syllabus. Choose only your school/stream subjects.',
+                            ? 'তোমার ক্লাস ও বোর্ডের জন্য প্রস্তাব — যেগুলো পড়ো, শুধু সেগুলো টিক দাও।'
+                            : 'Suggested for your class and board — tick only the subjects you study.',
                         style: TextStyle(
                           color: colors.onSurfaceVariant,
                           fontSize: 12,
@@ -1729,17 +1406,6 @@ class _ProfileEditorState extends State<StudentProfileEditor> {
                             onPressed: _saving ? null : _addCustom,
                             icon: const Icon(Icons.add_circle_outline_rounded),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        bn
-                            ? 'ক্লাস বা বোর্ড বদলালেও আগের বাছাই মুছে যাবে না। প্রয়োজন না হলে টিক সরিয়ে দাও।'
-                            : 'Changing class or board keeps your selections. Untick anything you no longer study.',
-                        style: TextStyle(
-                          color: colors.onSurfaceVariant,
-                          fontSize: 11.5,
-                          height: 1.45,
                         ),
                       ),
                     ],

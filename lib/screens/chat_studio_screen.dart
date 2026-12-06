@@ -206,7 +206,7 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     final suggested = SubjectCatalog.suggestions(
         profile?.board ?? '', profile?.classLevel ?? '');
     if (suggested.isNotEmpty) return suggested;
-    const core = <String>['Bengali', 'English', 'Science'];
+    const core = <String>['Bengali', 'English', 'Mathematics', 'Science'];
     return core.where(SubjectCatalog.known.contains).toList();
   }
 
@@ -220,7 +220,18 @@ class _ChatStudioScreenState extends State<ChatStudioScreen> {
     final suggested = SubjectCatalog.suggestions(
         profile?.board ?? '', profile?.classLevel ?? '');
     if (suggested.isNotEmpty) return suggested.take(8).toList();
-    return SubjectCatalog.known.take(6).toList();
+    // No profile: the subjects every Bangla-medium student meets first.
+    const common = <String>[
+      'Bengali',
+      'English',
+      'Mathematics',
+      'Science',
+      'Physical Science',
+      'Life Science',
+      'History',
+      'Geography',
+    ];
+    return common.where(SubjectCatalog.known.contains).toList();
   }
 
   Future<bool> _checkEntitlementGate() async {

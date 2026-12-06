@@ -11,6 +11,7 @@ import 'package:ai_teacher/services/entitlement_service.dart';
 import 'package:ai_teacher/services/pdf_import_service.dart';
 import 'package:ai_teacher/services/remote_config_service.dart';
 import 'package:ai_teacher/services/scan_store.dart';
+import 'package:ai_teacher/services/student_profile_service.dart';
 import 'package:ai_teacher/services/supabase_session.dart';
 import 'package:ai_teacher/services/teacher_faq_catalog.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
@@ -237,9 +238,11 @@ void main() {
 
           expect(find.byType(StudyPageBackground), findsOneWidget);
           expect(find.byType(StudyHeroBanner), findsOneWidget);
-          expect(find.byType(StudyStatPill), findsNWidgets(2));
+          // One identity card, one streak, two numbers — then the sections.
+          expect(find.byType(StudySectionHeader), findsNothing);
           expect(tester.takeException(), isNull);
 
+          // Top of the page in order: streak banner, then the two stat pills.
           await tester.scrollUntilVisible(
             find.byType(StreakBannerCard),
             200,
@@ -249,6 +252,41 @@ void main() {
           expect(find.byType(StreakBannerCard), findsOneWidget);
 
           await tester.scrollUntilVisible(
+            find.byType(StudyStatPill).first,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          expect(find.byType(StudyStatPill), findsNWidgets(2));
+
+          // Shortcuts: one card, two rows (memory + homework), no buttons.
+          await tester.scrollUntilVisible(
+            find.byKey(const ValueKey<String>('profile-memory')),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('profile-memory')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey<String>('profile-homework')),
+            findsOneWidget,
+          );
+          expect(find.byType(FilledButton), findsNothing);
+
+          // Madam's language card keeps its quick chips and the globe button.
+          await tester.scrollUntilVisible(
+            find.byKey(const ValueKey<String>('profile-ai-language-card')),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey<String>('open-ai-language-sheet')),
+            findsOneWidget,
+          );
+          expect(find.byType(OutlinedButton), findsNothing);
+
+          await tester.scrollUntilVisible(
             find.byKey(const ValueKey<String>('profile-subject-breakdown')),
             200,
             scrollable: find.byType(Scrollable).first,
@@ -256,22 +294,24 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.byType(SmartDonutChart), findsOneWidget);
 
+          // The register is the last card; the old privacy note is gone.
           await tester.scrollUntilVisible(
-            find.byKey(const ValueKey('profile-memory')),
-            200,
-            scrollable: find.byType(Scrollable).first,
-          );
-          await tester.pumpAndSettle();
-          expect(find.byKey(const ValueKey('profile-memory')), findsOneWidget);
-
-          await tester.scrollUntilVisible(
-            find.byKey(const ValueKey('profile-homework')),
+            find.byKey(const ValueKey<String>('profile-attendance')),
             200,
             scrollable: find.byType(Scrollable).first,
           );
           await tester.pumpAndSettle();
           expect(
-              find.byKey(const ValueKey('profile-homework')), findsOneWidget);
+            find.byKey(const ValueKey<String>('profile-attendance')),
+            findsOneWidget,
+          );
+          final headers = tester
+              .widgetList<StudySectionHeader>(find.byType(StudySectionHeader))
+              .map((h) => h.title)
+              .toList();
+          expect(headers,
+              contains(bangla ? 'হাজিরা খাতা' : 'Attendance register'));
+          expect(headers.last, bangla ? 'হাজিরা খাতা' : 'Attendance register');
 
           await _scrollThroughList(tester, steps: 5);
           expect(tester.takeException(), isNull);
@@ -402,6 +442,75 @@ void main() {
       );
     }
   }
+
+  testWidgets(
+    'the hero carries the whole identity — name, class, board, subjects — in Bangla at 360x740 @ 1.3x',
+    (WidgetTester tester) async {
+      _configurePhoneViewport(tester);
+      final services = await _buildStudioServices(bangla: true, signedIn: true);
+      services.studentProfile.profile = const StudentProfile(
+        name: 'রিয়া দাস',
+        classLevel: '৯',
+        board: 'NCTB',
+        subjects: <String>[
+          'Bangla',
+          'English',
+          'Mathematics',
+          'Science',
+          'Bangladesh & Global Studies',
+          'Digital Technology',
+          'Religion',
+          'Agriculture',
+        ],
+      );
+
+      await tester.pumpWidget(
+        _studioApp(
+          services: services,
+          dark: false,
+          home: const ProfileScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('আমার প্রোফাইল'), findsOneWidget);
+      expect(find.text('রিয়া দাস'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('profile-hero')),
+          matching: find.byType(Text),
+        ),
+        findsWidgets,
+      );
+      expect(find.text('ক্লাস ৯'), findsOneWidget);
+      expect(find.text('NCTB'), findsOneWidget);
+      // Four subjects as pills, the rest counted — the old details card is gone.
+      expect(find.text('গণিত'), findsOneWidget);
+      expect(find.text('+৪'), findsOneWidget);
+      expect(find.byType(SubjectAccentBadge), findsNothing);
+      // Signed in: no guest card, no set-up button; the register is kept.
+      expect(
+          find.byKey(const ValueKey<String>('profile-sign-in')), findsNothing);
+      expect(
+          find.byKey(const ValueKey<String>('profile-set-up')), findsNothing);
+      expect(find.text('বদলাও'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Guest with the same profile: one sign-in card under the hero instead
+      // of a "Guest mode" pill and a privacy note at the bottom.
+      final guest = await _buildStudioServices(bangla: true, signedIn: false);
+      guest.studentProfile.profile = services.studentProfile.profile;
+      await tester.pumpWidget(
+        _studioApp(services: guest, dark: false, home: const ProfileScreen()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('profile-sign-in')),
+          findsOneWidget);
+      expect(find.text('সাইন ইন'), findsOneWidget);
+      expect(find.byType(StudySectionHeader), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'StudentProfileEditor opens cleanly at 360x740 @ 1.3x with required keys',

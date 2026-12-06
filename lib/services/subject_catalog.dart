@@ -1,9 +1,20 @@
 /// Editable starter suggestions, not an official or exhaustive syllabus.
 /// Schools, language choices and senior-secondary streams differ.
+///
+/// The app teaches Bangla-medium students, so the Bangladeshi board (NCTB)
+/// comes first; the West Bengal and all-India boards stay for students
+/// across the border.
 class SubjectCatalog {
   const SubjectCatalog._();
 
-  static const boards = <String>['WBBSE', 'WBCHSE', 'CBSE', 'ICSE', 'ISC'];
+  static const boards = <String>[
+    'NCTB',
+    'WBBSE',
+    'WBCHSE',
+    'CBSE',
+    'ICSE',
+    'ISC',
+  ];
 
   static int? gradeOf(String value) {
     var normalized = value.trim();
@@ -18,6 +29,69 @@ class SubjectCatalog {
   static List<String> suggestions(String board, String grade) {
     final level = gradeOf(grade);
     if (level == null) return const <String>[];
+    if (board.trim().toUpperCase() == 'NCTB') {
+      // Classes 6–10 share one book set; 9–10 add the group subjects.
+      if (level <= 5) {
+        return const <String>[
+          'Bengali',
+          'English',
+          'Mathematics',
+          'Science',
+          'Bangladesh & Global Studies',
+          'Religion & Moral Education',
+        ];
+      }
+      if (level <= 8) {
+        return const <String>[
+          'Bengali',
+          'English',
+          'Mathematics',
+          'Science',
+          'Bangladesh & Global Studies',
+          'Digital Technology',
+          'Religion & Moral Education',
+          'Agriculture',
+          'Home Science',
+          'ICT',
+        ];
+      }
+      if (level <= 10) {
+        return const <String>[
+          'Bengali',
+          'English',
+          'Mathematics',
+          'Bangladesh & Global Studies',
+          'Science',
+          'Physics',
+          'Chemistry',
+          'Biology',
+          'Higher Mathematics',
+          'History',
+          'Geography & Environment',
+          'Civics',
+          'Economics',
+          'Accountancy',
+          'Business Entrepreneurship',
+          'ICT',
+          'Religion & Moral Education',
+        ];
+      }
+      return const <String>[
+        'Bengali',
+        'English',
+        'ICT',
+        'Physics',
+        'Chemistry',
+        'Higher Mathematics',
+        'Biology',
+        'Economics',
+        'Accountancy',
+        'Business Entrepreneurship',
+        'History',
+        'Geography & Environment',
+        'Civics',
+      ];
+    }
     final key = board.trim().toUpperCase();
     if (!boards.contains(key)) return const <String>[];
     if (level >= 11) {
@@ -44,12 +118,18 @@ class SubjectCatalog {
     if (key == 'WBCHSE' || key == 'ISC') return const <String>[];
     if (key == 'WBBSE') {
       if (level <= 5) {
-        return const <String>['Bengali', 'English', 'Environmental Studies'];
+        return const <String>[
+          'Bengali',
+          'English',
+          'Mathematics',
+          'Environmental Studies'
+        ];
       }
       if (level <= 8) {
         return const <String>[
           'Bengali',
           'English',
+          'Mathematics',
           'Science',
           'History',
           'Geography',
@@ -59,6 +139,7 @@ class SubjectCatalog {
       return const <String>[
         'Bengali',
         'English',
+        'Mathematics',
         'Physical Science',
         'Life Science',
         'History',
@@ -70,6 +151,7 @@ class SubjectCatalog {
         'English',
         'Hindi',
         'Bengali',
+        'Mathematics',
         'Environmental Studies',
         'Computer Studies',
         'Art'
@@ -80,6 +162,7 @@ class SubjectCatalog {
         'English',
         'Hindi',
         'Bengali',
+        'Mathematics',
         'Physics',
         'Chemistry',
         'Biology',
@@ -96,6 +179,7 @@ class SubjectCatalog {
       'English',
       'Hindi',
       'Bengali',
+      'Mathematics',
       'Science',
       'Social Science',
       'Sanskrit',
@@ -126,6 +210,18 @@ class SubjectCatalog {
   static const _bangla = <String, String>{
     'English': 'ইংরেজি',
     'Bengali': 'বাংলা',
+    'Mathematics': 'গণিত',
+    'Higher Mathematics': 'উচ্চতর গণিত',
+    'Bangladesh & Global Studies': 'বাংলাদেশ ও বিশ্বপরিচয়',
+    'Digital Technology': 'ডিজিটাল প্রযুক্তি',
+    'ICT': 'তথ্য ও যোগাযোগ প্রযুক্তি',
+    'Religion & Moral Education': 'ধর্ম ও নৈতিক শিক্ষা',
+    'Agriculture': 'কৃষিশিক্ষা',
+    'Home Science': 'গার্হস্থ্য বিজ্ঞান',
+    'Geography & Environment': 'ভূগোল ও পরিবেশ',
+    'Civics': 'পৌরনীতি',
+    'Business Entrepreneurship': 'ব্যবসায় উদ্যোগ',
+    'Finance & Banking': 'ফিন্যান্স ও ব্যাংকিং',
     'Hindi': 'হিন্দি',
     'Environmental Studies': 'পরিবেশবিদ্যা',
     'Science': 'বিজ্ঞান',

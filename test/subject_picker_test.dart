@@ -34,10 +34,22 @@ void main() {
       'recommendations follow board and class without claiming an official syllabus',
       () {
     expect(SubjectCatalog.suggestions('WBBSE', '10'), contains('Life Science'));
-    expect(
-      SubjectCatalog.suggestions('WBBSE', '10'),
-      isNot(contains('Mathematics')),
-    );
+    expect(SubjectCatalog.suggestions('WBBSE', '10'), contains('Mathematics'));
+    // The app's own board comes first and knows the NCTB book set.
+    expect(SubjectCatalog.boards.first, 'NCTB');
+    expect(SubjectCatalog.suggestions('NCTB', '৮'),
+        contains('Bangladesh & Global Studies'));
+    expect(SubjectCatalog.suggestions('NCTB', '10'), contains('Chemistry'));
+    expect(SubjectCatalog.suggestions('NCTB', '10'),
+        isNot(contains('Digital Technology')));
+    for (final board in SubjectCatalog.boards) {
+      for (final level in <String>['4', '8', '10', '12']) {
+        for (final subject in SubjectCatalog.suggestions(board, level)) {
+          expect(SubjectCatalog.label(subject, true), isNot(subject),
+              reason: '$board $level: $subject has no Bangla name');
+        }
+      }
+    }
     expect(
         SubjectCatalog.suggestions('CBSE', '10'), contains('Social Science'));
     expect(SubjectCatalog.suggestions('CBSE', '4'),
@@ -65,7 +77,8 @@ void main() {
     addTearDown(service.dispose);
     await openEditor(tester, service);
     expect(find.widgetWithText(FilterChip, 'History'), findsOneWidget);
-    expect(find.widgetWithText(FilterChip, 'Mathematics'), findsNothing);
+    expect(find.widgetWithText(FilterChip, 'Mathematics'), findsOneWidget,
+        reason: 'maths is suggested for every board');
     await tester.ensureVisible(find.widgetWithText(FilterChip, 'History'));
     await tester.tap(find.widgetWithText(FilterChip, 'History'));
     await tester

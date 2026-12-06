@@ -25,6 +25,9 @@ class StudySubjectStyle {
         s.contains('অর্থ')) {
       base = AppColors.indigo;
       icon = Icons.calculate_rounded;
+    } else if (s.contains('math') || s.contains('গণিত') || s.contains('অঙ্ক')) {
+      base = AppColors.indigo;
+      icon = Icons.functions_rounded;
     } else if (s.contains('physic') ||
         s.contains('chem') ||
         s.contains('ভৌত') ||
@@ -58,6 +61,9 @@ class StudySubjectStyle {
       icon = Icons.auto_stories_rounded;
     } else if (s.contains('comp') ||
         s.contains('code') ||
+        s.contains('ict') ||
+        s.contains('digital') ||
+        s.contains('প্রযুক্তি') ||
         s.contains('কম্পিউটার')) {
       base = const Color(0xFF0E879C);
       icon = Icons.terminal_rounded;
