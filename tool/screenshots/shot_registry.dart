@@ -251,7 +251,12 @@ final List<Shot> shots = <Shot>[
     },
     build: () => const AppShell(),
   ),
-  Shot(name: 'login', build: () => const AuthScreen(onFinished: null)),
+  Shot(
+    name: 'login',
+    build: () => const AuthScreen(onFinished: null),
+    logicalSize: const Size(360, 740),
+    textScale: 1.3,
+  ),
   Shot(
       name: 'login_bangla', build: () => _BanglaLoginShot(prefs: _shotPrefsBn)),
   Shot(name: 'premium', build: () => const PremiumScreen(embedded: true)),

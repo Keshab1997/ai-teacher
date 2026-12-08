@@ -38,8 +38,9 @@ class _AuthScreenState extends State<AuthScreen> {
   _Mode _mode = _Mode.signIn;
   bool _busy = false;
 
-  /// The email form starts folded: the one-tap guest button is the main door.
-  bool _showEmailForm = false;
+  /// Password starts masked; the eye icon reveals it so a student can check
+  /// what they typed before submitting.
+  bool _obscurePassword = true;
   bool _waitingGoogle = false;
   String? _error;
   String? _info;
@@ -87,7 +88,7 @@ class _AuthScreenState extends State<AuthScreen> {
     if (uri.queryParameters['verified'] == '1' ||
         uri.queryParameters['recovery'] == '1') {
       setState(() {
-        _info = 'Email verified ✅ — sign in below to start.';
+        _info = TeacherScope.of(context).strings.infoVerified;
         _busy = false;
         _waitingGoogle = false;
       });
@@ -112,17 +113,17 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _googleSignIn() async {
     final SupabaseSessionService? session = _session;
     if (session == null || !session.isConfigured) {
-      _notify('Supabase is not configured in this build.');
+      _notify(TeacherScope.of(context).strings.errNotConfigured);
       return;
     }
     final String? url = await session.startOAuth('google');
     if (!mounted || url == null) return;
+    final TeacherStrings strings = TeacherScope.of(context).strings;
     setState(() {
       _busy = true;
       _waitingGoogle = true;
       _error = null;
-      _info = 'Finish the Google sign-in in your browser, then come back — '
-          'this screen completes by itself.';
+      _info = strings.infoGoogleWait;
     });
     final bool opened = await launchUrl(
       Uri.parse(url),
@@ -133,7 +134,7 @@ class _AuthScreenState extends State<AuthScreen> {
       setState(() {
         _busy = false;
         _waitingGoogle = false;
-        _error = 'Could not open a browser for Google sign-in.';
+        _error = strings.errBrowser;
         _info = null;
       });
       return;
@@ -147,7 +148,7 @@ class _AuthScreenState extends State<AuthScreen> {
       setState(() {
         _busy = false;
         _waitingGoogle = false;
-        _error = 'Google sign-in timed out. Please try again.';
+        _error = strings.errGoogleTimeout;
         _info = null;
       });
     });
@@ -158,12 +159,13 @@ class _AuthScreenState extends State<AuthScreen> {
     if (session == null || !_waitingGoogle) return;
     final bool ok = await session.completeOAuth(redirect);
     if (!mounted) return;
+    final TeacherStrings strings = TeacherScope.of(context).strings;
     unawaited(_oauthSub?.cancel() ?? Future<void>.value());
     _oauthTimeout?.cancel();
     setState(() {
       _busy = false;
       _waitingGoogle = false;
-      if (!ok) _error = session.lastError ?? 'Google sign-in failed.';
+      if (!ok) _error = session.lastError ?? strings.errGoogleFailed;
       _info = ok ? null : _info;
     });
     if (ok) _finish();
@@ -181,6 +183,46 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  /// The one place that decides whether the email form may be submitted.
+  String? _formProblem() {
+    final String email = _email.text.trim();
+    if (!email.contains('@') || _password.text.length < 6) {
+      return TeacherScope.of(context).strings.errInvalidForm;
+    }
+    return null;
+  }
+
+  /// Supabase/auth errors arrive in English. On a Bangla screen we swap the
+  /// ones a student can actually act on for Bangla sentences; anything
+  /// unrecognised is passed through with the server's wording kept intact.
+  String _sessionMessage(String? raw, TeacherStrings strings) {
+    final String message = (raw ?? '').trim();
+    if (message.isEmpty) return strings.errGeneric;
+    if (!strings.isBangla) return message;
+    final String lower = message.toLowerCase();
+    if (lower.contains('invalid login credentials') ||
+        lower.contains('invalid_credentials')) {
+      return strings.errWrongPassword;
+    }
+    if (lower.contains('email not confirmed')) {
+      return strings.errEmailNotConfirmed;
+    }
+    if (lower.contains('already registered') ||
+        lower.contains('already been registered')) {
+      return strings.errEmailTaken;
+    }
+    if (lower.contains('network') ||
+        lower.contains('failed host lookup') ||
+        lower.contains('socketexception') ||
+        lower.contains('timeout')) {
+      return strings.errNetwork;
+    }
+    if (lower.contains('rate limit') || lower.contains('too many')) {
+      return strings.errRateLimit;
+    }
+    return message;
+  }
+
   void _finish() {
     if (widget.onFinished != null) {
       widget.onFinished!();
@@ -191,15 +233,17 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _submit() async {
     final SupabaseSessionService? session = _session;
+    final TeacherStrings strings = TeacherScope.of(context).strings;
+    final String? formProblem = _formProblem();
+    if (formProblem != null) {
+      _notify(formProblem);
+      return;
+    }
     if (session == null) {
-      setState(() => _error = 'Supabase is not configured in this build.');
+      setState(() => _error = strings.errNotConfigured);
       return;
     }
     final String email = _email.text.trim();
-    if (!email.contains('@') || _password.text.length < 6) {
-      _notify('Type a real email and a password of at least 6 characters.');
-      return;
-    }
     setState(() {
       _busy = true;
       _error = null;
@@ -225,18 +269,17 @@ class _AuthScreenState extends State<AuthScreen> {
         _info = session.lastError;
         _mode = _Mode.signIn;
       } else {
-        _error = session.lastError ?? 'Something went wrong. Please try again.';
+        _error = _sessionMessage(session.lastError, strings);
       }
     });
   }
 
   Future<void> _resetPassword() async {
     final SupabaseSessionService? session = _session;
+    final TeacherStrings strings = TeacherScope.of(context).strings;
     final String email = _email.text.trim();
     if (session == null || !email.contains('@')) {
-      setState(
-        () => _error = 'Type your email first, then tap "Forgot password".',
-      );
+      setState(() => _error = TeacherScope.of(context).strings.errForgotEmail);
       return;
     }
     setState(() {
@@ -249,10 +292,9 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() {
       _busy = false;
       if (sent) {
-        _info = 'Reset link sent to $email. Open it, set a new password, then '
-            'sign in here.';
+        _info = strings.infoResetSent.replaceAll('{email}', email);
       } else {
-        _error = session.lastError ?? 'Could not send the reset mail.';
+        _error = _sessionMessage(session.lastError, strings);
       }
     });
   }
@@ -288,6 +330,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _continueAsGuest() async {
+    final TeacherStrings strings = TeacherScope.of(context).strings;
     final SupabaseSessionService? session = _session;
     if (session != null && session.isConfigured && !session.isSignedIn) {
       await session.signInAnonymously();
@@ -297,12 +340,7 @@ class _AuthScreenState extends State<AuthScreen> {
       // Guest sessions need the Anonymous provider; when it is off the student
       // can still browse the app, but AI needs an account.
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Reading pages works, but the AI needs an account — tap Google or '
-            'email to explain a page.',
-          ),
-        ),
+        SnackBar(content: Text(strings.infoGuestNoAi)),
       );
     }
     _finish();
@@ -333,7 +371,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(titleCopy.isNotEmpty ? titleCopy : strings.welcome),
+        title: Text(titleCopy.isNotEmpty ? titleCopy : strings.loginTitle),
         actions: <Widget>[
           if (widget.onFinished != null)
             TextButton(
@@ -348,18 +386,13 @@ class _AuthScreenState extends State<AuthScreen> {
           children: <Widget>[
             // ── Editorial Welcome Hero with Madam Namaskar ────────────────
             StudyHeroBanner(
-              padding: const EdgeInsets.all(18),
-              badge:
-                  bn ? 'দীপা সরকার · AI শিক্ষিকা' : 'DEEPA SARKAR · AI TEACHER',
+              padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+              badge: bn ? 'দীপা সরকার · AI শিক্ষিকা' : 'DEEPA · AI TEACHER',
               badgeIcon: Icons.auto_awesome_rounded,
               title:
                   subtitleCopy.isNotEmpty ? subtitleCopy : strings.madamWaiting,
-              subtitle: bn
-                  ? 'বইয়ের পাতা তুলুন, বাংলায় বুঝে নিন'
-                  : 'Snap a textbook page, understand it in seconds',
-              bottom: const Center(
-                child: _NamaskarAvatar(),
-              ),
+              subtitle: bn ? null : 'Snap a page, understand it fast',
+              trailing: const _NamaskarAvatar(compact: true),
             ),
             const SizedBox(height: 16),
 
@@ -388,76 +421,58 @@ class _AuthScreenState extends State<AuthScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    // ── Door 1: one-tap guest entry ──────────────────────
+                    // ── Door 1: sign in — Google first, email below ───────
+                    // The form is open by default: this is the sign-in page, so
+                    // Google and the email fields are the first thing a student
+                    // sees. The guest door sits below as a quiet outlined button.
+                    _emailForm(
+                      context,
+                      services: services,
+                      configured: configured,
+                    ),
                     if (guestPossible) ...<Widget>[
-                      FilledButton.icon(
+                      const SizedBox(height: 14),
+                      Row(
+                        children: <Widget>[
+                          const Expanded(child: Divider()),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Text(
+                              strings.orContinueGuest,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          const Expanded(child: Divider()),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
                         onPressed:
                             _busy ? null : () => unawaited(_continueAsGuest()),
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 20),
-                        label: Text(
-                          strings.startNoLogin,
-                          style: const TextStyle(fontSize: 15.5),
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.indigo,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size.fromHeight(54),
+                        icon: const Icon(Icons.explore_rounded, size: 18),
+                        label: Text(strings.guestLink),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: cs.onSurface,
+                          minimumSize: const Size.fromHeight(46),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       Center(
                         child: Text(
                           quotaSentence,
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: cs.onSurfaceVariant,
-                            height: 1.45,
+                            height: 1.35,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 10),
                     ],
-
-                    // ── Door 2: existing account / Google & Email form ───
-                    TextButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () =>
-                              setState(() => _showEmailForm = !_showEmailForm),
-                      icon: Icon(
-                        _showEmailForm
-                            ? Icons.expand_less_rounded
-                            : Icons.login_rounded,
-                        size: 18,
-                      ),
-                      label: Text(
-                        _showEmailForm
-                            ? strings.hideEmail
-                            : strings.alreadyHaveAccount,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: cs.primary,
-                        ),
-                      ),
-                    ),
-
-                    AnimatedCrossFade(
-                      firstChild:
-                          const SizedBox(width: double.infinity, height: 0),
-                      secondChild: _emailForm(
-                        context,
-                        services: services,
-                        configured: configured,
-                      ),
-                      crossFadeState: (_showEmailForm || !guestPossible)
-                          ? CrossFadeState.showSecond
-                          : CrossFadeState.showFirst,
-                      duration: const Duration(milliseconds: 180),
-                    ),
                   ],
                 ),
               ),
@@ -475,9 +490,8 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  /// The email/password block, kept out of the first screenful on purpose:
-  /// most students start as a guest and only sign up when they want their work
-  /// to follow them.
+  /// Google + the email/password block. Open by default — this is a sign-in
+  /// page — with the guest door rendered below it by [build].
   Widget _emailForm(
     BuildContext context, {
     required TeacherServices services,
@@ -536,12 +550,23 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 10),
         TextField(
           controller: _password,
-          obscureText: true,
+          obscureText: _obscurePassword,
           autofillHints: const <String>[AutofillHints.password],
           decoration: InputDecoration(
             labelText: services.strings.password,
             helperText: services.strings.passwordHelper,
             prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+            suffixIcon: IconButton(
+              tooltip: services.strings.showPassword,
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                size: 20,
+              ),
+            ),
           ),
           onSubmitted: (_) => unawaited(_submit()),
         ),
@@ -622,21 +647,26 @@ class _AuthScreenState extends State<AuthScreen> {
 
 /// The greeting portrait, cropped to shoulders and masked into a circle.
 class _NamaskarAvatar extends StatelessWidget {
-  const _NamaskarAvatar();
+  const _NamaskarAvatar({this.compact = false});
 
   static const double _size = 112;
 
+  /// `true` = the small side avatar used on the sign-in page, so the form
+  /// starts above the fold; `false` = the full greeting portrait.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
+    final double size = compact ? 76 : _size;
     return Container(
-      width: _size,
-      height: _size,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: Colors.white.withValues(alpha: 0.16),
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.8),
-          width: 2.5,
+          width: compact ? 2 : 2.5,
         ),
         boxShadow: <BoxShadow>[
           BoxShadow(
@@ -647,12 +677,12 @@ class _NamaskarAvatar extends StatelessWidget {
         ],
       ),
       clipBehavior: Clip.antiAlias,
-      child: const MadamImage(
+      child: MadamImage(
         pose: MadamPose.namaskar,
-        width: _size,
-        height: _size,
+        width: size,
+        height: size,
         fit: BoxFit.cover,
-        alignment: Alignment(0, -0.25),
+        alignment: const Alignment(0, -0.25),
       ),
     );
   }

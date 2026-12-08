@@ -19,7 +19,10 @@ import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
 import 'package:smart_review_feedback/smart_review_feedback.dart';
 import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
-Future<TeacherServices> _services({SupabaseSessionService? session}) async {
+Future<TeacherServices> _services({
+  SupabaseSessionService? session,
+  bool bangla = false,
+}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   final prefs = await SharedPreferences.getInstance();
 
@@ -42,7 +45,7 @@ Future<TeacherServices> _services({SupabaseSessionService? session}) async {
   await review.init();
 
   return TeacherServices(
-    preferences: AppPreferences.inMemory(isBangla: false),
+    preferences: AppPreferences.inMemory(isBangla: bangla),
     entitlement: await EntitlementService.init(
       prefs: prefs,
       billingBackend: FakeBillingBackend(shouldPurchaseSucceed: true),
@@ -73,6 +76,7 @@ Widget _wrap(TeacherServices services, Widget child) {
 
 /// The account page scrolls; bring a widget into view before asserting on it.
 Future<void> _reveal(WidgetTester tester, Finder finder) async {
+  if (finder.hitTestable().evaluate().isNotEmpty) return;
   await tester.scrollUntilVisible(
     finder,
     220,
@@ -88,12 +92,11 @@ void main() {
     await tester.pumpWidget(_wrap(services, const AuthScreen()));
     await tester.pumpAndSettle();
 
-    // Option B: the lowest-friction door is the primary button, and the email
-    // form starts folded so the first screen holds one decision, not five.
-    expect(find.text('Start now — no login'), findsOneWidget);
-    // AnimatedCrossFade keeps the folded form in the tree, so assert on what is
-    // actually reachable rather than what merely exists.
-    expect(find.byType(TextField).hitTestable(), findsNothing);
+    // Login-first: the email form is open by default, Google is the top
+    // action, and the guest door sits below as a secondary button.
+    expect(find.text('Continue without login'), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.text('Continue with Google'), findsOneWidget);
 
     // No Supabase in the test build → the explainer note is shown up top, but
     // the guest door is still offered (it just cannot complete).
@@ -102,29 +105,48 @@ void main() {
       findsOneWidget,
     );
 
-    // Opening the email form reveals the sign-in path.
-    await _reveal(tester, find.text('Already have an account?'));
-    await tester.tap(find.text('Already have an account?'));
-    await tester.pumpAndSettle();
     expect(find.text('Sign in'), findsWidgets);
   });
 
-  testWidgets('the email form is reachable in one tap',
+  testWidgets('the eye icon reveals the typed password',
       (WidgetTester tester) async {
     final services = await _services();
     await tester.pumpWidget(_wrap(services, const AuthScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.byType(TextField).hitTestable(), findsNothing);
-    await _reveal(tester, find.text('Already have an account?'));
-    await tester.tap(find.text('Already have an account?'));
+    await _reveal(tester, find.byType(TextField).last);
+    await tester.enterText(find.byType(TextField).last, 'secret123');
+    await tester.pump();
+    TextField field = tester.widget<TextField>(find.byType(TextField).last);
+    expect(field.obscureText, isTrue);
+    await tester.tap(find.byIcon(Icons.visibility_off_outlined));
+    await tester.pump();
+    field = tester.widget<TextField>(find.byType(TextField).last);
+    expect(field.obscureText, isFalse);
+    await tester.tap(find.byIcon(Icons.visibility_outlined));
+    await tester.pump();
+    field = tester.widget<TextField>(find.byType(TextField).last);
+    expect(field.obscureText, isTrue);
+  });
+
+  testWidgets('Bangla screen explains a rejected form in Bangla',
+      (WidgetTester tester) async {
+    final services = await _services(bangla: true);
+    await tester.pumpWidget(_wrap(services, const AuthScreen()));
     await tester.pumpAndSettle();
 
-    // The form is below the fold after expanding, so scroll to it before
-    // asserting it is genuinely usable, not merely present in the tree.
+    expect(find.text('লগইন / অ্যাকাউন্ট'), findsOneWidget);
     await _reveal(tester, find.byType(TextField).first);
-    expect(find.byType(TextField).hitTestable(), findsWidgets);
-    expect(find.text('Continue with Google'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'riya@example.com');
+    await tester.enterText(find.byType(TextField).last, '123');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(
+      find.textContaining('কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড'),
+      findsWidgets,
+      reason: 'a Bangla student must not be told to fix the form in English',
+    );
+    expect(find.textContaining('at least 6 characters'), findsNothing);
   });
 
   testWidgets('guest button finishes the step and reports the choice',
@@ -136,8 +158,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await _reveal(tester, find.text('Start now — no login'));
-    await tester.tap(find.text('Start now — no login'));
+    await _reveal(tester, find.text('Continue without login'));
+    await tester.tap(find.text('Continue without login'));
     await tester.pumpAndSettle();
     expect(finished, isTrue);
   });
@@ -156,11 +178,7 @@ void main() {
     await tester.pumpWidget(_wrap(services, const AuthScreen()));
     await tester.pumpAndSettle();
 
-    // The form is folded by default now, so open it before typing.
-    await _reveal(tester, find.text('Already have an account?'));
-    await tester.tap(find.text('Already have an account?'));
-    await tester.pumpAndSettle();
-
+    await _reveal(tester, find.byType(TextField).first);
     await tester.enterText(find.byType(TextField).first, 'riya@example.com');
     await tester.enterText(find.byType(TextField).last, '123');
     // Submitting from the keyboard runs the same validation as the button…

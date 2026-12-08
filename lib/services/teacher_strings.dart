@@ -55,6 +55,27 @@ class TeacherStrings {
     required this.heroPrompt,
     required this.welcome,
     required this.later,
+    required this.loginTitle,
+    required this.guestLink,
+    required this.orContinueGuest,
+    required this.signInInstead,
+    required this.showPassword,
+    required this.errInvalidForm,
+    required this.errNotConfigured,
+    required this.errBrowser,
+    required this.errGoogleTimeout,
+    required this.errGoogleFailed,
+    required this.errGeneric,
+    required this.errForgotEmail,
+    required this.infoGoogleWait,
+    required this.infoVerified,
+    required this.infoResetSent,
+    required this.infoGuestNoAi,
+    required this.errWrongPassword,
+    required this.errEmailNotConfirmed,
+    required this.errEmailTaken,
+    required this.errNetwork,
+    required this.errRateLimit,
     required this.madamWaiting,
     required this.madamWaitingSub,
     required this.startNoLogin,
@@ -172,6 +193,27 @@ class TeacherStrings {
   // ── Auth ─────────────────────────────────────────────────────────────────
   final String welcome;
   final String later;
+  final String loginTitle;
+  final String guestLink;
+  final String orContinueGuest;
+  final String signInInstead;
+  final String showPassword;
+  final String errInvalidForm;
+  final String errNotConfigured;
+  final String errBrowser;
+  final String errGoogleTimeout;
+  final String errGoogleFailed;
+  final String errGeneric;
+  final String errForgotEmail;
+  final String infoGoogleWait;
+  final String infoVerified;
+  final String infoResetSent;
+  final String infoGuestNoAi;
+  final String errWrongPassword;
+  final String errEmailNotConfirmed;
+  final String errEmailTaken;
+  final String errNetwork;
+  final String errRateLimit;
   final String madamWaiting;
   final String madamWaitingSub;
   final String startNoLogin;
@@ -314,6 +356,32 @@ class TeacherStrings {
     heroPrompt: 'পড়াটা সহজ করে দিই, চলো!',
     welcome: 'স্বাগতম',
     later: 'পরে',
+    loginTitle: 'লগইন / অ্যাকাউন্ট',
+    guestLink: 'লগইন ছাড়াই চালান',
+    orContinueGuest: 'অথবা',
+    signInInstead: 'অ্যাকাউন্ট আছে? সাইন ইন করুন',
+    showPassword: 'পাসওয়ার্ড দেখুন',
+    errInvalidForm: 'সঠিক ইমেল আর কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড লিখুন।',
+    errNotConfigured: 'এই বিল্ডে সাইন ইন সেট করা নেই।',
+    errBrowser: 'Google সাইন ইনের জন্য ব্রাউজার খোলা গেল না।',
+    errGoogleTimeout: 'Google সাইন ইনে বেশি সময় লেগে গেল। আবার চেষ্টা করুন।',
+    errGoogleFailed: 'Google দিয়ে সাইন ইন হয়নি।',
+    errGeneric: 'কিছু একটা গোলমাল হলো। আবার চেষ্টা করুন।',
+    errForgotEmail: 'আগে ইমেল লিখুন, তারপর "পাসওয়ার্ড ভুলে গেছি" চাপুন।',
+    infoGoogleWait:
+        'ব্রাউজারে Google সাইন ইন শেষ করুন, তারপর এখানে ফিরে আসুন — এই পেজ নিজেই এগিয়ে যাবে।',
+    infoVerified: 'ইমেল যাচাই হয়েছে ✅ — শুরু করতে নিচে সাইন ইন করুন।',
+    infoResetSent:
+        '{email}-এ রিসেট লিংক পাঠানো হয়েছে। লিংকটি খুলে নতুন পাসওয়ার্ড দিন, তারপর এখানে সাইন ইন করুন।',
+    infoGuestNoAi:
+        'পড়া চলবে, কিন্তু AI-এর জন্য অ্যাকাউন্ট দরকার — Google বা ইমেল দিয়ে সাইন ইন করুন।',
+    errWrongPassword: 'ইমেল বা পাসওয়ার্ড ভুল। আবার দেখে লিখুন।',
+    errEmailNotConfirmed:
+        'আপনার ইমেল এখনো যাচাই হয়নি। ইনবক্সের লিংকটি খুলুন, তারপর সাইন ইন করুন।',
+    errEmailTaken:
+        'এই ইমেল দিয়ে অ্যাকাউন্ট আগেই খোলা আছে। সাইন ইন করুন বা পাসওয়ার্ড রিসেট করুন।',
+    errNetwork: 'ইন্টারনেট সংযোগে সমস্যা। একটু পরে আবার চেষ্টা করুন।',
+    errRateLimit: 'খুব বেশি চেষ্টা হয়েছে। কয়েক মিনিট পরে আবার চেষ্টা করুন।',
     madamWaiting: 'ম্যাডাম অপেক্ষা করছেন',
     madamWaitingSub: 'বইয়ের পাতা তুলুন, বাংলায় বুঝে নিন',
     startNoLogin: 'শুরু করুন — লগইন ছাড়াই',
@@ -431,6 +499,33 @@ class TeacherStrings {
     heroPrompt: 'Let me make it easy!',
     welcome: 'Welcome',
     later: 'Later',
+    loginTitle: 'Sign in / account',
+    guestLink: 'Continue without login',
+    orContinueGuest: 'or',
+    signInInstead: 'Have an account? Sign in',
+    showPassword: 'Show password',
+    errInvalidForm:
+        'Type a real email and a password of at least 6 characters.',
+    errNotConfigured: 'Sign-in is not set up in this build.',
+    errBrowser: 'Could not open a browser for Google sign-in.',
+    errGoogleTimeout: 'Google sign-in timed out. Please try again.',
+    errGoogleFailed: 'Google sign-in failed.',
+    infoVerified: 'Email verified ✅ — sign in below to start.',
+    errGeneric: 'Something went wrong. Please try again.',
+    errForgotEmail: 'Type your email first, then tap "Forgot password".',
+    infoGoogleWait:
+        'Finish the Google sign-in in your browser, then come back — this screen completes by itself.',
+    infoResetSent:
+        'Reset link sent to {email}. Open it, set a new password, then sign in here.',
+    infoGuestNoAi:
+        'Reading pages works, but the AI needs an account — sign in with Google or email to explain a page.',
+    errWrongPassword: 'Wrong email or password. Check them and try again.',
+    errEmailNotConfirmed:
+        'Your email is not verified yet. Open the link in your inbox, then sign in.',
+    errEmailTaken:
+        'An account with this email already exists. Sign in or reset the password.',
+    errNetwork: 'Network problem. Please try again in a moment.',
+    errRateLimit: 'Too many attempts. Try again in a few minutes.',
     madamWaiting: 'Madam is waiting for you',
     madamWaitingSub: 'Snap a textbook page, understand it in seconds',
     startNoLogin: 'Start now — no login',

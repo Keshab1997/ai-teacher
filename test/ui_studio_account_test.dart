@@ -404,7 +404,7 @@ void main() {
       );
 
       testWidgets(
-        'AuthScreen renders Studio hero & folded/expanded actions cleanly ($modeLabel) at 360x740 @ 1.3x',
+        'AuthScreen renders Studio hero & open sign-in form cleanly ($modeLabel) at 360x740 @ 1.3x',
         (WidgetTester tester) async {
           _configurePhoneViewport(tester);
           final services = await _buildStudioServices(bangla: bangla);
@@ -422,19 +422,31 @@ void main() {
           expect(find.byType(StudyHeroBanner), findsOneWidget);
           expect(find.byType(MadamImage), findsOneWidget);
           expect(find.byType(StudySurfaceCard), findsWidgets);
-          expect(find.byType(TextField).hitTestable(), findsNothing);
+          // Login-first: the form is open and reachable without any toggle.
+          final googleLabel = services.strings.continueWithGoogle;
+          expect(find.text(googleLabel), findsOneWidget);
+          expect(find.byType(TextField), findsNWidgets(2));
           expect(tester.takeException(), isNull);
-
-          final toggleLabel = services.strings.alreadyHaveAccount;
           await tester.scrollUntilVisible(
-            find.text(toggleLabel),
+            find.text(googleLabel),
             180,
             scrollable: find.byType(Scrollable).first,
           );
-          await tester.ensureVisible(find.text(toggleLabel));
           await tester.pumpAndSettle();
-          await tester.tap(find.text(toggleLabel));
+          expect(find.text(googleLabel).hitTestable(), findsOneWidget);
+          expect(find.byType(TextField).first.hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          // The guest door is below the form and scrolls into view cleanly.
+          final guestLabel = services.strings.guestLink;
+          await tester.scrollUntilVisible(
+            find.text(guestLabel),
+            180,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.ensureVisible(find.text(guestLabel));
           await tester.pumpAndSettle();
+          expect(find.text(guestLabel).hitTestable(), findsOneWidget);
 
           await _scrollThroughList(tester, steps: 4);
           expect(find.byType(TextField), findsNWidgets(2));
