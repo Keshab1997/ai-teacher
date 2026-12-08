@@ -1052,7 +1052,8 @@ class _ConfigTabState extends State<_ConfigTab> {
         ),
         const SizedBox(height: 20),
         const SizedBox(height: 20),
-        const _SectionTitle('Book contents (NCTB সূচিপত্র) override — JSON'),
+        const _SectionTitle(
+            'Book contents (WBBSE / NCTB সূচিপত্র) override — JSON'),
         TextField(
           key: const ValueKey<String>('admin-syllabus-override'),
           controller: _syllabus,
@@ -1061,8 +1062,9 @@ class _ConfigTabState extends State<_ConfigTab> {
           style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
           decoration: const InputDecoration(
             border: OutlineInputBorder(),
-            hintText: '{"books":[{"id":"nctb-9-10-math","classLevels":[9,10],'
-                '"subject":"Mathematics","titleBn":"গণিত",'
+            hintText:
+                '{"books":[{"id":"wbbse-9-ganitprakash","classLevels":[9],'
+                '"subject":"Mathematics","titleBn":"গণিতপ্রকাশ",'
                 '"chapters":[{"no":1,"nameBn":"বাস্তব সংখ্যা"}]}],"remove":[]}',
             helperText: 'Same id replaces the bundled book, a new id adds one, '
                 '"remove" drops one. Saved to app_config.syllabus_override '

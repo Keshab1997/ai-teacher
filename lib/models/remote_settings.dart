@@ -98,8 +98,8 @@ class RemoteAppSettings {
   /// Exam calendar / routine in English, injected into Deepa's prompt — empty = unused.
   final String boardCalendarEn;
 
-  /// Admin override for the bundled NCTB textbook contents
-  /// (`assets/syllabus/nctb.json`), same JSON shape — empty = bundled list only.
+  /// Admin override for the bundled textbook contents
+  /// (`assets/syllabus/wbbse.json` / `nctb.json`), same JSON shape — empty = bundled list only.
   final String syllabusOverride;
 
   final String updatedAtIso;

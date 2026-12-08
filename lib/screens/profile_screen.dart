@@ -220,6 +220,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       slices: subjectSlices,
                       subjects: profile?.subjects ?? const <String>[],
                       classLevel: profile?.classLevel ?? '',
+                      board: profile?.board ?? '',
                       bn: bn,
                     ),
                   ],
@@ -307,6 +308,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               context,
               subject: subject,
               classLevel: profile.classLevel,
+              board: profile.board,
             ),
             child: _heroPill(
               StudySubjectStyle.of(subject).icon,
@@ -558,6 +560,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required List<ChartSliceDatum> slices,
     required List<String> subjects,
     required String classLevel,
+    required String board,
     required bool bn,
   }) {
     final double scale = MediaQuery.textScalerOf(context).scale(1.0);
@@ -613,6 +616,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       context,
                       subject: subject,
                       classLevel: classLevel,
+                      board: board,
                     ),
                   ),
               ],

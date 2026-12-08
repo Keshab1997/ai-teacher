@@ -15,13 +15,15 @@ typedef SyllabusChapterOpener = void Function(
   SyllabusChapter chapter,
 );
 
-/// A subject's textbook contents — the NCTB chapter list for the student's
-/// class, each row leading to Deepa. Opened from the profile subject chips.
+/// A subject's textbook contents — the chapter list of the student's board
+/// (WBBSE by default, NCTB for NCTB profiles) for their class, each row
+/// leading to Deepa. Opened from the profile subject chips.
 class SyllabusScreen extends StatefulWidget {
   const SyllabusScreen({
     super.key,
     required this.subject,
     this.classLevel = '',
+    this.board = '',
     this.isBangla,
     this.catalog,
     this.readStore,
@@ -30,6 +32,9 @@ class SyllabusScreen extends StatefulWidget {
 
   final String subject;
   final String classLevel;
+
+  /// The profile's education board — picks the bundled book set.
+  final String board;
 
   /// Language override (tests). Defaults to Madam's language.
   final bool? isBangla;
@@ -44,11 +49,15 @@ class SyllabusScreen extends StatefulWidget {
     BuildContext context, {
     required String subject,
     String classLevel = '',
+    String board = '',
   }) {
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            SyllabusScreen(subject: subject, classLevel: classLevel),
+        builder: (_) => SyllabusScreen(
+          subject: subject,
+          classLevel: classLevel,
+          board: board,
+        ),
       ),
     );
   }
@@ -103,8 +112,11 @@ class _SyllabusScreenState extends State<SyllabusScreen> {
       final override = widget.catalog == null
           ? TeacherScope.of(context).remoteConfig.settings.syllabusOverride
           : null;
-      final catalog =
-          widget.catalog ?? await SyllabusCatalog.load(overrideJson: override);
+      final catalog = widget.catalog ??
+          await SyllabusCatalog.load(
+            board: widget.board,
+            overrideJson: override,
+          );
       final read = widget.readStore ?? await SyllabusReadStore.load();
       if (!mounted) return;
       setState(() {
@@ -125,6 +137,9 @@ class _SyllabusScreenState extends State<SyllabusScreen> {
     if (!mounted) return;
     setState(() {});
   }
+
+  /// `'NCTB'` or `'WBBSE'` — the board whose books this screen lists.
+  String get boardKey => SyllabusCatalog.boardKey(widget.board);
 
   @override
   Widget build(BuildContext context) {
@@ -149,8 +164,8 @@ class _SyllabusScreenState extends State<SyllabusScreen> {
                 key: const ValueKey<String>('syllabus-hero'),
                 title: bn ? '$subjectLabel সূচিপত্র' : '$subjectLabel contents',
                 subtitle: bn
-                    ? 'এনসিটিবি পাঠ্যপুস্তক • অধ্যায় ট্যাপ করলে দীপা বুঝিয়ে দেবে'
-                    : 'NCTB textbook • tap a chapter and Deepa explains it',
+                    ? '${SyllabusCatalog.boardNameBn(boardKey)} পাঠ্যবই • অধ্যায় ট্যাপ করলে দীপা বুঝিয়ে দেবে'
+                    : '$boardKey textbook • tap a chapter and Deepa explains it',
                 badge: _progressBadge(bn),
                 badgeIcon: Icons.menu_book_rounded,
                 gradientColors: <Color>[style.accent, style.tint],
@@ -236,8 +251,8 @@ class _SyllabusScreenState extends State<SyllabusScreen> {
         _notice(
           bn,
           bn
-              ? 'এই শ্রেণি ও বিষয়ের জন্য এনসিটিবি সূচিপত্র এখনো যোগ হয়নি। বইয়ের অধ্যায়গুলো দীপাকে জিজ্ঞেস করতে পারো।'
-              : 'No NCTB contents for this class and subject yet. Ask Deepa for the chapters of the book.',
+              ? 'এই শ্রেণি ও বিষয়ের জন্য ${SyllabusCatalog.boardNameBn(boardKey)} সূচিপত্র এখনো যোগ হয়নি। বইয়ের অধ্যায়গুলো দীপাকে জিজ্ঞেস করতে পারো।'
+              : 'No $boardKey contents for this class and subject yet. Ask Deepa for the chapters of the book.',
           key: 'syllabus-none',
           actionLabel: bn ? 'দীপাকে জিজ্ঞেস করো' : 'Ask Deepa',
           action: () {

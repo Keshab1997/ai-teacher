@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  final String asset = File(SyllabusCatalog.assetPath).readAsStringSync();
+  final String asset = File(SyllabusCatalog.nctbAssetPath).readAsStringSync();
 
   group('bundled NCTB contents', () {
     test(
@@ -144,6 +144,167 @@ void main() {
       expect(byId('nctb-9-10-math').classLevelsLabel(false), 'Class 9–10');
       expect(byId('nctb-6-math').classLevelsLabel(true), '৬ষ্ঠ');
       expect(byId('nctb-8-math').classLevelsLabel(false), 'Class 8');
+    });
+  });
+
+  group('bundled WBBSE contents', () {
+    final String wbbse = File(SyllabusCatalog.assetPath).readAsStringSync();
+    final SyllabusCatalog catalog = SyllabusCatalog.parse(wbbse);
+
+    test('is the default asset; NCTB is chosen only by an NCTB board', () {
+      expect(SyllabusCatalog.assetPath, SyllabusCatalog.wbbseAssetPath);
+      expect(
+          SyllabusCatalog.assetPathFor(null), SyllabusCatalog.wbbseAssetPath);
+      expect(SyllabusCatalog.assetPathFor('WBBSE'),
+          SyllabusCatalog.wbbseAssetPath);
+      expect(SyllabusCatalog.assetPathFor(''), SyllabusCatalog.wbbseAssetPath);
+      expect(SyllabusCatalog.assetPathFor(' nctb '),
+          SyllabusCatalog.nctbAssetPath);
+      expect(SyllabusCatalog.boardKey('NCTB'), 'NCTB');
+      expect(SyllabusCatalog.boardKey('CBSE'), 'WBBSE');
+      expect(SyllabusCatalog.boardNameBn('WBBSE'),
+          'পশ্চিমবঙ্গ মধ্যশিক্ষা পর্ষদের');
+      expect(SyllabusCatalog.boardNameBn('NCTB'), 'এনসিটিবি');
+    });
+
+    test('every book is well formed and numbered 1..n', () {
+      expect(catalog.books.length, greaterThanOrEqualTo(40));
+      for (final book in catalog.books) {
+        expect(book.id, startsWith('wbbse-'), reason: book.id);
+        expect(book.titleBn, isNotEmpty, reason: book.id);
+        expect(book.classLevels, isNotEmpty, reason: book.id);
+        for (var i = 0; i < book.chapters.length; i++) {
+          expect(book.chapters[i].no, i + 1, reason: '${book.id} #${i + 1}');
+          expect(book.chapters[i].nameBn.trim(), isNotEmpty,
+              reason: '${book.id} #${i + 1}');
+        }
+      }
+    });
+
+    test('classes 6-8 carry the WBBSE reader, grammar, math and science books',
+        () {
+      List<String> ids(int level, String subject) => catalog
+          .forClassSubject(classLevel: '$level', subject: subject)
+          .map((SyllabusBook b) => b.id)
+          .toList();
+      expect(ids(6, 'বাংলা'), [
+        'wbbse-6-sahityamela',
+        'wbbse-6-hajabarala',
+        'wbbse-6-bhashacharcha',
+      ]);
+      expect(ids(7, 'Bengali'), [
+        'wbbse-7-sahityamela',
+        'wbbse-7-maku',
+        'wbbse-7-bhashacharcha',
+      ]);
+      expect(ids(8, 'Bengali'), contains('wbbse-8-potherpanchali'));
+      expect(ids(6, 'English'), ['wbbse-6-blossoms']);
+      expect(ids(8, 'গণিত'), ['wbbse-8-ganitprabha']);
+      expect(ids(8, 'গণিতপ্রভা'), ['wbbse-8-ganitprabha']);
+      expect(ids(6, 'পরিবেশ ও বিজ্ঞান'), ['wbbse-6-paribesh']);
+      expect(ids(7, 'Science'), ['wbbse-7-paribesh']);
+      expect(ids(6, 'অতীত ও ঐতিহ্য'), ['wbbse-6-atit']);
+      expect(ids(6, 'History'), ['wbbse-6-atit']);
+      expect(ids(6, 'আমাদের পৃথিবী'), ['wbbse-6-prithibi']);
+      expect(ids(6, 'Geography'), ['wbbse-6-prithibi']);
+      expect(ids(6, 'Geography & Environment'), ['wbbse-6-prithibi']);
+    });
+
+    test('chapter counts match the printed সূচিপত্র', () {
+      SyllabusBook byId(String id) =>
+          catalog.books.firstWhere((SyllabusBook b) => b.id == id);
+      expect(byId('wbbse-6-sahityamela').chapters.length, 29);
+      expect(byId('wbbse-6-sahityamela').chapters.first.nameBn,
+          'ভরদুপুরে — নীরেন্দ্রনাথ চক্রবর্তী');
+      expect(byId('wbbse-6-ganitprabha').chapters.length, 28);
+      expect(byId('wbbse-6-blossoms').chapters.length, 13);
+      expect(byId('wbbse-7-sahityamela').chapters.length, 35);
+      expect(byId('wbbse-7-ganitprabha').chapters.length, 24);
+      expect(byId('wbbse-8-sahityamela').chapters.length, 31);
+      expect(byId('wbbse-8-ganitprabha').chapters.length, 24);
+      expect(byId('wbbse-8-bhashacharcha').chapters.length, 11);
+      expect(byId('wbbse-9-sahityasanchayan').chapters.length, 26);
+      expect(byId('wbbse-9-bliss').chapters.length, 13);
+      expect(byId('wbbse-9-ganitprakash').chapters.length, 23);
+      expect(byId('wbbse-10-sahityasanchayan').chapters.length, 27);
+      expect(byId('wbbse-10-bliss').chapters.length, 8);
+      expect(byId('wbbse-10-ganitprakash').chapters.length, 18);
+      expect(byId('wbbse-9-physical-science').chapters.length, 7);
+      expect(byId('wbbse-10-physical-science').chapters.length, 8);
+      expect(byId('wbbse-9-life-science').chapters.length, 5);
+      expect(byId('wbbse-10-life-science').chapters.length, 5);
+      expect(byId('wbbse-9-geography').chapters.length, 8);
+      expect(byId('wbbse-10-geography').chapters.length, 6);
+      expect(byId('wbbse-9-history').chapters.length, 7);
+      expect(byId('wbbse-10-history').chapters.length, 8);
+    });
+
+    test('9-10 science and social books are labelled as web-sourced', () {
+      for (final book in catalog.books.where((SyllabusBook b) =>
+          b.classLevels.contains(9) || b.classLevels.contains(10))) {
+        final webSourced = <String>{
+          'Physical Science',
+          'Life Science',
+          'History',
+          'Geography & Environment',
+        }.contains(book.subject);
+        expect(book.edition.contains('ওয়েব-উৎস'), webSourced, reason: book.id);
+      }
+    });
+
+    test('the বাংলা chip lists every reader of the class, as typed', () {
+      expect(
+        catalog
+            .forClassSubject(classLevel: '৯ম', subject: 'বাংলা')
+            .map((SyllabusBook b) => b.id),
+        ['wbbse-9-sahityasanchayan', 'wbbse-9-shonku'],
+      );
+      expect(
+        catalog
+            .forClassSubject(classLevel: '10', subject: 'Bangla')
+            .map((SyllabusBook b) => b.id),
+        ['wbbse-10-sahityasanchayan', 'wbbse-10-koni'],
+      );
+      expect(
+        catalog
+            .forClassSubject(classLevel: '৯', subject: 'ভৌতবিজ্ঞান')
+            .single
+            .id,
+        'wbbse-9-physical-science',
+      );
+      expect(
+        catalog
+            .forClassSubject(classLevel: '১০', subject: 'জীবনবিজ্ঞান')
+            .single
+            .id,
+        'wbbse-10-life-science',
+      );
+      expect(
+        catalog.forClassSubject(classLevel: '৯', subject: 'ভূগোল').single.id,
+        'wbbse-9-geography',
+      );
+      expect(
+          catalog.forClassSubject(classLevel: '৯', subject: 'Physics'), isEmpty,
+          reason:
+              'WBBSE calls it Physical Science; Physics stays an NCTB word');
+      expect(
+          catalog.forClassSubject(classLevel: '১১', subject: 'বাংলা'), isEmpty);
+    });
+
+    test('whole-book readers carry one row instead of invented chapters', () {
+      SyllabusBook byId(String id) =>
+          catalog.books.firstWhere((SyllabusBook b) => b.id == id);
+      for (final id in <String>[
+        'wbbse-6-hajabarala',
+        'wbbse-7-maku',
+        'wbbse-8-potherpanchali',
+        'wbbse-9-shonku',
+        'wbbse-10-koni',
+      ]) {
+        expect(byId(id).chapters.length, 1, reason: id);
+        expect(byId(id).chapters.single.nameBn, 'পূর্ণাঙ্গ গ্রন্থ');
+        expect(byId(id).edition, contains('—'), reason: '$id names its author');
+      }
     });
   });
 

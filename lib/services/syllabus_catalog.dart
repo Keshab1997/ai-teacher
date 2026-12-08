@@ -164,7 +164,28 @@ class SyllabusCatalog {
   final List<SyllabusBook> books;
   final String source;
 
-  static const String assetPath = 'assets/syllabus/nctb.json';
+  /// The bundled set every other profile reads — West Bengal's, the app's
+  /// home board. The Bangladeshi set stays bundled for NCTB profiles.
+  static const String wbbseAssetPath = 'assets/syllabus/wbbse.json';
+  static const String nctbAssetPath = 'assets/syllabus/nctb.json';
+
+  /// The default asset (tests, admin tooling).
+  static const String assetPath = wbbseAssetPath;
+
+  /// Which bundled set a profile's board selects: NCTB keeps the
+  /// Bangladeshi books; anything else (WBBSE, blank, another Indian board)
+  /// reads the West Bengal set.
+  static String boardKey(String? board) {
+    final key = (board ?? '').trim().toUpperCase();
+    return key == 'NCTB' ? 'NCTB' : 'WBBSE';
+  }
+
+  static String assetPathFor(String? board) =>
+      boardKey(board) == 'NCTB' ? nctbAssetPath : wbbseAssetPath;
+
+  /// The board as the hero line names it in Bangla.
+  static String boardNameBn(String boardKey) =>
+      boardKey == 'NCTB' ? 'এনসিটিবি' : 'পশ্চিমবঙ্গ মধ্যশিক্ষা পর্ষদের';
 
   static const String _bnDigits = '০১২৩৪৫৬৭৮৯';
 
@@ -193,8 +214,12 @@ class SyllabusCatalog {
 
   /// Reads the bundled catalog, then folds the admin override in. A broken
   /// override never takes the screen down: the bundled list is shown as is.
-  static Future<SyllabusCatalog> load({String? overrideJson}) async {
-    final raw = await rootBundle.loadString(assetPath);
+  /// [board] picks the bundled set (see [boardKey]); null = the default.
+  static Future<SyllabusCatalog> load({
+    String? board,
+    String? overrideJson,
+  }) async {
+    final raw = await rootBundle.loadString(assetPathFor(board));
     return parse(raw, overrideJson: overrideJson);
   }
 
@@ -268,6 +293,25 @@ class SyllabusCatalog {
   /// to the catalog key the books are filed under. Keys are lower-cased.
   static const Map<String, String> _aliases = <String, String>{
     'bangla': 'Bengali',
+    'বাংলা': 'Bengali',
+    'বাংলা সাহিত্যমেলা': 'Bengali',
+    'bengali': 'Bengali',
+    'ইংরেজি': 'English',
+    'গণিত': 'Mathematics',
+    'গণিতপ্রভা': 'Mathematics',
+    'গণিতপ্রকাশ': 'Mathematics',
+    'পরিবেশ ও বিজ্ঞান': 'Science',
+    'পরিবেশ বিজ্ঞান': 'Science',
+    'ভৌতবিজ্ঞান': 'Physical Science',
+    'ভৌত বিজ্ঞান': 'Physical Science',
+    'physical science': 'Physical Science',
+    'জীবনবিজ্ঞান': 'Life Science',
+    'জীবন বিজ্ঞান': 'Life Science',
+    'life science': 'Life Science',
+    'অতীত ও ঐতিহ্য': 'History',
+    'ইতিহাস ও পরিবেশ': 'History',
+    'আমাদের পৃথিবী': 'Geography & Environment',
+    'ভূগোল ও পরিবেশ': 'Geography & Environment',
     'bangla 1st paper': 'Bengali',
     'bangla 2nd paper': 'Bengali',
     'বাংলা সাহিত্য': 'Bengali',
