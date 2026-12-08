@@ -553,6 +553,29 @@ void main() {
     expect(find.byKey(const ValueKey<String>('hub-quiz-card')), findsOneWidget);
   });
 
+  testWidgets('the quiz prompt carries the West Bengal rule (পানি, India)',
+      (WidgetTester tester) async {
+    final ai = _QuizTeacher();
+    final services = await _services(ai);
+    await tester.pumpWidget(_app(services));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('studio-composer-input')),
+      'সাঁতার নিয়ে গেম খেলি',
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('studio-send-btn')));
+    await tester.pumpAndSettle();
+
+    final system = ai.lastQuizMessages!.first.content!;
+    // Owner lives in West Bengal: the quiz must be written in its Bangla and
+    // set in India, so questions never say a bare "জল" or ask about Dhaka.
+    expect(system, contains('পশ্চিমবঙ্গ'));
+    expect(system, contains('পানি (আলাদা "জল" নয়)'));
+    expect(system, contains('₹'));
+    expect(system, contains('মাধ্যমিক'));
+  });
+
   testWidgets(
       'prose instead of JSON degrades to a normal reply (no error bubble)',
       (WidgetTester tester) async {

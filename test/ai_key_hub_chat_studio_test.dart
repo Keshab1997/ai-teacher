@@ -351,6 +351,42 @@ void main() {
   );
 
   testWidgets(
+    'every Chat Studio request carries the Indian (West Bengal) context rule',
+    (WidgetTester tester) async {
+      final ai = _ControllableStreamingTeacher();
+      final services = await _makeStudioServices(ai);
+
+      await tester.pumpWidget(
+        TeacherScope(
+          services: services,
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: const ChatStudioScreen(initialSubject: 'Science'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('studio-composer-input')),
+        'Explain photosynthesis',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('studio-send-btn')));
+      await tester.pump();
+
+      final system = ai.studioMessagesLog.last.first.content!;
+      expect(system, contains(TeacherPrompts.regional('en')));
+      expect(system, contains('West Bengal'));
+      expect(system, contains('₹'));
+
+      // Stop the fake stream the way a student would; no settle afterwards —
+      // the caret keeps blinking while the answer is on screen.
+      await tester.tap(find.byKey(const ValueKey<String>('studio-stop-btn')));
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
     'page chat streams tokens live, supports the Red Stop button, Eco toggle, and Pin to Study Memory',
     (WidgetTester tester) async {
       final ai = _ControllableStreamingTeacher();

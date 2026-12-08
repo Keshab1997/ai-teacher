@@ -1073,10 +1073,13 @@ class HubChatStudioController extends ChangeNotifier {
             ? ''
             : 'LESSON DATA (your own explanation from this chat — ask ONLY '
                 'about what it taught):\n${taught.block}');
+    // Same regional rule as every other answer: West Bengal Bangla and an
+    // Indian context, so quiz questions never ask about "জল" or Dhaka.
+    final String quizLanguage = languageResolver();
     final apiMessages = <AiMessage>[
       AiMessage.system(
-        buildHubQuizSystemPrompt(
-          language: languageResolver(),
+        '${buildHubQuizSystemPrompt(
+          language: quizLanguage,
           subject: subject,
           studentContext: studentCtx,
           topic: topic,
@@ -1087,7 +1090,7 @@ class HubChatStudioController extends ChangeNotifier {
               if (q.correctIndex != null && q.correctIndex! < q.options.length)
                 'Q: ${q.prompt} (correct answer: ${q.options[q.correctIndex!]})',
           ],
-        ),
+        )}\n${TeacherPrompts.regional(quizLanguage)}',
       ),
       AiMessage.user(
         lessonBlock.isNotEmpty
