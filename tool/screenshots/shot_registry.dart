@@ -10,6 +10,7 @@ import 'package:ai_teacher/chat_studio/hub_quiz_models.dart';
 import 'package:ai_teacher/screens/chat_studio_screen.dart';
 import 'package:ai_teacher/screens/profile_screen.dart';
 import 'package:ai_teacher/screens/syllabus_screen.dart';
+import 'package:ai_teacher/services/syllabus_catalog.dart';
 import 'package:ai_teacher/services/student_profile_service.dart';
 import 'package:ai_teacher/services/hub_svg_sanitizer.dart';
 import 'package:ai_teacher/services/subject_catalog.dart';
@@ -201,6 +202,10 @@ TeacherServices? _servicesBn;
 TeacherServices? _returningServices;
 TeacherServices? _servicesAdmin;
 
+/// The bundled WBBSE contents, parsed from the file the app ships.
+SyllabusCatalog _bundledSyllabus() => SyllabusCatalog.parse(
+    File(SyllabusCatalog.wbbseAssetPath).readAsStringSync());
+
 final List<Shot> shots = <Shot>[
   Shot(
       name: 'subject_picker',
@@ -210,17 +215,24 @@ final List<Shot> shots = <Shot>[
           body: SafeArea(
               child: StudentProfileEditor(
                   service: _returningServices!.studentProfile, bn: false)))),
+  // The 91 KB WBBSE asset never finishes loading through the test asset
+  // channel under fake async (the 42 KB NCTB one did), so the shot hands
+  // the screen the same bundled file parsed up front instead of leaving
+  // the spinner on the photograph. The app itself loads it normally.
   Shot(
       name: 'syllabus_math',
       dark: false,
       logicalSize: const Size(390, 1250),
-      build: () =>
-          const SyllabusScreen(subject: 'Mathematics', classLevel: '৯')),
+      build: () => SyllabusScreen(
+          subject: 'Mathematics',
+          classLevel: '৯',
+          catalog: _bundledSyllabus())),
   Shot(
       name: 'syllabus_bangla',
       dark: false,
       logicalSize: const Size(390, 1250),
-      build: () => const SyllabusScreen(subject: 'গণিত', classLevel: '৯')),
+      build: () => SyllabusScreen(
+          subject: 'গণিত', classLevel: '৯', catalog: _bundledSyllabus())),
   Shot(
       name: 'saved_lessons',
       dark: false,
