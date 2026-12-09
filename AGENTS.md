@@ -25,11 +25,11 @@ and `WORKER_PROMPT.md` (workers).
 ## Rule #1 — CI is one dispatch per batch; preflight is your check
 
 This repository's CI is **manual** — a push never queues it (a push can still
-start configured previews or checks). Since 2026-11-20 Keshab approves agents
-dispatching it themselves once a batch is ready:
-`python3 /home/user/agent-bootstrap/captain/ci_dispatch.py <owner>/<repo> --watch 900`
-(button fallback: Actions → *Flutter CI* → Run workflow). Captain **workers**
-never dispatch — they checkpoint their `arena/*` branch and report. So:
+start configured previews or checks). **Only the captain dispatches CI**, via
+`python3 /home/user/agent-bootstrap/ci_dispatch.py <owner>/<repo> --watch`
+(no `captain/` subdirectory exists), after workers report DONE. Workers never
+dispatch and never maintain `arena/*` branches — they push `main` and report.
+So:
 
 > **Name things as the project actually has them.** The workflow names in this
 > file are the pack's defaults; a project may hand-roll its gates instead of
@@ -37,10 +37,11 @@ never dispatch — they checkpoint their `arena/*` branch and report. So:
 > real names — dispatching a workflow that does not exist wastes the human's
 > turn, and assuming one covers your change is how a batch ships unchecked.
 
-- For explicitly authorized independent work, push directly to `main`. A
-  Captain worker only checkpoints its `arena/*` branch as above.
-- Do **not** wait for CI mid-batch. Keep working; dispatch once, when the
-  batch is ready (command above), and say *"batch ready"* in the report.
+- Push directly to `main` with
+  `python3 /home/user/agent-bootstrap/fast.py push <repo> -m "…" -- <files>`
+  (every task pushes `main`; there is no branch checkpointing).
+- Do **not** wait for CI mid-batch. Keep working; report DONE with your shas
+  when the batch is ready — the captain dispatches CI once per batch.
 - `tool/preflight.py` is your only automatic check. Run it before every push —
   it is seconds, not minutes, and catches the mistakes that would otherwise
   surface in the next manual CI run.
@@ -57,7 +58,7 @@ never dispatch — they checkpoint their `arena/*` branch and report. So:
 
 ```bash
 python3 tool/preflight.py     # before every push: dead code / unused params / unused imports
-python3 tool/agent_loop.py -m "fix(scope): what changed"   # independent work explicitly authorized for main only
+python3 /home/user/agent-bootstrap/fast.py push <repo> -m "fix(scope): what changed" -- <files>   # preflight + secret guard + commit + push
 ```
 
 ### What a check costs
