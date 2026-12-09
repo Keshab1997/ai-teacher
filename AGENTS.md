@@ -6,25 +6,21 @@ a session: everything here exists to keep the work moving without burning CI.
 <!-- flutter-builder:agent-pack:start v1.19.0 -->
 ## Captain task or independent work?
 
-**Captain A/B/C assignment:** attach this **app repo** in Arena Agent Mode,
-not `flutter-builder`. Read the pinned GitHub `BRIEF.md` and `task.json` from
-this app repo, then follow [Captain Fast Lane](https://github.com/Keshab1997/agent-bootstrap/blob/main/captain/FASTLANE.md).
-If the correct repo is not attached, report `BLOCKED` before editing; don't
-use a separate clone or new pairing.
+**Current playbook:** the captain assigns tasks directly in chat — there are no
+`BRIEF.md` / `task.json` files and no `arena/*` branch flow. The authoritative
+prompts live in `Keshab1997/agent-bootstrap`: root `CAPTAIN_PROMPT.md` (captain)
+and `WORKER_PROMPT.md` (workers).
 
-- Use the installed `tool/preflight.py` and the exact gate in `task.json`.
-  For Dart, use the assigned SDK pin, lockfile and targeted test. Keep the
-  app's existing `flutter-builder` pin; don't install or upgrade the pack
-  just to follow a brief.
-- Stay on the actual `arena/*` branch. Use Fast Lane to check and publish
-  the checkpoint. Do not push `main`, run `tool/agent_loop.py`, dispatch CI
-  (including via `tool/see_screen.py`), or open, merge or close a PR.
-- After verifying the remote checkpoint, mention `@Keshab1997` in the
-  approved tracking issue. If commenting is unavailable, report
-  `MENTION PENDING` and the verified checkpoint in Arena.
-
-The direct-to-`main` and one-command push examples below are only for
-**independent work explicitly authorized to push to `main`**.
+- Edit only the files listed in your task; run `python3 tool/preflight.py`
+  before every push.
+- Push straight to `main` with
+  `python3 /home/user/agent-bootstrap/fast.py push <repo> -m "…" -- <files>`
+  (preflight + secret guard + stage-only-your-files + rebase-through-races).
+- **Never dispatch CI, open PRs, create branches/tags, or touch secrets,
+  workflows, or repo settings** — the captain dispatches CI after your DONE
+  report.
+- Report DONE with the pushed sha and the exact check you ran; report
+  `BLOCKED` with the failing command otherwise.
 
 ## Rule #1 — CI is one dispatch per batch; preflight is your check
 
@@ -115,15 +111,13 @@ change:
 
 1. **Edit** the smallest diff that does one thing.
 2. **`python3 tool/preflight.py`** — 1 second, no SDK. Fix what it reports.
-3. **Commit and push to `main`.** `python3 tool/agent_loop.py -m "…"` does
-   preflight, the secret guard, the commit and the push in one call. Repeat for
-   each small change; every commit goes straight to `main`.
+3. **Commit and push to `main`.**
+   `python3 /home/user/agent-bootstrap/fast.py push <repo> -m "…" -- <files>`
+   does preflight, the secret guard, the commit and the push in one call.
+   Repeat for each small change; every commit goes straight to `main`.
 4. **Do not wait for CI mid-batch.** Keep working.
-5. **When the batch is ready, say *"batch ready"* and dispatch CI once** —
-   `python3 /home/user/agent-bootstrap/captain/ci_dispatch.py <owner>/<repo> --watch 900`,
-   or the button: Actions → *Flutter CI* → Run workflow. If a run is already
-   in flight, `python3 tool/ci_watch.py` prints the conclusion of every
-   workflow plus the interesting lines of the failed ones.
+5. **When the batch is ready, report DONE with the shas — the captain
+   dispatches CI once per batch.**
 
 Rules of thumb: a CI run per push wastes the most time; push freely, run CI once
 per batch. When a red run does arrive, read the log before editing — guessing at
@@ -131,14 +125,12 @@ a red build doubles the rounds.
 
 ### The same independent loop as one command
 
-Never use this shortcut on a Captain assignment. `tool/agent_loop.py` performs
-preflight, the secret guard, the commit and the push in a single call:
+`/home/user/agent-bootstrap/fast.py push` performs preflight, the secret guard,
+the commit and the push in a single call:
 
 ```bash
-python3 tool/agent_loop.py -m "fix(profile): guard a null avatar"
-python3 tool/agent_loop.py -m "fix(profile): drop the unused import" --amend
-python3 tool/agent_loop.py -m "chore: wip" --no-push     # commit without pushing
-python3 tool/agent_loop.py -m "…" --watch                # wait, only if a run is in flight
+python3 /home/user/agent-bootstrap/fast.py push <repo> -m "fix(profile): guard a null avatar" -- <files>
+python3 /home/user/agent-bootstrap/fast.py push <repo> -m "chore: wip" --no-preflight -- <files>   # only when preflight findings are deliberate
 ```
 
 It refuses, before touching the repository, when
@@ -149,10 +141,11 @@ It refuses, before touching the repository, when
 - `preflight.py` reports anything — use `--no-preflight` only when the findings
   are deliberate.
 
-It commits on the current branch (normally `main`) and pushes there; no branch,
-no pull request. Exit codes: `0` committed/pushed, `1` the push failed,
-`2` refused before changing anything. An `--amend` push uses
-`--force-with-lease`, never a bare `--force`.
+It commits on the current branch (normally `main`) and pushes there, staging
+only the files you name; no branch, no pull request. If another worker pushed
+first it retries with `git pull --rebase` and re-pushes — it never force-pushes
+and aborts cleanly on a real conflict (report `BLOCKED`). It verifies the remote
+SHA after pushing, which is the sha you quote in your DONE report.
 
 ## Seeing a screen — look, do not guess
 
