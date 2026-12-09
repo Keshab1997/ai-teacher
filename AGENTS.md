@@ -281,9 +281,9 @@ rejects a request that still carries the `Authorization` header
 
 - **Small, focused diffs.** One concern per commit; conventional commit
   messages (`fix(profile): …`, `feat(cv): …`, `chore(ci): …`).
-- **Use the authorized lane.** Captain workers checkpoint only `arena/*`.
-  Independent work can push to `main` when explicitly authorized. Batch small
-  changes and let the human run CI once at the end.
+- **Push lane:** every worker pushes `main` directly via `fast.py push`
+  (staged files only). Batch small changes; the captain dispatches CI once
+  at the end.
 - **Secrets never enter git:** `google-services.json`, `android/key.properties`,
   `*.jks` / `*.keystore`, `.pem`, tokens. CI receives them from repository
   secrets. Do not add them to the repo to "make CI pass".
@@ -368,9 +368,10 @@ and add them under `dependencies:` in `pubspec.yaml` (`git: url: https://github.
   (~১ সেকেন্ড); Dart বদলালে সংশ্লিষ্ট একটা test ফাইল
   (`flutter test test/<name>_test.dart`) — পুরো `analyze` + `test` শুধু shared
   কিছু বদলালে বা আপনি বললে। প্রতিটা ছোট edit-এর পিছনে পুরো suite চালানো লাগে না।
-- **Captain brief হলে** app repo Arena-তে attach করে শুধু `arena/*` branch-এ
-  checkpoint দিন। আলাদা অনুমোদিত কাজেই সরাসরি `main`-এ push।
-- **CI চালানোর বোতাম আপনারই** — একটা batch শেষ হলে একবার চালালেই যথেষ্ট।
+- **কাজ সরাসরি chat-এ আসে** — `arena/*` checkpoint নেই; কর্তব্যমূলক ফাইলগুলো
+  `fast.py push` দিয়ে সরাসরি `main`-এ push করুন।
+- **CI চালান ক্যাপ্টান** — worker শুধু DONE report দেন; batch শেষ হলে
+  ক্যাপ্টান একবার CI চালায়।
 - **UI বদলালে ছবি দেখে যাচাই** — আগে `python3 tool/local_screenshots.py --shot <নাম>` (ফ্রি, সেকেন্ডে), দরকার হলে `python3 tool/see_screen.py`।
 - **agent আগে অনুমতি নেবে** — tag/release, secrets, store metadata, বা যা
   ফিরিয়ে আনা যায় না এমন কিছুর আগে।
