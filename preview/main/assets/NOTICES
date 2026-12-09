@@ -1343,11 +1343,16 @@ app_links_web
 app_pulse_kit
 bangla_kit
 local_vault_backup
+smart_admin_kit
 smart_ai_chat_kit
+smart_app_lock_kit
 smart_app_updater_kit
 smart_charts_stats_kit
 smart_cloud_sync_kit
 smart_crash_diagnostics_kit
+smart_csv_whatsapp_kit
+smart_form_inputs_kit
+smart_game_hud_kit
 smart_help_faq_kit
 smart_image_prep_kit
 smart_legal_consent_kit
@@ -1363,6 +1368,7 @@ smart_share_card
 smart_state_views_kit
 smart_streaks_gamify_kit
 smart_supabase_kit
+smart_upi_qr_kit
 smart_voice_speech_kit
 
 MIT License
