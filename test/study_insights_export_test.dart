@@ -7,14 +7,10 @@ import 'package:ai_teacher/services/app_preferences.dart';
 import 'package:ai_teacher/services/scan_store.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_charts_stats_kit/smart_charts_stats_kit.dart';
-import 'package:smart_pdf_export_kit/smart_pdf_export_kit.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
-import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
 
 import 'page_study_test.dart' show LocalPdf, PageTeacher;
 

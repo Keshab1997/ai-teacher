@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:smart_share_card/smart_share_card.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../app_config.dart';
 import '../chat_studio/hub_diagram_models.dart';

@@ -17,16 +17,13 @@ import 'package:ai_teacher/services/study_shelf_service.dart';
 import 'package:ai_teacher/services/supabase_session.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_notify_kit/smart_notify_kit.dart';
-import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
-import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 Future<
     ({

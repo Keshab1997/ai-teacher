@@ -7,7 +7,7 @@ import 'package:ai_teacher/services/teacher_strings.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 /// The control plane is only worth having if the numbers in `app_config` reach
 /// the code that enforces them. These tests lock that wiring down: every switch

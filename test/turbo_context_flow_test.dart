@@ -12,7 +12,7 @@ import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import 'ai_hub_backend_test.dart' show clientFor, hubSuccess;
 import 'page_study_test.dart' show LocalImagePicker, PageTeacher, studyServices;

@@ -3,7 +3,7 @@ import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:smart_state_views_kit/smart_state_views_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../services/entitlement_service.dart';
 import '../services/pdf_import_service.dart';

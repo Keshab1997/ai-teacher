@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:smart_charts_stats_kit/smart_charts_stats_kit.dart';
-import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../models/ai_language.dart';
 import '../models/scan_record.dart';

@@ -7,13 +7,10 @@ import 'package:ai_teacher/services/subject_catalog.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
 import 'package:ai_teacher/widgets/study_surfaces.dart';
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
-import 'package:smart_state_views_kit/smart_state_views_kit.dart';
 
 import 'page_study_test.dart' show PageTeacher;
 import 'study_memory_test.dart' show memory;

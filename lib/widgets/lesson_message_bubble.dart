@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
-import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';

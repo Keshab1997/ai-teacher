@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:bangla_kit/bangla_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../models/homework_task.dart';
 

@@ -1,4 +1,4 @@
-import 'package:local_vault_backup/local_vault_backup.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../app_config.dart';
 import 'app_preferences.dart';

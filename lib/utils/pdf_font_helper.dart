@@ -1,4 +1,4 @@
-import 'package:smart_pdf_export_kit/smart_pdf_export_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../widgets/lesson_rich_text.dart';
 

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:smart_pdf_export_kit/smart_pdf_export_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../services/teacher_services.dart';
 import '../theme/app_theme.dart';

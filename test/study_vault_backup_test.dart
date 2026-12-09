@@ -8,7 +8,7 @@ import 'package:ai_teacher/services/study_memory_store.dart';
 import 'package:ai_teacher/services/study_vault_backup.dart';
 import 'package:ai_teacher/services/supabase_session.dart';
 import 'package:flutter/material.dart';
-import 'package:local_vault_backup/local_vault_backup.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

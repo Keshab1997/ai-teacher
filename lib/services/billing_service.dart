@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:in_app_purchase/in_app_purchase.dart';
-import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import '../app_config.dart';
 import 'supabase_session.dart';
 

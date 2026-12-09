@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:ai_teacher/services/entitlement_service.dart';
-import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:ai_teacher/models/teacher_answer.dart';
 import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:ai_teacher/services/server_ai_transport.dart';

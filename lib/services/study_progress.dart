@@ -1,4 +1,4 @@
-import 'package:bangla_kit/bangla_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../chat_studio/hub_chat_models.dart';
 import '../models/homework_task.dart';

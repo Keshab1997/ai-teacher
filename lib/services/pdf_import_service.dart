@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:smart_image_prep_kit/smart_image_prep_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import 'pdf_page_renderer.dart';

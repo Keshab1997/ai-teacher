@@ -10,15 +10,10 @@ import 'package:ai_teacher/services/pdf_import_service.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
 import 'package:ai_teacher/widgets/study_surfaces.dart';
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:smart_help_faq_kit/smart_help_faq_kit.dart';
-import 'package:smart_image_prep_kit/smart_image_prep_kit.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
-import 'package:smart_state_views_kit/smart_state_views_kit.dart';
-import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
 
 int _crc32(List<int> data) {
   var crc = 0xFFFFFFFF;

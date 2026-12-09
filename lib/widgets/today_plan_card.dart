@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:bangla_kit/bangla_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

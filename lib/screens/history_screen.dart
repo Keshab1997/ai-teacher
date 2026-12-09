@@ -2,9 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:smart_pdf_export_kit/smart_pdf_export_kit.dart';
-import 'package:smart_search_filter_kit/smart_search_filter_kit.dart';
-import 'package:smart_state_views_kit/smart_state_views_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../models/scan_record.dart';
 import '../services/study_shelf_service.dart';

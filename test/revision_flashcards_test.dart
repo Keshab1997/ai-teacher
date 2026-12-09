@@ -11,8 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
-import 'package:smart_quiz_flashcard_kit/smart_quiz_flashcard_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import 'homework_test.dart'
     show

@@ -1,12 +1,9 @@
 import 'dart:async';
 
-import 'package:bangla_kit/bangla_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:smart_image_prep_kit/smart_image_prep_kit.dart';
-import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
-import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import '../chat_studio/hub_chat_controller.dart';
 import '../chat_studio/hub_chat_engine.dart';

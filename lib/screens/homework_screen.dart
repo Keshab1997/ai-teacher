@@ -2,8 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
-import 'package:smart_state_views_kit/smart_state_views_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../models/homework_task.dart';
 import '../services/entitlement_service.dart';

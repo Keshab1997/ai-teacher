@@ -1,8 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
-import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../models/study_memory.dart';
 import '../services/entitlement_service.dart';
@@ -12,7 +11,6 @@ import '../widgets/clay_icon.dart';
 import '../widgets/lesson_rich_text.dart';
 import '../widgets/premium_gate.dart';
 import '../widgets/study_surfaces.dart';
-import 'package:smart_state_views_kit/smart_state_views_kit.dart';
 
 /// Memory retrieval is opt-in per question. Ordinary chat never sees this context.
 class StudyMemoryScreen extends StatefulWidget {

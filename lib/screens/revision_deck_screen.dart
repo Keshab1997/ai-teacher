@@ -1,8 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
-import 'package:smart_quiz_flashcard_kit/smart_quiz_flashcard_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../models/homework_task.dart';
 import '../services/teacher_services.dart';

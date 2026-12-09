@@ -1,4 +1,4 @@
-import 'package:bangla_kit/bangla_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 /// Bilingual (বাংলা / English) copy for the AI Teacher screens.
 class TeacherStrings {

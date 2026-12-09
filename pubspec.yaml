@@ -20,80 +20,13 @@ dependencies:
       url: https://github.com/Keshab1997/ai_key_hub.git
       path: client_dart
       ref: main
-  app_pulse_kit:
-    git:
-      url: https://github.com/Keshab1997/app_pulse_kit.git
-  bangla_kit:
-    git:
-      url: https://github.com/Keshab1997/bangla_kit.git
-  local_vault_backup:
-    git:
-      url: https://github.com/Keshab1997/local_vault_backup.git
   shared_preferences: ^2.2.2
-  smart_ai_chat_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_ai_chat_kit.git
-  smart_charts_stats_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_charts_stats_kit.git
-  smart_cloud_sync_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_cloud_sync_kit.git
-  smart_help_faq_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_help_faq_kit.git
-  smart_image_prep_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_image_prep_kit.git
   smart_notify_kit:
     git:
       url: https://github.com/Keshab1997/smart_notify_kit.git
-  smart_paywall_pro_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_paywall_pro_kit.git
-  smart_pdf_export_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_pdf_export_kit.git
-  smart_permission_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_permission_kit.git
-  smart_quiz_flashcard_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_quiz_flashcard_kit.git
-  smart_search_filter_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_search_filter_kit.git
-  smart_state_views_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_state_views_kit.git
-  smart_streaks_gamify_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_streaks_gamify_kit.git
-  smart_supabase_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_supabase_kit.git
   smart_app_updater_kit:
     git:
       url: https://github.com/Keshab1997/smart_app_updater_kit.git
-  smart_voice_speech_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_voice_speech_kit.git
-  smart_crash_diagnostics_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_crash_diagnostics_kit.git
-  smart_legal_consent_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_legal_consent_kit.git
-  smart_onboarding_kit:
-    git:
-      url: https://github.com/Keshab1997/smart_onboarding_kit.git
-  smart_review_feedback:
-    git:
-      url: https://github.com/Keshab1997/smart_review_feedback.git
-  smart_share_card:
-    git:
-      url: https://github.com/Keshab1997/smart_share_card.git
-
   image_picker: ^1.1.2
   file_picker: ^13.4.1
   # Bumped from 27.2.5: that pin requires intl <0.20.0, which blocks
@@ -116,6 +49,10 @@ dependencies:
   share_plus: ^13.3.1
   flutter_svg: ^2.5.1
   xml: ^7.0.1
+  smart_core:
+    git:
+      url: https://github.com/Keshab1997/smart_kits_lab.git
+      path: smart_core
 
 dev_dependencies:
   flutter_test:

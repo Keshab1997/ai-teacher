@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../app_config.dart';
 import '../screens/premium_screen.dart';

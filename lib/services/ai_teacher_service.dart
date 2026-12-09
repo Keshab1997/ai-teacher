@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:flutter/foundation.dart';
-import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:http/http.dart' as http;
 
 import '../app_config.dart';

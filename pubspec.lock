@@ -51,7 +51,7 @@ packages:
     source: hosted
     version: "1.0.5"
   app_pulse_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -84,7 +84,7 @@ packages:
     source: hosted
     version: "2.13.1"
   bangla_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -681,7 +681,7 @@ packages:
     source: hosted
     version: "1.0.1"
   local_vault_backup:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1054,13 +1054,31 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  smart_admin_kit:
+    dependency: transitive
+    description:
+      path: "."
+      ref: HEAD
+      resolved-ref: e9c03e150c5ff2f8264dab75bef810dc3056146c
+      url: "https://github.com/Keshab1997/smart_admin_kit.git"
+    source: git
+    version: "0.1.0"
   smart_ai_chat_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
       resolved-ref: a3bcb805c930e67d694687a978069ef3a82f653f
       url: "https://github.com/Keshab1997/smart_ai_chat_kit.git"
+    source: git
+    version: "0.1.0"
+  smart_app_lock_kit:
+    dependency: transitive
+    description:
+      path: "."
+      ref: HEAD
+      resolved-ref: "937eb960d6d27243a263b3d5b0e06416634fab1e"
+      url: "https://github.com/Keshab1997/smart_app_lock_kit.git"
     source: git
     version: "0.1.0"
   smart_app_updater_kit:
@@ -1073,7 +1091,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_charts_stats_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1082,7 +1100,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_cloud_sync_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1090,8 +1108,17 @@ packages:
       url: "https://github.com/Keshab1997/smart_cloud_sync_kit.git"
     source: git
     version: "0.1.0"
-  smart_crash_diagnostics_kit:
+  smart_core:
     dependency: "direct main"
+    description:
+      path: smart_core
+      ref: HEAD
+      resolved-ref: "3a2a61c54f44b397bfca5b037c4ad99d425dc9e3"
+      url: "https://github.com/Keshab1997/smart_kits_lab.git"
+    source: git
+    version: "0.1.0"
+  smart_crash_diagnostics_kit:
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1099,8 +1126,35 @@ packages:
       url: "https://github.com/Keshab1997/smart_crash_diagnostics_kit.git"
     source: git
     version: "0.1.0"
+  smart_csv_whatsapp_kit:
+    dependency: transitive
+    description:
+      path: "."
+      ref: HEAD
+      resolved-ref: b7344208a92d071056539779f4cda7d479ece08a
+      url: "https://github.com/Keshab1997/smart_csv_whatsapp_kit.git"
+    source: git
+    version: "0.1.0"
+  smart_form_inputs_kit:
+    dependency: transitive
+    description:
+      path: "."
+      ref: HEAD
+      resolved-ref: "3003a0ddcff2d5c1e16054348c825c2a2e3dba49"
+      url: "https://github.com/Keshab1997/smart_form_inputs_kit.git"
+    source: git
+    version: "0.1.0"
+  smart_game_hud_kit:
+    dependency: transitive
+    description:
+      path: "."
+      ref: HEAD
+      resolved-ref: "021aefe2dbf3e7393e60a1ed2303139439323894"
+      url: "https://github.com/Keshab1997/smart_game_hud_kit.git"
+    source: git
+    version: "0.1.0"
   smart_help_faq_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1109,7 +1163,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_image_prep_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1118,7 +1172,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_legal_consent_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1136,7 +1190,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_onboarding_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1145,7 +1199,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_paywall_pro_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1154,7 +1208,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_pdf_export_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1163,7 +1217,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_permission_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1172,7 +1226,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_quiz_flashcard_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1181,7 +1235,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_review_feedback:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1190,7 +1244,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_search_filter_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1199,7 +1253,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_share_card:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1208,7 +1262,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_state_views_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1217,7 +1271,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_streaks_gamify_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1226,7 +1280,7 @@ packages:
     source: git
     version: "0.1.0"
   smart_supabase_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD
@@ -1234,8 +1288,17 @@ packages:
       url: "https://github.com/Keshab1997/smart_supabase_kit.git"
     source: git
     version: "0.1.0"
+  smart_upi_qr_kit:
+    dependency: transitive
+    description:
+      path: "."
+      ref: HEAD
+      resolved-ref: "29d6bd462ee566bb104c8d9b38638b0f407fe223"
+      url: "https://github.com/Keshab1997/smart_upi_qr_kit.git"
+    source: git
+    version: "0.1.0"
   smart_voice_speech_kit:
-    dependency: "direct main"
+    dependency: transitive
     description:
       path: "."
       ref: HEAD

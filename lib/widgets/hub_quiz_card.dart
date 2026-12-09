@@ -1,11 +1,10 @@
 import 'dart:io';
 
-import 'package:bangla_kit/bangla_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:smart_share_card/smart_share_card.dart';
 
 import '../app_config.dart';
 import '../chat_studio/hub_quiz_models.dart';

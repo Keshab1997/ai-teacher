@@ -2,7 +2,7 @@ import 'package:ai_teacher/app_config.dart';
 import 'package:ai_teacher/services/entitlement_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 Future<EntitlementService> _service({
   DateTime Function()? clock,

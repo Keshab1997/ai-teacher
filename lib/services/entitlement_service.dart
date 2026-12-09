@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'supabase_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../app_config.dart';
 

@@ -2,10 +2,9 @@ import 'package:ai_teacher/services/app_preferences.dart';
 import 'package:ai_teacher/services/supabase_session.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/widgets/account_data_actions.dart';
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

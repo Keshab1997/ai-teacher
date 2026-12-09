@@ -10,12 +10,10 @@ import 'package:ai_key_hub_client/ai_key_hub_client.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
 import 'package:ai_teacher/services/pdf_import_service.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
 
 import 'support/studio_request.dart';
 

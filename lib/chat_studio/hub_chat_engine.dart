@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ai_key_hub_client/ai_key_hub_client.dart';
-import 'package:bangla_kit/bangla_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../models/ai_language.dart';
 import '../services/hub_diagram_library.dart';

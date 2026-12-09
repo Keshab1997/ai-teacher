@@ -12,15 +12,10 @@ import 'package:ai_teacher/services/scan_store.dart';
 import 'package:ai_teacher/services/study_memory_store.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/widgets/lesson_message_bubble.dart';
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
-import 'package:smart_legal_consent_kit/smart_legal_consent_kit.dart';
-import 'package:smart_paywall_pro_kit/smart_paywall_pro_kit.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
-import 'package:smart_voice_speech_kit/smart_voice_speech_kit.dart';
 
 import 'homework_test.dart' show correctChoices, homeworkTask, mcqTask, review;
 import 'page_study_test.dart' show PageTeacher;

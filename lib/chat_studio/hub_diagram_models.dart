@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:bangla_kit/bangla_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../services/hub_diagram_library.dart';
 import '../services/hub_svg_sanitizer.dart';

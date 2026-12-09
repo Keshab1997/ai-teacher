@@ -1,11 +1,8 @@
 import 'dart:async';
 
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:smart_app_updater_kit/smart_app_updater_kit.dart';
-import 'package:smart_help_faq_kit/smart_help_faq_kit.dart';
-import 'package:smart_state_views_kit/smart_state_views_kit.dart';
-import 'package:smart_streaks_gamify_kit/smart_streaks_gamify_kit.dart';
 
 import '../models/scan_record.dart';
 import '../services/study_shelf_service.dart';

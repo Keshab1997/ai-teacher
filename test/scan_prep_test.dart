@@ -9,8 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:smart_image_prep_kit/smart_image_prep_kit.dart';
-import 'package:smart_permission_kit/smart_permission_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import 'page_study_test.dart' show PageTeacher, studyServices;
 

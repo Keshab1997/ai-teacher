@@ -7,7 +7,7 @@ import 'package:ai_teacher/services/ai_teacher_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:smart_ai_chat_kit/smart_ai_chat_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 http.Response hubSuccess({
   String text = 'ম্যাডামের উত্তর',

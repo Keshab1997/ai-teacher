@@ -5,12 +5,11 @@ import 'package:ai_teacher/services/admin_demo_data.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
 
 /// The Plans (tab 2) and Usage (tab 3) tabs, on the **preview** console: every
 /// row is identifiable (name + `ID 3F9C1E2A` + email), a lapsed plan says

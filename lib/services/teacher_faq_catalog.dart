@@ -1,5 +1,4 @@
-import 'package:app_pulse_kit/app_pulse_kit.dart';
-import 'package:smart_help_faq_kit/smart_help_faq_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import '../app_config.dart';
 

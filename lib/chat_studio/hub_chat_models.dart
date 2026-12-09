@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:ai_key_hub_client/ai_key_hub_client.dart';
-import 'package:bangla_kit/bangla_kit.dart';
+import 'package:smart_core/smart_core.dart';
 
 import 'hub_diagram_models.dart';
 import 'hub_quiz_models.dart';

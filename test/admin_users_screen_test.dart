@@ -5,12 +5,11 @@ import 'package:ai_teacher/services/admin_console_service.dart';
 import 'package:ai_teacher/services/app_preferences.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
 
 /// Students tab on the sample-data preview: filter chips with live counts,
 /// the sort menu, "Load more" paging, and the richer student sheet. The
