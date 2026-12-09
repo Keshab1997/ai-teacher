@@ -3,13 +3,13 @@
 Playbook for AI agents working in this repository. Read it once at the start of
 a session: everything here exists to keep the work moving without burning CI.
 
-<!-- flutter-builder:agent-pack:start v1.19.0 -->
+<!-- flutter-builder:agent-pack:start v1.19.2 -->
 ## Captain task or independent work?
 
 **Current playbook:** the captain assigns tasks directly in chat — there are no
 `BRIEF.md` / `task.json` files and no `arena/*` branch flow. The authoritative
-prompts live in `Keshab1997/agent-bootstrap`: root `CAPTAIN_PROMPT.md` (captain)
-and `WORKER_PROMPT.md` (workers).
+prompts live in `Keshab1997/agent-bootstrap`: root `CAPTAIN_PROMPT.md`
+(captain) and `WORKER_PROMPT.md` (workers).
 
 - Edit only the files listed in your task; run `python3 tool/preflight.py`
   before every push.
@@ -18,7 +18,8 @@ and `WORKER_PROMPT.md` (workers).
   (preflight + secret guard + stage-only-your-files + rebase-through-races).
 - **Never dispatch CI, open PRs, create branches/tags, or touch secrets,
   workflows, or repo settings** — the captain dispatches CI after your DONE
-  report.
+  report. `tool/see_screen.py` and `tool/ci_watch.py` dispatch or watch CI:
+  captain-side only.
 - Report DONE with the pushed sha and the exact check you ran; report
   `BLOCKED` with the failing command otherwise.
 
@@ -69,7 +70,7 @@ python3 /home/user/agent-bootstrap/fast.py push <repo> -m "fix(scope): what chan
 | `flutter test test/<file>_test.dart` (via flutter-bootstrap) | 40 s once per session, then seconds | the Dart change that file covers |
 | `flutter analyze` or the full `flutter test` | ~20 s / 1–3 min | shared surfaces, risky diffs, or when the human asks |
 | `python3 tool/local_screenshots.py --shot <name>` | one `flutter test` run, ~1 s per screen, no CI | every widget change you want to see |
-| `python3 tool/see_screen.py` | one CI run | before and after a UI change |
+| `python3 tool/see_screen.py` | one CI run | **captain only** — workers never dispatch CI; use `local_screenshots.py` |
 | The human's CI run | the human's attention + a runner | once per finished batch — never per edit |
 
 Pick the cheapest check that actually covers the change. Building the whole app
@@ -112,41 +113,45 @@ change:
 
 1. **Edit** the smallest diff that does one thing.
 2. **`python3 tool/preflight.py`** — 1 second, no SDK. Fix what it reports.
-3. **Commit and push to `main`.**
-   `python3 /home/user/agent-bootstrap/fast.py push <repo> -m "…" -- <files>`
-   does preflight, the secret guard, the commit and the push in one call.
-   Repeat for each small change; every commit goes straight to `main`.
+3. **Commit and push to `main`.** `python3 /home/user/agent-bootstrap/fast.py push <repo> -m "…" -- <files>`
+   does preflight, the secret guard, the commit and the push in one call
+   (staging only the files you list). Repeat for each small change; every
+   commit goes straight to `main`.
 4. **Do not wait for CI mid-batch.** Keep working.
-5. **When the batch is ready, report DONE with the shas — the captain
-   dispatches CI once per batch.**
+5. **When the batch is ready, report DONE with the shas** — the captain
+   dispatches CI once per batch (`python3 /home/user/agent-bootstrap/ci_dispatch.py`);
+   workers never dispatch. `python3 tool/ci_watch.py` (pack tool) prints the
+   conclusion of every workflow plus the interesting lines of failed ones —
+   captain-side reading.
 
 Rules of thumb: a CI run per push wastes the most time; push freely, run CI once
 per batch. When a red run does arrive, read the log before editing — guessing at
 a red build doubles the rounds.
 
-### The same independent loop as one command
+### The one-command push
 
-`/home/user/agent-bootstrap/fast.py push` performs preflight, the secret guard,
-the commit and the push in a single call:
+Worker tasks go through `fast.py push` so the remote race-retry and
+file-scoped staging always apply:
 
 ```bash
-python3 /home/user/agent-bootstrap/fast.py push <repo> -m "fix(profile): guard a null avatar" -- <files>
-python3 /home/user/agent-bootstrap/fast.py push <repo> -m "chore: wip" --no-preflight -- <files>   # only when preflight findings are deliberate
+python3 /home/user/agent-bootstrap/fast.py push <repo> -m "fix(profile): guard a null avatar" -- lib/profile.dart
+python3 /home/user/agent-bootstrap/fast.py push <repo> -m "chore: wip" -- lib/a.dart lib/b.dart   # stage only these files
 ```
+
+`tool/agent_loop.py` (pack) is the older equivalent for purely local commits;
+prefer `fast.py push` for anything heading to the remote.
 
 It refuses, before touching the repository, when
 
 - a staged file looks like a credential (`.env`, `*.jks`, `*.keystore`, `*.pem`,
   `key.properties`, `google-services.json`, `secrets/**`, …) — a refusal costs
   one edit, a leaked keystore costs a rotation;
-- `preflight.py` reports anything — use `--no-preflight` only when the findings
-  are deliberate.
+- `preflight.py` reports anything — fix the findings; only truly deliberate
+  ones may be overridden (say so in the report).
 
-It commits on the current branch (normally `main`) and pushes there, staging
-only the files you name; no branch, no pull request. If another worker pushed
-first it retries with `git pull --rebase` and re-pushes — it never force-pushes
-and aborts cleanly on a real conflict (report `BLOCKED`). It verifies the remote
-SHA after pushing, which is the sha you quote in your DONE report.
+It commits on the current branch (`main`) and pushes there; no branch, no
+pull request. On a real conflict it aborts cleanly (rebase abort) — never
+force-push; report `BLOCKED` instead.
 
 ## Seeing a screen — look, do not guess
 
@@ -172,10 +177,9 @@ python3 tool/local_screenshots.py                      # all of them
 * A shot that renders as a red error page is telling you the truth: a missing
   mock, a missing font, a missing `setUp`. Fix the shot, not the screenshot tool.
 
-For independent work with the human's CI approval, `tool/see_screen.py` can
-photograph the pushed web build instead of a local test. It dispatches CI,
-waits for the run, downloads the images and prints their paths. Then open
-those images to verify the screen:
+`tool/see_screen.py` photographs the pushed web build — but it **dispatches
+CI**, so it is captain-side only. Workers verify screens with
+`tool/local_screenshots.py` (above, no CI). Captains use:
 
 ```bash
 python3 tool/see_screen.py --route /settings           # one screen
@@ -222,7 +226,7 @@ python3 tool/see_screen.py --route /settings --wait-ms 12000   # slow first fram
 | You ask the human to run CI | CI once, for the whole batch |
 | `flutter analyze` / `flutter test` (via flutter-bootstrap) | nothing on GitHub — 40 s to install once per session, then seconds to minutes |
 | `local_screenshots.py` | nothing on GitHub — local `flutter test` only |
-| `see_screen.py` | the UI-screenshots workflow, once per call |
+| `see_screen.py` | the UI-screenshots workflow, once per call — **captain only** |
 | a workflow with a `paths:` filter that your change misses | **nothing** — see below |
 
 A project's Dart job is often path-filtered (e.g. `paths: lib/features/x/**`)
@@ -281,9 +285,9 @@ rejects a request that still carries the `Authorization` header
 
 - **Small, focused diffs.** One concern per commit; conventional commit
   messages (`fix(profile): …`, `feat(cv): …`, `chore(ci): …`).
-- **Push lane:** every worker pushes `main` directly via `fast.py push`
-  (staged files only). Batch small changes; the captain dispatches CI once
-  at the end.
+- **Use the authorized lane.** Captain workers checkpoint only `arena/*`.
+  Independent work can push to `main` when explicitly authorized. Batch small
+  changes and let the human run CI once at the end.
 - **Secrets never enter git:** `google-services.json`, `android/key.properties`,
   `*.jks` / `*.keystore`, `.pem`, tokens. CI receives them from repository
   secrets. Do not add them to the repo to "make CI pass".
@@ -372,7 +376,8 @@ and add them under `dependencies:` in `pubspec.yaml` (`git: url: https://github.
   `fast.py push` দিয়ে সরাসরি `main`-এ push করুন।
 - **CI চালান ক্যাপ্টান** — worker শুধু DONE report দেন; batch শেষ হলে
   ক্যাপ্টান একবার CI চালায়।
-- **UI বদলালে ছবি দেখে যাচাই** — আগে `python3 tool/local_screenshots.py --shot <নাম>` (ফ্রি, সেকেন্ডে), দরকার হলে `python3 tool/see_screen.py`।
+- **UI বদলালে ছবি দেখে যাচাই** — `python3 tool/local_screenshots.py --shot <নাম>`
+  (ফ্রি, সেকেন্ডে, কোনো CI নয়)। `see_screen.py` CI চালায় — শুধু ক্যাপ্টান।
 - **agent আগে অনুমতি নেবে** — tag/release, secrets, store metadata, বা যা
   ফিরিয়ে আনা যায় না এমন কিছুর আগে।
 - এই ব্লকটা `install-agent-pack.sh` চালালে নিজে থেকেই update হয়; নিচের
