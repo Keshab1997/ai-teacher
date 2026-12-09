@@ -27,10 +27,9 @@ import 'package:ai_teacher/services/app_preferences.dart';
 import 'package:ai_teacher/services/admin_service.dart';
 import 'package:ai_teacher/services/teacher_services.dart';
 import 'package:ai_teacher/theme/app_theme.dart';
-import 'package:app_pulse_kit/app_pulse_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
+import 'package:smart_core/smart_core.dart';
 
 import 'shot_framework.dart';
 
