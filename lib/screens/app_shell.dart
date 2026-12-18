@@ -3,8 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/teacher_services.dart';
-import '../theme/app_theme.dart';
-import '../widgets/clay_icon.dart';
+import '../widgets/studio_bottom_navigation.dart';
 import '../widgets/study_surfaces.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
@@ -99,7 +98,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final services = TeacherScope.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return ListenableBuilder(
       listenable: services.preferences,
       builder: (context, _) => Scaffold(
@@ -122,51 +120,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             ],
           ),
         ),
-        bottomNavigationBar: DecoratedBox(
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : AppColors.paper,
-            border: Border(
-              top: BorderSide(
-                color: isDark ? AppColors.darkBorder : AppColors.borderWarm,
-                width: 1.15,
-              ),
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: isDark
-                    ? Colors.black.withValues(alpha: 0.3)
-                    : AppColors.ink.withValues(alpha: 0.05),
-                blurRadius: 16,
-                offset: const Offset(0, -4),
-              ),
-            ],
-          ),
-          child: NavigationBar(
-            selectedIndex: _index,
-            onDestinationSelected: _goToTab,
-            destinations: <NavigationDestination>[
-              NavigationDestination(
-                icon: const ClayIcon('home', size: 30),
-                selectedIcon: const ClayIcon('home', size: 34),
-                label: services.strings.navHome,
-              ),
-              NavigationDestination(
-                icon: const ClayIcon('books', size: 30),
-                selectedIcon: const ClayIcon('books', size: 34),
-                label: services.strings.navMyStudy,
-              ),
-              NavigationDestination(
-                icon: const ClayIcon('profile', size: 30),
-                selectedIcon: const ClayIcon('profile', size: 34),
-                label: services.isBangla ? 'প্রোফাইল' : 'Profile',
-              ),
-              NavigationDestination(
-                icon: const ClayIcon('settings', size: 30),
-                selectedIcon: const ClayIcon('settings', size: 34),
-                label: services.strings.navSettings,
-              ),
-            ],
-          ),
+        bottomNavigationBar: StudioBottomNavigation(
+          selectedIndex: _index,
+          onDestinationSelected: _goToTab,
+          labels: <String>[
+            services.strings.navHome,
+            services.strings.navMyStudy,
+            services.isBangla ? 'প্রোফাইল' : 'Profile',
+            services.strings.navSettings,
+          ],
         ),
       ),
     );
